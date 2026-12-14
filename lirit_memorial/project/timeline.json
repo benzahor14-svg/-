@@ -1,0 +1,16 @@
+{
+  "_comment": "Memorial video timeline. Section order sets the order on screen. A 'voice' section plays an original segment from the video (voice_clips) with exact subtitles; it is added only after the transcript is checked.",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "sections": [
+    {"type": "opening", "dur": 7.0, "title": "לזכרה של לירית בלבן", "emoji": "🤍"},
+    {"type": "reveal", "dur": 4.0},
+    {"type": "narration", "id": 1, "text": "לירית, תודה על כל מה שהענקת לנו.", "audio": "audio/narration/narration_01.wav"},
+    {"type": "narration", "id": 2, "text": "תודה על הכישרון, על המשחק ועל הרגעים היפים.", "audio": "audio/narration/narration_02.wav"},
+    {"type": "narration", "id": 3, "text": "תודה על הזיכרונות שהשארת אחרייך.", "audio": "audio/narration/narration_03.wav"},
+    {"type": "narration", "id": 4, "text": "התרומה שלך תישאר בלבבות של רבים.", "audio": "audio/narration/narration_04.wav"},
+    {"type": "ending", "dur": 12.0, "line1": "תודה על הכול, לירית.", "line2": "יהי זכרה ברוך", "line2_emoji": ["🤍", "🕯️"]}
+  ],
+  "voice_clips": []
+}
