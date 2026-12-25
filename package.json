@@ -8,8 +8,8 @@
     "test": "npm run build && node test/e2e.mjs"
   },
   "dependencies": {
-    "@fontsource/miriam-libre": "^5.0.0",
-    "@vercel/blob": "^3.0.1",
-    "esbuild": "^0.25.0"
+    "@fontsource/miriam-libre": "5.3.1",
+    "@vercel/blob": "3.0.1",
+    "esbuild": "0.25.12"
   }
 }
