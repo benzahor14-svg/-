@@ -103,7 +103,7 @@ end
 local function newProfile()
 	return {
 		money = Config.StartMoney, vehicles = {}, weapons = {}, police = false, jail = 0,
-		ammo = {}, inbox = {}, log = {}, wallpaper = 1,
+		ammo = {}, inbox = {}, log = {}, wallpaper = 1, upgrades = {},
 		-- at = המקום והבריאות, car = הרכב שהיה בחוץ
 	}
 end
@@ -270,6 +270,18 @@ local function near(a, b, range)
 	return ra ~= nil and rb ~= nil and (ra.Position - rb.Position).Magnitude <= range
 end
 
+-- השדרוגים של רכב כטקסט קצר: מנוע,האצה,בלמים,צמיגים,צבע,תאורה
+local function upgradeText(data, id)
+	local owned = data.upgrades[id] or {}
+	local list = {}
+	for _, kind in Config.Upgrades.Order do
+		table.insert(list, owned[kind] or 0)
+	end
+	table.insert(list, owned.paint or 0)
+	table.insert(list, owned.glow or 0)
+	return table.concat(list, ",")
+end
+
 -- מעתיק את מצב השחקן ל-Attributes, ומשם הלקוח קורא
 local function publish(player)
 	local data = profiles[player]
@@ -279,6 +291,9 @@ local function publish(player)
 	player:SetAttribute("Money", data.money)
 	player:SetAttribute("Vehicles", table.concat(data.vehicles, ","))
 	player:SetAttribute("Weapons", table.concat(data.weapons, ","))
+	for _, id in data.vehicles do
+		player:SetAttribute("Up_" .. id, upgradeText(data, id))
+	end
 	player:SetAttribute("IsPolice", data.police)
 	player:SetAttribute("Jail", data.jail)
 	player:SetAttribute("Cuffed", arrests[player] ~= nil)
@@ -549,6 +564,7 @@ local function watchSeat(model, seat)
 			local _, yaw = model.Chassis.CFrame:ToOrientation()
 			model.Chassis.Align.CFrame = CFrame.Angles(0, yaw, 0)
 			model:SetAttribute("Siren", false)
+			model:SetAttribute("Horn", false)
 		end
 		if left and model:GetAttribute("Car") then
 			-- יוצאים מהניידת דרך הדלת ולא דרך הגג
@@ -577,6 +593,9 @@ local function spawnVehicle(player, id, cframe)
 	end
 	local model = VehicleFolder[id]:Clone()
 	model:SetAttribute("OwnerId", player.UserId)
+	if profiles[player] then
+		model:SetAttribute("Tune", upgradeText(profiles[player], id))
+	end
 	local _, yaw = cframe:ToOrientation()
 	model:PivotTo(CFrame.new(cframe.Position) * CFrame.Angles(0, yaw, 0))
 	model.Chassis.Align.CFrame = CFrame.Angles(0, yaw, 0)
@@ -813,15 +832,83 @@ function actions.spawnVehicle(player, payload)
 end
 
 -- סירנה: רק שוטר שנוהג עכשיו ברכב משטרה
-function actions.siren(player)
+-- mode: מצב מהרשימה, "horn" לצופר קצר, או כלום כדי להדליק ולכבות
+local sirenNames = {}
+for _, siren in Config.Sirens do
+	sirenNames[siren.Id] = true
+end
+function actions.siren(player, payload)
 	local humanoid = humanoidOf(player)
 	local seat = humanoid and humanoid.SeatPart
 	local model = seat and seat.Name == "DriverSeat" and seat.Parent
 	if not model or model.Parent ~= ActiveVehicles or not Config.Engines[model.Name].Siren or not profiles[player].police then
 		return { ok = false }
 	end
-	model:SetAttribute("Siren", not model:GetAttribute("Siren"))
+	local mode = type(payload) == "table" and payload.mode
+	if mode == "horn" then
+		local press = (model:GetAttribute("HornPress") or 0) + 1
+		model:SetAttribute("HornPress", press)
+		model:SetAttribute("Horn", true)
+		task.delay(0.7, function()
+			if model:GetAttribute("HornPress") == press then -- לא לקטוע לחיצה חדשה
+				model:SetAttribute("Horn", false)
+			end
+		end)
+	elseif type(mode) == "string" and sirenNames[mode] then
+		model:SetAttribute("Siren", mode)
+	elseif model:GetAttribute("Siren") then
+		model:SetAttribute("Siren", false)
+	else
+		model:SetAttribute("Siren", Config.Sirens[1].Id)
+	end
 	return { ok = true }
+end
+
+-- שדרוג לרכב שקנית. kind: engine/accel/brakes/tires, או paint/glow עם color (0 = להחזיר למקור, בחינם)
+function actions.upgrade(player, payload)
+	local data, shop = profiles[player], Config.Upgrades
+	local id, kind = type(payload) == "table" and payload.id, type(payload) == "table" and payload.kind
+	if type(id) ~= "string" or not table.find(data.vehicles, id) or not isFree(player) then
+		return { ok = false, message = "אי אפשר לשדרג עכשיו" }
+	end
+	local info, owned = Config.Vehicles[id], data.upgrades[id] or {}
+	local value, price, label
+	if kind == "paint" or kind == "glow" then
+		value = payload.color
+		if type(value) ~= "number" or (value ~= 0 and not shop.Colors[value]) or (kind == "glow" and value ~= 0 and shop.Colors[value].NoGlow) then
+			return { ok = false }
+		end
+		if value == (owned[kind] or 0) then
+			return { ok = false, message = "זה כבר הצבע שלך" }
+		end
+		price = value == 0 and 0 or kind == "paint" and shop.PaintPrice or shop.GlowPrice
+		label = kind == "paint" and "צבע" or "תאורה"
+	elseif type(kind) == "string" and table.find(shop.Order, kind) then
+		value = (owned[kind] or 0) + 1
+		if not shop.Levels[value] then
+			return { ok = false, message = "זו כבר הרמה הכי גבוהה" }
+		end
+		price = math.floor(info.Price * shop.Levels[value])
+		label = shop[kind].Name .. " רמה " .. value
+	else
+		return { ok = false }
+	end
+	if data.money < price then
+		return { ok = false, message = "חסרים לך ₪" .. (price - data.money) }
+	end
+	data.money -= price
+	owned[kind] = value
+	data.upgrades[id] = owned
+	if price > 0 then
+		addTo(data.log, { text = info.Name .. ": " .. label, amount = -price, at = os.time() }, 20)
+	end
+	dirty[player] = true
+	publish(player)
+	local model = vehicles[player]
+	if model and model.Name == id then
+		model:SetAttribute("Tune", upgradeText(data, id)) -- הרכב שבחוץ משתדרג מיד
+	end
+	return { ok = true, message = info.Name .. ": " .. label .. " ✓" }
 end
 
 function actions.setPolice(player, payload)

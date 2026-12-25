@@ -125,19 +125,29 @@ def start_electric():
 
 
 def siren(kind):
-    seconds, sweep = (3.6, 3.6) if kind == "wail" else (3.1, .31)
+    """סירנה אלקטרונית: יללה ארוכה, מהיר, לייזר, וצופר. לולאות שנסגרות בדיוק"""
+    seconds, sweep, low, high = {"wail": (4.4, 4.4, 560, 1480), "yelp": (3.3, .33, 640, 1560), "phaser": (2.0, .08, 720, 1700), "horn": (1.0, 1, 0, 0)}[kind]
     n = round(seconds * SR)
     t = np.arange(n) / SR
-    c = np.mod(t / sweep, 1)
-    if kind == "wail":
-        f = 620 + 880 * np.where(c < .42, np.sin(c / .42 * np.pi / 2), np.cos((c - .42) / .58 * np.pi / 2) ** 1.4)
+    if kind == "horn":  # שני צופרים צורמים יחד. תדרים שלמים, אז הלולאה נסגרת
+        x = sum(np.tanh(3 * np.sin(2 * np.pi * f * t) + 1.2 * np.sin(4 * np.pi * f * t + .7)) for f in (311, 392)) * .5
+        x *= .85 + .15 * np.sin(2 * np.pi * 60 * t)
     else:
-        f = 700 + 850 * np.where(c < .4, c / .4, 1 - (c - .4) / .6)
-    f *= round(f.sum() / SR) / (f.sum() / SR)  # מספר שלם של תנודות, כדי שהלולאה תיסגר
-    p = np.tile(2 * np.pi * np.cumsum(f) / SR, 3)
-    x = np.tanh(2.2 * (np.sin(p) + .45 * np.sin(2 * p + .4) + .3 * np.sin(3 * p)))
-    x = .5 * x + res(x, [(950, 2.5, .5), (1500, 3, .6), (2700, 3, .45)])
-    return lp(hp(x, 380), 5200)[n:2 * n]
+        c = np.mod(t / sweep, 1)
+        rise = .4 if kind == "wail" else .45
+        shape = np.where(c < rise, np.sin(np.minimum(c / rise, 1) * np.pi / 2), np.cos(np.clip((c - rise) / (1 - rise), 0, 1) * np.pi / 2) ** 1.3)
+        f = low * (high / low) ** shape
+        f *= round(f.sum() / SR) / (f.sum() / SR)  # מספר שלם של תנודות
+        p = 2 * np.pi * np.cumsum(f) / SR
+        x = np.tanh(2.6 * (np.sin(p) + .5 * np.sin(2 * p + .4) + .35 * np.sin(3 * p)))
+    # הרמקול של הניידת: צר וצורם. ואז החזרות מהבניינים ברחוב
+    x = np.tile(x, 3)
+    x = .45 * x + res(x, [(900, 2.5, .5), (1500, 3, .6), (2700, 3, .5)])
+    x = lp(hp(x, 300 if kind == "horn" else 420), 5600)[n:2 * n]
+    y = x.copy()
+    for delay, gain in ((.061, .22), (.113, .17), (.187, .12), (.29, .08)):
+        y += gain * np.roll(lp(np.tile(x, 2), 2400)[n:], round(delay * SR))
+    return y
 
 
 def suspension():
@@ -184,5 +194,5 @@ if __name__ == "__main__":
     save("start_electric", start_electric(), -17)
     save("suspension", suspension(), -14)
     save("skid", skid(), -17)
-    save("siren_car", siren("wail"), -15)
-    save("siren_bike", siren("yelp"), -15)
+    for kind in ("wail", "yelp", "phaser", "horn"):
+        save(f"siren_{kind}", siren(kind), -15)

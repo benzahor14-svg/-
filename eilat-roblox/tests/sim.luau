@@ -367,7 +367,7 @@ for name in Config.Sounds do
 	assert(Config.Sounds[name] == "", "המספרים שייכים לחשבון של בעל המשחק")
 end
 Config.Sounds.inoko_run, Config.Sounds.start_electric = "rbxassetid://111", 222 -- שתי הצורות מותרות
-Config.Sounds.policecar_run, Config.Sounds.car_idle, Config.Sounds.siren_car = "333", " 444 ", "555"
+Config.Sounds.policecar_run, Config.Sounds.car_idle, Config.Sounds.siren_wail = "333", " 444 ", "555"
 local shared = services.ReplicatedStorage.Remotes
 local clientRemotes = {}
 for _, name in { "Push", "Effect" } do
@@ -643,6 +643,37 @@ do -- קפיצים
 	frames(20)
 	check("מד המהירות מציג את המהירות", ui(guest, "Dash").Visible and ui(guest, "Speed").Text == tostring(math.floor(cruise.Magnitude + 0.5)))
 end
+do -- שדרוגים בכסף. הרכב של האורח בחוץ
+	local id, shop = vehicle.Name, Config.Upgrades
+	local function up(p, kind, color) return shared.Request.OnServerInvoke(p, "upgrade", { id = id, kind = kind, color = color }).ok end
+	local function frames(n) for _ = 1, n do services.RunService.RenderStepped:Fire(1 / 60) end end
+	local had = guest:GetAttribute("Money")
+	check("אי אפשר לשדרג רכב שלא שלך", not up(admin, "engine"))
+	check("שדרוג לא קיים נדחה", not up(guest, "rocket") and not up(guest, "paint", 99) and not up(guest, "paint", "1") and not up(guest, "glow", 8) and not up(guest, "Order") and guest:GetAttribute("Money") == had)
+	advance(1.1)
+	local price = math.floor(Config.Vehicles[id].Price * shop.Levels[1])
+	shared.Request.OnServerInvoke(admin, "giveMoney", { userId = 2, amount = 50000 })
+	had += 50000
+	press(guest, "Status", "הרכבים שלי")
+	press(guest, "Garage", "לשדרג")
+	snap(guest, "upgrade")
+	press(guest, "Upgrade", "מנוע ₪")
+	check("קונים מנוע מהחלון והכסף יורד", guest:GetAttribute("Money") == had - price and vehicle:GetAttribute("Tune") == "1,0,0,0,0,0")
+	local painted = vehicle.Simple:FindFirstChild("Body")
+	local before = painted.Color
+	ui(guest, "paint1").Activated:Fire()
+	ui(guest, "glow5").Activated:Fire()
+	frames(2)
+	check("צבע ותאורה מופיעים על הרכב", painted.Color ~= before and vehicle.Chassis:FindFirstChild("Glow", true) ~= nil and guest:GetAttribute("Money") == had - price - shop.PaintPrice - shop.GlowPrice)
+	snap(guest, "upgrade2")
+	advance(1.1)
+	up(guest, "paint", 0)
+	frames(2)
+	check("חוזרים לצבע המקורי בחינם", painted.Color == before and guest:GetAttribute("Money") == had - price - shop.PaintPrice - shop.GlowPrice)
+	up(guest, "engine") up(guest, "engine")
+	check("יש רק 3 רמות", not up(guest, "engine") and vehicle:GetAttribute("Tune") == "3,0,0,0,0,5")
+	ui(guest, "Upgrade").Visible = false
+end
 check("מנוע חשמלי נשמע בנסיעה", hum and hum.IsPlaying and hum.SoundId == "rbxassetid://111" and hum.Volume > 0.1 and hum.PlaybackSpeed > 1)
 check("הגלגלים מסתובבים", #tires == 2 and math.abs(rolled.UpVector.Y) < 0.9999)
 check("ראש הגלגל נע קדימה", (function()
@@ -690,9 +721,10 @@ check("הזמנת רכב מהתפריט, רק אחד פעיל", #workspace.Activ
 rayHit = nil
 
 -- נשקים
+local wallet = guest:GetAttribute("Money")
 use(guest, promptFor("weapon", "pistol"))
 local gun = equip(guest, "אקדח")
-check("קניית אקדח", gun ~= nil and guest:GetAttribute("Money") == 2500)
+check("קניית אקדח", gun ~= nil and guest:GetAttribute("Money") == wallet - 1000)
 rayHit = { Position = admin.Character.Head.Position, Instance = admin.Character.Head }
 gun.Activated:Fire()
 advance(0.5)
@@ -801,7 +833,7 @@ do -- קולות וסירנה
 		for _ = 1, n do services.RunService.RenderStepped:Fire(1 / 60) end
 	end
 	drive(0, 150)
-	local run, idle, siren = car.Chassis.policecar_run, car.Chassis.car_idle, car.Chassis.siren_car
+	local run, idle, siren = car.Chassis.policecar_run, car.Chassis.car_idle, car.Chassis.siren_wail
 	check("ניידת עומדת: קול סרק בלבד", idle.IsPlaying and idle.Volume > 0.2 and not run.IsPlaying and not siren.IsPlaying)
 	local pitch, drops, last = 0, 0, 0
 	for v = 1, 125 do
@@ -811,13 +843,28 @@ do -- קולות וסירנה
 		pitch = math.max(pitch, last)
 	end
 	check("בהאצה הסלד עולה ויש 4 החלפות הילוך", run.IsPlaying and not idle.IsPlaying and pitch > 1.2 and pitch < 1.7 and drops >= 4 and drops <= 24)
-	check("כפתור הסירנה רק אצל הנהג", ui(admin, "Siren").Visible and not ui(guest, "Siren").Visible)
+	check("כפתור הסירנה רק אצל הנהג", ui(admin, "SirenPanel").Visible and not ui(guest, "SirenPanel").Visible)
 	shared.Request.OnServerInvoke(guest, "siren")
 	drive(20, 2)
 	check("נוסע לא מפעיל סירנה", not siren.IsPlaying)
 	ui(admin, "Siren").Activated:Fire()
 	drive(20, 2)
 	check("השוטר מפעיל סירנה", siren.IsPlaying and siren.Volume > 0.3)
+	snap(admin, "siren")
+	local yelp, horn = car.Chassis.siren_yelp, car.Chassis.siren_horn
+	ui(admin, "Siren_yelp").Activated:Fire()
+	drive(20, 2)
+	check("מחליפים צליל סירנה", yelp.IsPlaying and not siren.IsPlaying)
+	shared.Request.OnServerInvoke(admin, "siren", { mode = "hack" })
+	ui(admin, "Horn").Activated:Fire()
+	drive(20, 2)
+	local honk = horn.IsPlaying and not yelp.IsPlaying
+	advance(1)
+	drive(20, 2)
+	check("צופר קצר ואז הסירנה חוזרת", honk and not horn.IsPlaying)
+	shared.Request.OnServerInvoke(admin, "siren", { mode = "wail" })
+	drive(20, 2)
+	check("וחוזרים ליללה", siren.IsPlaying and not yelp.IsPlaying)
 	local eye = workspace.CurrentCamera.CFrame
 	workspace.CurrentCamera.CFrame = roblox.CFrame.new(90, 8, 600)
 	drive(20, 2)
@@ -826,7 +873,7 @@ do -- קולות וסירנה
 	drive(0, 2)
 	admin.Character.Humanoid.Sit, guest.Character.Humanoid.Sit = false, false
 	drive(0, 2)
-	check("יורדים מהניידת: המנוע והסירנה נכבים", not siren.IsPlaying and not idle.IsPlaying and not run.IsPlaying and not ui(admin, "Siren").Visible)
+	check("יורדים מהניידת: המנוע והסירנה נכבים", not siren.IsPlaying and not idle.IsPlaying and not run.IsPlaying and not ui(admin, "SirenPanel").Visible)
 end
 advance(1)
 r = shared.Request.OnServerInvoke(guest, "cuff", { userId = 1 })
@@ -901,6 +948,7 @@ check("שוטר שיצא: השחקן משתחרר לבד", guest:GetAttribute("C
 -- הצגת תעודה
 admin = join(1, "OwnerDemo")
 advance(1)
+check("השדרוגים נשמרו", guest:GetAttribute("Up_inoko") == "3,0,0,0,0,5")
 check("תפקיד השוטר נשמר", admin:GetAttribute("IsPolice") == true)
 guest.Character:PivotTo(admin.Character.HumanoidRootPart.CFrame)
 equip(guest, "רישיון נהיגה").Activated:Fire()

@@ -398,6 +398,64 @@ local function listWindow(name, title, w, h)
 	return win, list
 end
 
+---- שדרוג רכבים
+local upgradeWindow, upgradeList = listWindow("Upgrade", "שדרוג רכב", 480, 470)
+local upgradeTitle = upgradeWindow:FindFirstChildOfClass("TextLabel")
+local upgradeId
+-- הטקסט שהשרת שולח: מנוע,האצה,בלמים,צמיגים,צבע,תאורה
+local function readTune(value)
+	local list = string.split(value or "", ",")
+	local tune = { paint = tonumber(list[5]) or 0, glow = tonumber(list[6]) or 0 }
+	for i, kind in Config.Upgrades.Order do
+		tune[kind] = tonumber(list[i]) or 0
+	end
+	return tune
+end
+local function refreshUpgrade()
+	clear(upgradeList)
+	local shop, id = Config.Upgrades, upgradeId
+	local info, tune = Config.Vehicles[id], readTune(player:GetAttribute("Up_" .. id))
+	upgradeTitle.Text = "שדרוג: " .. info.Name
+	local function row(order, height)
+		local f = frame(upgradeList, 0, 0, 430, height, WHITE, 10)
+		f.LayoutOrder = order
+		return f
+	end
+	for i, kind in shop.Order do
+		local item, level = shop[kind], tune[kind]
+		local f = row(i, 66)
+		text(f, 170, 6, 248, 24, item.Name, 18, INK)
+		text(f, 256, 32, 162, 24, item.About, 13, GREY, "Right", true)
+		for n = 1, #shop.Levels do
+			frame(f, 170 + (n - 1) * 28, 42, 24, 8, n <= level and SEA or hex(0xd8dcdd), 4)
+		end
+		local price = shop.Levels[level + 1] and math.floor(info.Price * shop.Levels[level + 1])
+		button(f, 10, 12, 148, 42, price and item.Name .. " ₪" .. price or "מקסימום", price and CORAL or GREY, function()
+			if price then
+				ask("upgrade", { id = id, kind = kind })
+			end
+		end).TextSize = 16
+	end
+	for i, kind in { "paint", "glow" } do
+		local f = row(10 + i, 96)
+		text(f, 130, 8, 288, 26, kind == "paint" and "צבע · ₪" .. shop.PaintPrice or "תאורה מתחת לרכב · ₪" .. shop.GlowPrice, 17, INK)
+		button(f, 10, 8, 110, 30, kind == "paint" and "צבע מקורי" or "בלי תאורה", tune[kind] == 0 and SEA or GREY, function()
+			ask("upgrade", { id = id, kind = kind, color = 0 })
+		end).TextSize = 14
+		for n, color in shop.Colors do
+			if kind == "glow" and color.NoGlow then
+				continue
+			end
+			local swatch = button(f, 10 + (n - 1) * 52, 46, 44, 40, tune[kind] == n and "✓" or "", hex(color.Hex), function()
+				ask("upgrade", { id = id, kind = kind, color = n })
+			end)
+			swatch.Name = kind .. n
+			swatch.TextColor3 = color.Name == "לבן" and INK or WHITE
+			make("UIStroke", { Parent = swatch, Color = GREY, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+		end
+	end
+end
+
 local garageWindow, garageList = listWindow("Garage", "הרכבים שלי", 400, 420)
 local function refreshGarage()
 	clear(garageList)
@@ -406,12 +464,22 @@ local function refreshGarage()
 	for id, info in Config.Vehicles do
 		if table.find(owned, id) or (info.PoliceOnly and player:GetAttribute("IsPolice")) then
 			count += 1
-			local b = button(garageList, 0, 0, 350, 54, info.Name, SEA, function()
+			local row = frame(garageList, 0, 0, 350, 54, SAND)
+			row.LayoutOrder = info.Order
+			local upgradable = not info.PoliceOnly
+			button(row, upgradable and 118 or 0, 0, upgradable and 232 or 350, 54, info.Name, SEA, function()
 				if ask("spawnVehicle", { id = id }).ok then
 					garageWindow.Visible = false
 				end
 			end)
-			b.LayoutOrder = info.Order
+			if upgradable then
+				button(row, 0, 0, 110, 54, "לשדרג", CORAL, function()
+					upgradeId = id
+					refreshUpgrade()
+					garageWindow.Visible = false
+					upgradeWindow.Visible = true
+				end)
+			end
 		end
 	end
 	if count == 0 then
@@ -474,6 +542,7 @@ local status = scaled(make("Frame", {
 local moneyLabel = text(frame(status, 0, 0, 170, 44, INK, 12), 0, 0, 170, 44, "", 22, hex(0xffd35c), "Center")
 button(status, 0, 52, 170, 44, "הרכבים שלי", SEA, function()
 	garageWindow.Visible = not garageWindow.Visible
+	upgradeWindow.Visible = false
 	refreshGarage()
 end)
 local phone: any
@@ -500,16 +569,46 @@ ammoLabel.Activated:Connect(function()
 	Shoot:FireServer("reload")
 end)
 
--- כפתור הסירנה מופיע רק לשוטר שנוהג ברכב משטרה (או מקש H)
-local sirenButton = scaled(make("TextButton", {
-	Name = "Siren", Parent = gui, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -20, 0.5, 0),
-	Size = UDim2.fromOffset(150, 48), BackgroundColor3 = NAVY, TextColor3 = WHITE, TextSize = 20, Text = "🚨 סירנה",
-	Font = Enum.Font.GothamBold, BorderSizePixel = 0, Visible = false,
-}, { corner(12) }))
+-- לוח הסירנה מופיע רק לשוטר שנוהג ברכב משטרה. H מדליק ומכבה, J מחליף צליל, N צופר
+local sirenPanel = scaled(make("Frame", {
+	Name = "SirenPanel", Parent = gui, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -20, 0.52, 0),
+	Size = UDim2.fromOffset(196, 164), BackgroundColor3 = INK, BackgroundTransparency = 0.2, BorderSizePixel = 0, Visible = false,
+}, { corner(14) }))
+local sirenModel -- הרכב שהשחקן נוהג בו עכשיו
+local sirenModes = {}
 local function toggleSiren()
 	ask("siren")
 end
-sirenButton.Activated:Connect(toggleSiren)
+local function soundHorn()
+	ask("siren", { mode = "horn" })
+end
+local sirenButton = button(sirenPanel, 8, 8, 180, 44, "🚨 סירנה", NAVY, toggleSiren)
+sirenButton.Name = "Siren"
+for i, siren in Config.Sirens do
+	local b = button(sirenPanel, 8 + (i - 1) * 61, 60, 58, 42, siren.Name, NAVY, function()
+		ask("siren", { mode = siren.Id })
+	end)
+	b.Name, b.TextSize = "Siren_" .. siren.Id, 15
+	sirenModes[siren.Id] = b
+end
+button(sirenPanel, 8, 110, 180, 44, "📢 צופר", CORAL, soundHorn).Name = "Horn"
+local function refreshSiren()
+	local mode = sirenModel and sirenModel:GetAttribute("Siren")
+	sirenButton.BackgroundColor3 = mode and hex(0xc8202a) or NAVY
+	sirenButton.Text = mode and "🚨 לכבות" or "🚨 סירנה"
+	for id, b in sirenModes do
+		b.BackgroundColor3 = mode == id and SEA or NAVY
+	end
+end
+local function nextSiren()
+	local mode, following = sirenModel and sirenModel:GetAttribute("Siren"), 1
+	for i, siren in Config.Sirens do
+		if siren.Id == mode then
+			following = i % #Config.Sirens + 1
+		end
+	end
+	ask("siren", { mode = Config.Sirens[following].Id })
+end
 
 local hitMark = make("TextLabel", {
 	Name = "Hit", Parent = gui, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(30, 30),
@@ -526,7 +625,7 @@ local function refreshStatus()
 end
 
 documentWindow:GetPropertyChangedSignal("Visible"):Connect(refreshStatus)
-for _, win in { garageWindow, adminWindow, arrestWindow } do
+for _, win in { garageWindow, adminWindow, arrestWindow, upgradeWindow } do
 	win:GetPropertyChangedSignal("Visible"):Connect(function()
 		if win.Visible then
 			cardWindow.Visible = false
@@ -538,6 +637,9 @@ player.AttributeChanged:Connect(function(name)
 	refreshIntro()
 	if garageWindow.Visible and (name == "Vehicles" or name == "IsPolice") then
 		refreshGarage()
+	end
+	if upgradeWindow.Visible and name == "Up_" .. upgradeId then
+		refreshUpgrade()
 	end
 end)
 refreshStatus()
@@ -552,7 +654,7 @@ phone = require(ReplicatedStorage:WaitForChild("Phone"))({
 		phoneButton.Text = count > 0 and "טלפון · " .. count .. " חדשות" or "טלפון (P)"
 	end,
 	onOpen = function()
-		cardWindow.Visible, garageWindow.Visible, adminWindow.Visible = false, false, false
+		cardWindow.Visible, garageWindow.Visible, adminWindow.Visible, upgradeWindow.Visible = false, false, false, false
 	end,
 })
 
@@ -683,8 +785,12 @@ UserInputService.InputBegan:Connect(function(input, typing)
 		Shoot:FireServer("reload")
 	elseif not typing and input.KeyCode == Enum.KeyCode.P and status.Visible then
 		phone.toggle()
-	elseif not typing and input.KeyCode == Enum.KeyCode.H and sirenButton.Visible then
+	elseif not typing and sirenPanel.Visible and input.KeyCode == Enum.KeyCode.H then
 		toggleSiren()
+	elseif not typing and sirenPanel.Visible and input.KeyCode == Enum.KeyCode.J then
+		nextSiren()
+	elseif not typing and sirenPanel.Visible and input.KeyCode == Enum.KeyCode.N then
+		soundHorn()
 	end
 end)
 
@@ -725,6 +831,24 @@ local function showSpeed(rig, speed)
 end
 
 ------------------------------------------------------------------ נהיגה
+-- הנתונים של הרכב אחרי השדרוגים. אותה טבלה מתעדכנת במקום, גם באמצע נסיעה
+local tunes = setmetatable({}, { __mode = "k" }) -- [model] = info
+local function tuned(model)
+	local info, value = tunes[model], model:GetAttribute("Tune") or ""
+	if info and info.Text == value then
+		return info
+	end
+	local base, shop, tune = Config.Vehicles[model.Name], Config.Upgrades, readTune(value)
+	info = info or table.clone(base)
+	info.Text, info.Tune = value, tune
+	info.Speed = base.Speed * (1 + tune.engine * shop.engine.Step)
+	info.Accel = base.Accel * (1 + tune.accel * shop.accel.Step)
+	info.Brake = base.Accel * 1.4 * (1 + tune.brakes * shop.brakes.Step)
+	info.Turn = base.Turn * (1 + tune.tires * shop.tires.Step)
+	tunes[model] = info
+	return info
+end
+
 local driving -- { chassis, info, speed, yaw, lean, track }
 
 local function stopDriving()
@@ -742,19 +866,25 @@ local function stopDriving()
 		workspace.CurrentCamera.FieldOfView = 70
 	end
 	driving = nil
-	sirenButton.Visible = false
+	sirenPanel.Visible = false
+	sirenModel = nil
 end
 
 local function startDriving(character, humanoid, seat)
 	local model = seat.Parent
-	local info = model and Config.Vehicles[model.Name]
 	local chassis = model and model:FindFirstChild("Chassis")
-	if not info or not chassis then
+	if not model or not Config.Vehicles[model.Name] or not chassis then
 		return
 	end
+	local info = tuned(model)
 	local _, yaw = chassis.CFrame:ToOrientation()
 	driving = { chassis = chassis, seat = seat, info = info, speed = 0, yaw = yaw, lean = 0 }
-	sirenButton.Visible = Config.Engines[model.Name].Siren ~= nil
+	if Config.Engines[model.Name].Siren then
+		sirenModel = model
+		sirenPanel.Visible = true
+		refreshSiren()
+		model:GetAttributeChangedSignal("Siren"):Connect(refreshSiren)
+	end
 	if info.Standing then
 		-- על קורקינט עומדים: מנגנים את אנימציית העמידה של הדמות במקום הישיבה
 		local animate = character:FindFirstChild("Animate")
@@ -780,7 +910,7 @@ RunService.Heartbeat:Connect(function(dt)
 		stopDriving()
 		return
 	end
-	local info = d.info
+	local info = tuned(d.seat.Parent)
 	local throttle, steer = d.seat.ThrottleFloat, d.seat.SteerFloat
 	local look = CFrame.Angles(0, d.yaw, 0).LookVector
 	local actual = d.chassis.AssemblyLinearVelocity:Dot(look)
@@ -789,7 +919,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	local target = throttle > 0 and info.Speed * throttle or info.Speed * 0.3 * throttle
 	local braking = throttle == 0 or target * d.speed < 0
-	local step = (braking and info.Accel * 1.4 or info.Accel) * dt
+	local step = (braking and info.Brake or info.Accel) * dt
 	local change = math.clamp(target - d.speed, -step, step)
 	d.speed += change
 	local grip = math.clamp(math.abs(d.speed) / 12, 0, 1) * (1 - 0.45 * math.clamp(math.abs(d.speed) / info.Speed, 0, 1))
@@ -805,6 +935,14 @@ end)
 do
 	local rigs = {} -- [model] = rig
 
+	-- החלקים שנצבעים כשקונים צבע. כל השאר (מתכת, גומי, מושב) נשאר כמו שהוא
+	local PAINTED: any = {
+		inoko = { Neck = true, Body = true, Guard = true, Steer_Guard = true, SidePanel = true },
+		nami = { NeckPlate = true, SwingArm = true, Guard = true, Steer_Guard = true },
+		soron = { Tank = true, Shroud = true, SidePanel = true, Steer_Fender = true, TailFender = true, Steer_Plate = true },
+		tmaxa = { Wing = true, Tail = true, Cowl = true, Steer_Fender = true },
+	}
+
 	local function addLamps(rig, folder)
 		for _, part in folder and folder:GetChildren() or {} do
 			local list = part.Name == "TailLamp" and rig.tails or part.Name == "SirenBlue" and rig.blue or part.Name == "SirenRed" and rig.red
@@ -815,6 +953,10 @@ do
 			local flex, weld = part:GetAttribute("Flex"), part:FindFirstChildOfClass("Weld")
 			if flex and weld then
 				table.insert(rig.coils, { weld = weld, base = weld.C0, flex = flex, rear = string.sub(part.Name, 1, 4) == "Rear" })
+			end
+			if PAINTED[rig.model.Name] and PAINTED[rig.model.Name][part.Name] then
+				table.insert(rig.painted, { part = part, color = part.Color })
+				rig.look = nil
 			end
 			if part.Name == "LampStrip" or part.Name == "LightBar" or part.Name == "Steer_LampGlass" or part.Name == "LensGlass" then
 				table.insert(rig.lamps, { part = part, material = part.Material, color = part.Color })
@@ -964,7 +1106,7 @@ do
 			RollOffMode = Enum.RollOffMode.InverseTapered, RollOffMinDistance = 14, RollOffMaxDistance = reach,
 		})
 		if not own then
-			basic[sound] = { siren = string.find(name, "siren") ~= nil }
+			basic[sound] = { siren = string.match(name, "^siren_(%a+)") }
 			if string.find(name, "_run") or string.find(name, "_idle") then
 				-- רעש רוח שהופך לנהמה של מנוע: בס, עיוות ורטט בקצב הבוכנות
 				local electric = Config.Engines[string.gsub(name, "_run", "")]
@@ -984,16 +1126,24 @@ do
 
 	local function buildSounds(model, chassis)
 		local engine = Config.Engines[model.Name]
+		local sirens
+		if engine.Siren then
+			sirens = { horn = newSound(chassis, "siren_horn", true, 260) }
+			for _, siren in Config.Sirens do
+				sirens[siren.Id] = newSound(chassis, "siren_" .. siren.Id, true, 260)
+			end
+		end
 		return {
 			engine = engine, gear = 1, rpm = 0, load = 0, cut = 0, since = 0, on = false,
 			run = newSound(chassis, model.Name .. "_run", true, 170),
 			idle = engine.Idle and newSound(chassis, engine.Idle, true, 110),
 			start = newSound(chassis, engine.Electric and "start_electric" or "start_petrol", false, 110),
-			siren = engine.Siren and newSound(chassis, engine.Siren, true, 245),
+			sirens = sirens,
 			skid = newSound(chassis, "skid", true, 130), bump = newSound(chassis, "suspension", false, 90), bumpAt = 0,
 		}
 	end
 
+	local SWEEP = { wail = 4, yelp = 0.33, phaser = 0.1 } -- שניות לעלייה וירידה
 	local function setSound(sound, volume, pitch)
 		if not sound then
 			return
@@ -1001,7 +1151,9 @@ do
 		local plain = basic[sound]
 		sound.Volume = volume
 		if plain and plain.siren then
-			sound.PlaybackSpeed = os.clock() % 0.9 < 0.45 and 0.8 or 1.1
+			-- הקול הזמני: צליל אחד שהגובה שלו עולה ויורד בקצב של הסירנה
+			local sweep = SWEEP[plain.siren]
+			sound.PlaybackSpeed = (pitch or 1) * (sweep and 0.75 + 0.75 * math.sin(math.pi * (os.clock() / sweep % 1)) or 0.45)
 		elseif plain and pitch then
 			sound.PlaybackSpeed = math.clamp(0.3 + pitch * 0.55, 0.2, 2)
 			if plain.chug then
@@ -1020,14 +1172,29 @@ do
 
 	local function silence(sounds)
 		sounds.on = false
-		for _, name in { "run", "idle", "siren", "skid" } do
+		for _, name in { "run", "idle", "skid" } do
 			setSound(sounds[name], 0)
+		end
+		for _, siren in sounds.sirens or {} do
+			setSound(siren, 0)
 		end
 	end
 
 	local function updateSounds(sounds, model, rider, speed, gain, info, dt)
 		local engine, volume = sounds.engine, Config.SoundVolume.Engine
-		setSound(sounds.siren, rider and model:GetAttribute("Siren") and Config.SoundVolume.Siren or 0)
+		if sounds.sirens then
+			local mode = rider and (model:GetAttribute("Horn") and "horn" or model:GetAttribute("Siren"))
+			-- אפקט דופלר: גבוה יותר כשהניידת מתקרבת, נמוך יותר כשהיא מתרחקת
+			local chassis, camera = model.Chassis, workspace.CurrentCamera.CFrame.Position
+			local away = chassis.Position - camera
+			local shift = 1
+			if away.Magnitude > 12 and not (driving and driving.chassis == chassis) then
+				shift = math.clamp(1 - chassis.AssemblyLinearVelocity:Dot(away.Unit) / 1000, 0.88, 1.12)
+			end
+			for name, siren in sounds.sirens do
+				setSound(siren, name == mode and Config.SoundVolume.Siren or 0, shift)
+			end
+		end
 		if not rider then
 			sounds.on = false
 			setSound(sounds.run, 0)
@@ -1239,7 +1406,7 @@ do
 		local material = rig.spring.rear.material
 		local sand = material == Enum.Material.Sand
 		-- בלימה חזקה או זינוק מהמקום
-		local sliding = rider ~= nil and material ~= nil and not sand and (rig.gain < -rig.info.Accel * 1.05 and fast > 14 or rig.gain > rig.info.Accel * 0.8 and fast > 1 and fast < 13)
+		local sliding = rider ~= nil and material ~= nil and not sand and (rig.gain < -rig.info.Brake * 0.75 and fast > 14 or rig.gain > rig.info.Accel * 0.8 and fast > 1 and fast < 13)
 		for _, trail in effects.trails do
 			trail.Enabled = sliding and not raining
 		end
@@ -1253,16 +1420,42 @@ do
 		end
 	end
 
+	-- צבע ותאורה שנקנו. נבדק בכל פריים, אבל עובד רק כשמשהו השתנה
+	local function dress(rig)
+		local info = tuned(rig.model)
+		if rig.look == info.Text then
+			return
+		end
+		rig.look = info.Text
+		local paint, glow = Config.Upgrades.Colors[info.Tune.paint], Config.Upgrades.Colors[info.Tune.glow]
+		for _, item in rig.painted do
+			item.part.Color = paint and hex(paint.Hex) or item.color
+		end
+		if glow and not rig.glow then
+			rig.glow = {}
+			for i, z in { -1.8, 1.8 } do
+				rig.glow[i] = make("PointLight", {
+					Name = "Glow", Range = 9, Brightness = 5, Shadows = false,
+					Parent = make("Attachment", { Name = "GlowSpot", Parent = rig.chassis, Position = Vector3.new(0, -1.5, z) }),
+				})
+			end
+		end
+		for _, light in rig.glow or {} do
+			light.Enabled = glow ~= nil
+			light.Color = glow and hex(glow.Hex) or WHITE
+		end
+	end
+
 	local function buildRig(model)
 		local chassis, steer = model:FindFirstChild("Chassis"), model:FindFirstChild("Steer")
-		local seat, info = model:FindFirstChild("DriverSeat"), Config.Vehicles[model.Name]
+		local seat, info = model:FindFirstChild("DriverSeat"), Config.Vehicles[model.Name] and tuned(model)
 		local steerWeld = steer and steer:FindFirstChildOfClass("Weld")
 		local body, front, rear = model:FindFirstChild("Body"), model:FindFirstChild("Front"), model:FindFirstChild("Rear")
 		if not chassis or not body or not steerWeld or not seat or not info then
 			return nil
 		end
 		local rig = {
-			chassis = chassis, seat = seat, steer = steer, steerWeld = steerWeld, steerBase = steerWeld.C0, info = info,
+			model = model, painted = {}, chassis = chassis, seat = seat, steer = steer, steerWeld = steerWeld, steerBase = steerWeld.C0, info = info,
 			car = model:GetAttribute("Car") == true, wheels = {}, tails = {}, blue = {}, red = {}, stands = {}, lamps = {}, coils = {}, skid = 0, angle = 0, lastSpeed = 0, brake = 0,
 			light = chassis:FindFirstChild("HeadLight"), spray = chassis:FindFirstChild("Spray", true), hands = {},
 			sounds = buildSounds(model, chassis), gain = 0,
@@ -1291,6 +1484,12 @@ do
 			spring.arm = ends[2] - spring.swingBase.Position.Z
 		end
 		rig.effects = buildEffects(model, chassis, rig.wheels, info)
+		if rig.sounds.sirens then -- אור מהבהב שצובע את הכביש והקירות
+			rig.beacon = make("PointLight", {
+				Name = "Beacon", Range = 30, Brightness = 0, Shadows = false,
+				Parent = make("Attachment", { Name = "BeaconSpot", Parent = chassis, Position = Vector3.new(0, rig.car and 5 or 3.4, rig.car and 0 or 2) }),
+			})
+		end
 		addLamps(rig, model:FindFirstChild("Simple"))
 		if details[model] and details[model].built >= #details[model].parts then
 			addLamps(rig, details[model].folder)
@@ -1382,6 +1581,7 @@ do
 			local gain = (math.abs(speed) - math.abs(rig.lastSpeed)) / math.max(dt, 0.001)
 			local slowing = gain < -12
 			rig.gain += (gain - rig.gain) * math.min(dt * 10, 1)
+			dress(rig)
 			updateSounds(rig.sounds, model, rider, speed, rig.gain, rig.info, dt)
 			updateSprings(rig, rider, speed, dt, (rig.chassis.Position - eye).Magnitude < 110)
 			updateEffects(rig, rider, speed, raining)
@@ -1411,13 +1611,26 @@ do
 				rig.spray.Enabled = raining and math.abs(speed) > 18
 			end
 			if #rig.blue > 0 then
-				-- מתחלף בעדינות בין כחול לאדום, בערך פעם בשנייה
-				local wave = rider and 0.5 + 0.5 * math.sin(os.clock() * 6) or 0.5
+				-- בסיור: כחול ואדום מתחלפים בעדינות. עם סירנה: הבזקים כפולים ומהירים, צד מול צד
+				local now, blue, red = os.clock(), 0.5, 0.5
+				local alarm = rider ~= nil and (model:GetAttribute("Siren") or model:GetAttribute("Horn"))
+				if alarm then
+					local beat = now * 2.2 % 1
+					local flash = beat % 0.5 % 0.17 < 0.1 and beat % 0.5 < 0.34 and 1 or 0
+					blue, red = beat < 0.5 and flash or 0, beat >= 0.5 and flash or 0
+				elseif rider then
+					blue = 0.5 + 0.5 * math.sin(now * 6)
+					red = 1 - blue
+				end
+				if rig.beacon then
+					rig.beacon.Brightness = alarm and math.max(blue, red) * 4 or 0
+					rig.beacon.Color = blue >= red and hex(0x3d7dff) or hex(0xff3030)
+				end
 				for _, part in rig.blue do
-					part.Color = hex(0x0a1c4a):Lerp(hex(0x3d7dff), wave)
+					part.Color = hex(0x0a1c4a):Lerp(hex(0x3d7dff), blue)
 				end
 				for _, part in rig.red do
-					part.Color = hex(0x4a0a0a):Lerp(hex(0xff3030), 1 - wave)
+					part.Color = hex(0x4a0a0a):Lerp(hex(0xff3030), red)
 				end
 			end
 		end
@@ -1736,6 +1949,7 @@ Push.OnClientEvent:Connect(function(kind, data)
 	elseif kind == "document" then
 		cardWindow.Visible = false
 		garageWindow.Visible = false
+		upgradeWindow.Visible = false
 		adminWindow.Visible = false
 		showDocument(data)
 	elseif kind == "closeDocument" then

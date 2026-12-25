@@ -25,6 +25,22 @@ Config.Vehicles = {
 	policecar = { Name = "ניידת משטרה", Price = 0, Speed = 125, Accel = 60, Turn = 1.7, PoliceOnly = true, NoLean = true, Order = 6 },
 }
 
+-- שדרוגים לרכבים שקנית (לא לרכבי משטרה). Step = כמה כל רמה מוסיפה, למשל 0.07 = 7%
+Config.Upgrades = {
+	Order = { "engine", "accel", "brakes", "tires" },
+	engine = { Name = "מנוע", About = "מהירות מרבית", Step = 0.07 },
+	accel = { Name = "האצה", About = "יוצא מהר מהמקום", Step = 0.15 },
+	brakes = { Name = "בלמים", About = "עוצר מהר יותר", Step = 0.25 },
+	tires = { Name = "צמיגים", About = "פונה חד יותר", Step = 0.08 },
+	Levels = { 0.2, 0.4, 0.7 }, -- מחיר כל רמה, כחלק ממחיר הרכב
+	PaintPrice = 800,
+	GlowPrice = 1500,
+	Colors = {
+		{ Name = "אדום", Hex = 0xb3161b }, { Name = "כתום", Hex = 0xe2641c }, { Name = "צהוב", Hex = 0xe0b31a }, { Name = "ירוק", Hex = 0x1f7a3d },
+		{ Name = "כחול", Hex = 0x1746a8 }, { Name = "סגול", Hex = 0x5b2a9c }, { Name = "לבן", Hex = 0xe9ebec }, { Name = "שחור", Hex = 0x0d0e10, NoGlow = true },
+	},
+}
+
 Config.Weapons = {
 	bat = { Name = "אלה", Price = 300, Damage = 25, Range = 9, Rate = 0.6, Melee = true, Order = 1 },
 	pistol = { Name = "אקדח", Price = 1000, Damage = 22, Range = 250, Rate = 0.25, Mag = 12, Reload = 1.5, Order = 2 },
@@ -90,12 +106,21 @@ Config.Sounds = {
 	car_idle = "",
 	start_petrol = "",
 	start_electric = "",
-	siren_bike = "",
-	siren_car = "",
+	siren_wail = "",
+	siren_yelp = "",
+	siren_phaser = "",
+	siren_horn = "",
 	suspension = "",
 	skid = "",
 }
 Config.SoundVolume = { Engine = 0.6, Siren = 0.45, Suspension = 0.5, Skid = 0.35 } -- 0 שקט, 1 חזק
+
+-- מצבי הסירנה, לפי סדר הכפתורים
+Config.Sirens = {
+	{ Id = "wail", Name = "יללה" },
+	{ Id = "yelp", Name = "מהיר" },
+	{ Id = "phaser", Name = "לייזר" },
+}
 
 -- איך הקול משתנה בנסיעה. Rpm הוא הסל"ד שבו הקובץ נוצר, Gears באיזה חלק מהמהירות המרבית מחליפים הילוך
 Config.Engines = {
@@ -103,8 +128,8 @@ Config.Engines = {
 	nami = { Electric = true },
 	soron = { Electric = true },
 	tmaxa = { Idle = "bike_idle", IdleRpm = 1250, Rpm = 5000, Top = 7000 }, -- בלי הילוכים
-	police = { Idle = "bike_idle", IdleRpm = 1250, Rpm = 5600, Top = 8600, Gears = { 0.26, 0.43, 0.62, 0.82, 1.1 }, Siren = "siren_bike" },
-	policecar = { Idle = "car_idle", IdleRpm = 780, Rpm = 3600, Top = 5400, Gears = { 0.19, 0.33, 0.52, 0.76, 1.1 }, Siren = "siren_car" },
+	police = { Idle = "bike_idle", IdleRpm = 1250, Rpm = 5600, Top = 8600, Gears = { 0.26, 0.43, 0.62, 0.82, 1.1 }, Siren = true },
+	policecar = { Idle = "car_idle", IdleRpm = 780, Rpm = 3600, Top = 5400, Gears = { 0.19, 0.33, 0.52, 0.76, 1.1 }, Siren = true },
 }
 
 Config.CuffRange = 12
