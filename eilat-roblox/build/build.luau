@@ -76,6 +76,7 @@ local function scriptFile(class, name, path, parent)
 end
 scriptFile("ModuleScript", "Config", "src/Config.luau", storage)
 scriptFile("ModuleScript", "Phone", "src/Phone.luau", storage)
+scriptFile("ModuleScript", "Logo", "src/Logo.luau", storage)
 local remotes = B.folder(storage, "Remotes")
 B.folder(remotes, "Request", "RemoteFunction")
 for _, name in { "Push", "Shoot", "Effect" } do

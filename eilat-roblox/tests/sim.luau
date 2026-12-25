@@ -377,6 +377,7 @@ for _, name in { "Push", "Effect" } do
 	end)
 end
 
+local logoArt = require("../src/Logo")
 local bound
 local function environment(over)
 	local game = { JobId = "test", CreatorType = roblox.Enum.CreatorType.User, CreatorId = 1 }
@@ -389,6 +390,7 @@ local function environment(over)
 		Instance = { new = function(c) return new(c) end },
 		require = function(module)
 			if module.Name == "Land" then return luau.load(module._r.Source, { debugName = "Land", environment = env })() end
+			if module.Name == "Logo" then return logoArt end
 			return module.Name == "Phone" and luau.load(services.ReplicatedStorage.Phone._r.Source, { debugName = "Phone", environment = env })() or Config
 		end,
 		os = { clock = function() return now end, date = os.date, time = function() return 1e9 + math.floor(now) end },
@@ -439,6 +441,8 @@ local function join(id, name)
 	rs._c[1].Name = "Config"
 	new("ModuleScript").Parent = rs
 	rs._c[2].Name = "Phone"
+	new("ModuleScript").Parent = rs
+	rs._c[3].Name = "Logo"
 	folder.Name = "Remotes"
 	folder.Parent = rs
 	for _, r in { "Request", "Push", "Shoot", "Effect" } do
@@ -547,6 +551,8 @@ advance(0.1)
 
 local admin = join(1, "OwnerDemo")
 check("בכניסה נפתח טופס תעודת זהות, בלי דמות", ui(admin, "IdForm").Visible and admin.Character == nil)
+local art, artLogo = logoArt, ui(admin, "Logo")
+check("הלוגו מצויר במסך הפתיחה", #art.Data % 9 == 0 and #artLogo._c == #art.Data / 9 and artLogo.Parent.Name == "Intro")
 snap(admin, "idform")
 enter(admin, "א", "כהן")
 check("שם קצר מדי נדחה", admin:GetAttribute("IdNumber") == nil)
@@ -557,6 +563,10 @@ check("תעודה נוצרה והדמות נכנסה", admin:GetAttribute("RpNam
 check("תעודת זהות ורישיון בסרגל", admin.Backpack:FindFirstChild("תעודת זהות") and admin.Backpack:FindFirstChild("רישיון נהיגה"))
 check("יוצר המשחק הוא אדמין", admin:GetAttribute("IsAdmin") == true)
 advance(5)
+do
+	local board = admin.PlayerGui:FindFirstChild("LogoSign")
+	check("אחרי הכניסה הלוגו עובר לשלט מעל הכיכר", board and artLogo.Parent == board and board.Adornee.Name == "LogoSign" and #artLogo._c == #art.Data / 9)
+end
 snap(admin, "idcard")
 
 local guest = join(2, "GuestDemo")

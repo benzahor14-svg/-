@@ -191,9 +191,50 @@ local intro = make("Frame", {
 	BackgroundTransparency = 0.45, BorderSizePixel = 0, Visible = true, ZIndex = 4,
 })
 local loading = scaled(make("TextLabel", {
-	Parent = intro, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(500, 90),
-	BackgroundTransparency = 1, Text = "אילת", TextSize = 72, TextColor3 = WHITE, Font = Enum.Font.GothamBold,
+	Parent = intro, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.83), Size = UDim2.fromOffset(500, 40),
+	BackgroundTransparency = 1, Text = "טוענים את העיר...", TextSize = 22, TextColor3 = WHITE, Font = Enum.Font.GothamBold,
 }))
+-- הלוגו: במסך הפתיחה, ואחרי הכניסה אותו ציור עובר לשלט מעל הכיכר
+local logo = make("Frame", {
+	Name = "Logo", Parent = intro, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45), BackgroundTransparency = 1,
+})
+local logoRatio
+do
+	local art = require(ReplicatedStorage:WaitForChild("Logo"))
+	logoRatio = art.Height / art.Width
+	local function draw()
+		local w, h, count = art.Width, art.Height, 0
+		for x, y, rw, rh, color in string.gmatch(art.Data, "(%x%x)(%x%x)(%x%x)(%x%x)(%l)") do
+			local layer = string.byte(color) - 96
+			local piece = Instance.new("Frame")
+			piece.BorderSizePixel = 0
+			piece.BackgroundColor3 = hex(art.Colors[layer])
+			piece.Position = UDim2.fromScale(tonumber(x, 16) / w, tonumber(y, 16) / h)
+			piece.Size = UDim2.new(tonumber(rw, 16) / w, 1, tonumber(rh, 16) / h, 1) -- פיקסל נוסף סוגר רווחים של עיגול
+			piece.Parent = logo
+			count += 1
+			if count % 1500 == 0 then
+				task.wait() -- לא לתקוע את הטלפון
+			end
+		end
+	end
+	local id = string.match(tostring(Config.Logo), "%d+")
+	task.spawn(function()
+		if id then
+			local image = make("ImageLabel", {
+				Name = "Image", Parent = logo, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = "rbxassetid://" .. id,
+			})
+			for _ = 1, 20 do
+				if image.IsLoaded then
+					return
+				end
+				task.wait(0.25)
+			end
+			image:Destroy() -- התמונה לא נטענה או עוד לא אושרה
+		end
+		draw()
+	end)
+end
 
 local idForm = window("IdForm", 500, 400)
 do
@@ -247,7 +288,29 @@ local function refreshIntro()
 	local needs = player:GetAttribute("Ready") and player:GetAttribute("NeedId") and not player:GetAttribute("IdNumber")
 	idForm.Visible = needs == true
 	loading.Visible = not needs
+	local s = currentScale()
+	if logo.Parent == intro then
+		-- הלוגו משמאל לטופס, או גדול באמצע בזמן הטעינה
+		local w = needs and 330 * s or 480 * s
+		logo.Size = UDim2.fromOffset(w, w * logoRatio)
+		logo.Position = needs and UDim2.new(0.5, -265 * s, 0.5, 0) or UDim2.fromScale(0.5, 0.45)
+		idForm.Position = UDim2.new(0.5, 175 * s, 0.5, 0)
+		if hasCharacter then
+			local at = Config.LogoSign
+			local post = make("Part", {
+				Name = "LogoSign", Parent = workspace, Size = Vector3.one, Position = Vector3.new(at.X, at.Y, at.Z), Transparency = 1,
+				Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false,
+			})
+			logo.Parent = make("BillboardGui", {
+				Name = "LogoSign", Parent = playerGui, Adornee = post, ResetOnSpawn = false, MaxDistance = 320, LightInfluence = 0.15,
+				Size = UDim2.fromScale(at.Width, at.Width * logoRatio),
+			})
+			logo.Size = UDim2.fromScale(1, 1)
+			logo.Position = UDim2.fromScale(0.5, 0.5)
+		end
+	end
 end
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshIntro)
 
 RunService.RenderStepped:Connect(function()
 	local camera = workspace.CurrentCamera
