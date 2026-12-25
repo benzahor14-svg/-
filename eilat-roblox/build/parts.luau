@@ -190,6 +190,17 @@ local function ring(add, name, c, radius, count, w, h, color, material, round)
 	end
 end
 
+-- גליל לרוחב החיבור בין שני מקטעים, כדי שגוף מעוקל ייראה רציף
+local function smooth(add, name, p, i, w, h, color, material, p0, p2)
+	if lite or i == 0 or w <= h * 1.3 or math.abs(p0.X) + math.abs(p2.X) > 0.01 then
+		return
+	end
+	add(name, V(w - h, h, h), C(p), color, material, "Cylinder")
+	for _, s in { -1, 1 } do
+		add(name, V(h, h, h), C(p + V(s * (w - h) / 2, 0, 0)), color, material, "Ball")
+	end
+end
+
 ---- לוגואים מקוריים. at: ציר X פונה החוצה אל מי שמסתכל, ו-Y למעלה
 local function outward(x, y, z, s)
 	return C(x, y, z) * R(0, s < 0 and 180 or 0)
@@ -289,8 +300,8 @@ local function cockpit(add, o)
 end
 
 local function inoko(add)
-	local black, graphite, steel, mint, dark = 0x1b1d21, 0x33373e, 0xb7bcc4, 0x35d98a, 0x0f1013
-	local wheelOptions = { d = 1.7, w = 0.42, hubWidth = 0.6, accent = mint }
+	local black, graphite, steel, lime, dark = 0x17181b, 0x2b2e33, 0xb7bcc4, 0xd4e62a, 0x0f1013
+	local wheelOptions = { d = 1.7, w = 0.42, hubWidth = 0.6, accent = lime }
 	roadWheel(add, -2.75, wheelOptions)
 	roadWheel(add, 2.75, wheelOptions)
 
@@ -304,13 +315,13 @@ local function inoko(add)
 	for i = 0, 12 do -- דוגמת חצים על משטח האחיזה
 		local z = -1.1 + i * 0.22
 		for _, s in { -1, 1 } do
-			add("Tread", V(0.4, 0.02, 0.045), C(s * 0.19, 1.22, z) * R(0, s * -24), i % 4 == 2 and mint or 0x2b2e34, M.Rubber)
+			add("Tread", V(0.4, 0.02, 0.045), C(s * 0.19, 1.22, z) * R(0, s * -24), i % 4 == 2 and lime or 0x2b2e34, M.Rubber)
 		end
 	end
 	for _, s in { -1, 1 } do
-		tube(add, "SideLight", V(s * 0.63, 1.03, -1.1), V(s * 0.63, 1.03, 1.65), 0.035, mint, M.Neon)
+		tube(add, "SideLight", V(s * 0.63, 1.03, -1.1), V(s * 0.63, 1.03, 1.65), 0.035, lime, M.Neon)
 		rbeam(add, "SidePanel", V(s * 0.52, 0.9, -0.9), V(s * 0.52, 0.9, 1.45), 0.05, 0.2, graphite, M.Metal)
-		word(add, outward(s * 0.56, 0.9, 0.29, s), 0.18, 1.2, "GAL", mint)
+		word(add, outward(s * 0.56, 0.9, 0.29, s), 0.18, 1.2, "GAL", lime)
 		for i = 0, 1 do
 			add("Bolt", V(0.03, 0.055, 0.055), C(s * 0.555, 0.9, -0.75 + i * 2.08), steel, M.Metal, "Cylinder")
 		end
@@ -329,7 +340,7 @@ local function inoko(add)
 	end
 	for i = 1, 6 do -- פס דק במרכז הצוואר
 		local up = V(0, 0.115, 0.14)
-		rbeam(add, "NeckTrim", curve(n0, n1, n2, i / 8) + up, curve(n0, n1, n2, (i + 1.1) / 8) + up, 0.16, 0.04, mint)
+		rbeam(add, "NeckTrim", curve(n0, n1, n2, i / 8) + up, curve(n0, n1, n2, (i + 1.1) / 8) + up, 0.16, 0.04, lime)
 	end
 	tube(add, "HeadTube", V(0, 1.98, -2.12), V(0, 2.42, -2.04), 0.46, graphite)
 	tube(add, "HeadRing", V(0, 2.4, -2.045), V(0, 2.46, -2.035), 0.5, steel)
@@ -343,16 +354,16 @@ local function inoko(add)
 		tube(add, "Steer_Pivot", V(x - 0.09, 1.24, -2.08), V(x + 0.09, 1.24, -2.08), 0.3, dark)
 		tube(add, "Steer_Pivot", V(x + s * 0.09, 1.24, -2.08), V(x + s * 0.11, 1.24, -2.08), 0.15, steel)
 		-- זרוע פתוחה: שתי צלעות שנפגשות בציר הגלגל
-		rbeam(add, "Steer_Arm", V(x, 1.31, -2.12), V(x, 0.93, -2.74), 0.12, 0.1, mint)
-		rbeam(add, "Steer_Arm", V(x, 1.14, -2.06), V(x, 0.79, -2.72), 0.12, 0.1, mint)
-		tube(add, "Steer_Axle", V(x - 0.07, 0.85, -2.75), V(x + 0.07, 0.85, -2.75), 0.27, mint, M.SmoothPlastic)
+		rbeam(add, "Steer_Arm", V(x, 1.31, -2.12), V(x, 0.93, -2.74), 0.12, 0.1, lime)
+		rbeam(add, "Steer_Arm", V(x, 1.14, -2.06), V(x, 0.79, -2.72), 0.12, 0.1, lime)
+		tube(add, "Steer_Axle", V(x - 0.07, 0.85, -2.75), V(x + 0.07, 0.85, -2.75), 0.27, lime, M.SmoothPlastic)
 		tube(add, "Steer_Nut", V(x + s * 0.07, 0.85, -2.75), V(x + s * 0.11, 0.85, -2.75), 0.13, steel)
 		-- זרוע אחורית באותה שפה
 		tube(add, "Pivot", V(x - 0.09, 1, 1.72), V(x + 0.09, 1, 1.72), 0.32, dark)
 		tube(add, "Pivot", V(x + s * 0.09, 1, 1.72), V(x + s * 0.11, 1, 1.72), 0.16, steel)
-		rbeam(add, "ArmRear", V(x, 1.09, 1.74), V(x, 0.94, 2.74), 0.12, 0.1, mint)
-		rbeam(add, "ArmRear", V(x, 0.91, 1.74), V(x, 0.77, 2.74), 0.12, 0.1, mint)
-		tube(add, "Axle", V(x - 0.07, 0.85, 2.75), V(x + 0.07, 0.85, 2.75), 0.27, mint, M.SmoothPlastic)
+		rbeam(add, "ArmRear", V(x, 1.09, 1.74), V(x, 0.94, 2.74), 0.12, 0.1, lime)
+		rbeam(add, "ArmRear", V(x, 0.91, 1.74), V(x, 0.77, 2.74), 0.12, 0.1, lime)
+		tube(add, "Axle", V(x - 0.07, 0.85, 2.75), V(x + 0.07, 0.85, 2.75), 0.27, lime, M.SmoothPlastic)
 		tube(add, "Nut", V(x + s * 0.07, 0.85, 2.75), V(x + s * 0.11, 0.85, 2.75), 0.13, steel)
 	end
 	-- קליפרים של הבלמים
@@ -389,11 +400,11 @@ local function inoko(add)
 		add("Steer_" .. name, ...)
 	end
 	for _, s in { -1, 1 } do
-		badge(steer, outward(s * 0.185, 0, 0, s) + foot:Lerp(top, 0.36), 0.3, "gal", graphite, mint)
+		badge(steer, outward(s * 0.185, 0, 0, s) + foot:Lerp(top, 0.36), 0.3, "gal", graphite, lime)
 	end
 	rbeam(add, "Steer_Collar", foot:Lerp(top, 0.6), foot:Lerp(top, 0.65), 0.4, 0.55, graphite, M.Metal)
 	for _, s in { -1, 1 } do -- פסי צבע בצידי המוט
-		tube(add, "Steer_Stripe", foot:Lerp(top, 0.2) + V(s * 0.17, 0, 0), foot:Lerp(top, 0.56) + V(s * 0.17, 0, 0), 0.05, mint, M.SmoothPlastic)
+		tube(add, "Steer_Stripe", foot:Lerp(top, 0.2) + V(s * 0.17, 0, 0), foot:Lerp(top, 0.56) + V(s * 0.17, 0, 0), 0.05, lime, M.SmoothPlastic)
 	end
 	rbeam(add, "Steer_Clamp", V(0, 2.5, -2.03), V(0, 2.76, -1.985), 0.46, 0.62, graphite, M.Metal)
 	rbeam(add, "Steer_Latch", V(0.27, 2.52, -2.1), V(0.27, 2.86, -1.9), 0.07, 0.14, 0xd8352a)
@@ -404,7 +415,7 @@ local function inoko(add)
 	tube(add, "Steer_LampRing", lampAt + front * 0.12, lampAt + front * 0.15, 0.38, steel)
 	tube(add, "Steer_LampGlass", lampAt + front * 0.13, lampAt + front * 0.165, 0.29, 0xfff6d6, M.Neon)
 
-	cockpit(add, { accent = mint, screen = 0x9ff5cf })
+	cockpit(add, { accent = lime, screen = 0xeef7a0 })
 	-- כבל שיורד לאורך הצוואר לגוף
 	cable(add, "Steer_Cable", V(0.12, 2.75, -2.25), V(0.28, 2.3, -2.55), V(0.3, 1.5, -2.2), 0.04)
 
@@ -430,7 +441,7 @@ local function coilShock(add, prefix, a, b, d, color)
 end
 
 local function nami(add)
-	local night, graphite, steel, ice, dark = 0x1c2a48, 0x2f333b, 0xb7bcc4, 0x4cc3ff, 0x0f1013
+	local night, graphite, steel, ice, dark = 0x1a1b1f, 0x2b2e33, 0xb7bcc4, 0x9aa1aa, 0x0f1013
 	local wheelOptions = { d = 1.9, w = 0.54, hubWidth = 0.72, accent = ice }
 	roadWheel(add, -2.85, wheelOptions)
 	roadWheel(add, 2.85, wheelOptions)
@@ -599,24 +610,26 @@ local function dirtWheel(add, z, w, o)
 		add("Wheel_DiscArm", V(0.02, 0.3, 0.05), c * C(-0.235, 0, 0) * R(i * 72) * C(0, 0.24, 0) * R(28), 0x8b9096, M.Metal)
 	end
 	if o.sprocket then
-		ring(add, "Wheel_Sprocket", c * C(0.3, 0, 0), 0.4, 18, 0.03, 0.08, 0xc9a24a, M.Metal)
+		ring(add, "Wheel_Sprocket", c * C(0.3, 0, 0), 0.4, 18, 0.03, 0.08, 0xb7bcc4, M.Metal)
 		for i = 0, 5 do
-			add("Wheel_SprocketArm", V(0.03, 0.3, 0.06), c * C(0.3, 0, 0) * R(i * 60) * C(0, 0.24, 0), 0xc9a24a, M.Metal)
+			add("Wheel_SprocketArm", V(0.03, 0.3, 0.06), c * C(0.3, 0, 0) * R(i * 60) * C(0, 0.24, 0), 0xb7bcc4, M.Metal)
 		end
 	end
 end
 
 local function soron(add)
-	local rust, sand, graphite, steel, dark, gold = 0xd9632b, 0xe6d3ae, 0x2f333b, 0xb7bcc4, 0x121317, 0xc9a24a
+	local rust, sand, graphite, steel, dark, gold = 0x2c2f35, 0x1b1c20, 0x33373e, 0xb7bcc4, 0x101114, 0x3a3e45
+	local orange, brass = 0xf0702a, 0xc9a24a
 	dirtWheel(add, -2.85, 0.4, { rim = gold })
 	dirtWheel(add, 2.75, 0.46, { rim = gold, sprocket = true })
 
 	-- שרשרת קורות מעוגלות לאורך עקומה, עם רוחב שמשתנה
 	local function sweep(name, p0, p1, p2, n, w0, w1, h0, h1, color, material)
-		n = seg(n)
+		n = seg(math.ceil(n * 1.4))
 		for i = 0, n - 1 do
 			local t = i / n
 			rbeam(add, name, curve(p0, p1, p2, t), curve(p0, p1, p2, (i + 1.12) / n), w0 + (w1 - w0) * t, h0 + (h1 - h0) * t, color, material)
+			smooth(add, name, curve(p0, p1, p2, t), i, w0 + (w1 - w0) * t, h0 + (h1 - h0) * t, color, material, p0, p2)
 		end
 	end
 
@@ -669,7 +682,7 @@ local function soron(add)
 	for _, y in { { 1.53, 1.64 }, { 1.23, 0.86 } } do
 		local a, b = V(0.3, y[1], 0.1), V(0.3, y[2], 2.75)
 		for i = 0, 9 do
-			rbeam(add, "Chain", a:Lerp(b, i / 10), a:Lerp(b, (i + 0.75) / 10), 0.045, 0.075, i % 2 == 0 and gold or 0x8b7434, M.Metal)
+			rbeam(add, "Chain", a:Lerp(b, i / 10), a:Lerp(b, (i + 0.75) / 10), 0.045, 0.075, i % 2 == 0 and brass or 0x8b7434, M.Metal)
 		end
 	end
 	coilShock(add, "Rear", V(0, 2.7, 0.3), V(0, 1.55, 1.12), 0.38, rust)
@@ -686,7 +699,7 @@ local function soron(add)
 			rbeam(add, "Shroud", V(s * 0.47, 3.43 - i * 0.17, -1.5 + i * 0.1), V(s * 0.53, 3.33 - i * 0.17, -0.3 - i * 0.17), 0.06, 0.2, i == 2 and rust or sand)
 		end
 		rbeam(add, "SidePanel", V(s * 0.3, 2.86, 0.75), V(s * 0.25, 3.05, 2.05), 0.05, 0.26, sand)
-		rbeam(add, "SideStripe", V(s * 0.33, 2.86, 0.85), V(s * 0.28, 3.04, 1.95), 0.03, 0.07, rust)
+		rbeam(add, "SideStripe", V(s * 0.33, 2.86, 0.85), V(s * 0.28, 3.04, 1.95), 0.03, 0.07, orange)
 	end
 	sweep("TailFender", V(0, 3.18, 2), V(0, 3.36, 2.9), V(0, 3.42, 3.85), 6, 0.46, 0.3, 0.06, 0.06, sand)
 	tube(add, "LampStalk", V(0, 3.4, 3.35), V(0, 3.3, 3.5), 0.12, dark)
@@ -708,7 +721,7 @@ local function soron(add)
 	for _, s in { -1, 1 } do
 		local x = s * 0.38
 		tube(add, "Steer_ForkTop", onFork(x, top), onFork(x, 2.35), 0.23, gold)
-		tube(add, "Steer_ForkCap", onFork(x, top), onFork(x, top + 0.04), 0.19, rust)
+		tube(add, "Steer_ForkCap", onFork(x, top), onFork(x, top + 0.04), 0.19, orange)
 		tube(add, "Steer_ForkRod", onFork(x, 2.4), onFork(x, axle), 0.15, 0xd5d9de)
 		tube(add, "Steer_ForkSeal", onFork(x, 2.38), onFork(x, 2.3), 0.26, dark)
 		rbeam(add, "Steer_ForkGuard", onFork(x, 2.2) + V(s * 0.02, -0.04, -0.13), onFork(x, 1.35) + V(s * 0.02, -0.04, -0.13), 0.24, 0.05, sand)
@@ -744,21 +757,23 @@ local function soron(add)
 	tube(add, "Stand", V(-0.42, 1, 0.4), V(-0.92, 0.08, 0.72), 0.09, steel)
 	tube(add, "StandFoot", V(-1.02, 0.06, 0.68), V(-0.82, 0.06, 0.78), 0.12, dark, M.Rubber)
 	for _, s in { -1, 1 } do
-		word(add, along(V(s * 0.47, 3.26, -1.4), V(s * 0.53, 3.16, -0.47), s, 0.045), 0.17, 0.85, "NEGEV", graphite)
-		badge(add, outward(s * 0.45, 1.38, 0.05, s), 0.42, "negev", graphite, sand)
+		word(add, along(V(s * 0.47, 3.26, -1.4), V(s * 0.53, 3.16, -0.47), s, 0.045), 0.17, 0.85, "NEGEV", 0xd5d9de)
+		badge(add, outward(s * 0.45, 1.38, 0.05, s), 0.42, "negev", dark, orange)
 	end
 end
 
 local function tmaxa(add)
-	local wine, champagne, graphite, steel, dark = 0x7a1f35, 0xd9bd8b, 0x2f333b, 0xb7bcc4, 0x121317
-	roadWheel(add, -3.05, { d = 2.1, w = 0.56, hubWidth = 0.7, road = true, accent = champagne })
-	roadWheel(add, 2.75, { d = 2.1, w = 0.68, hubWidth = 0.84, road = true, accent = champagne })
+	local silver, trim, graphite, steel, dark = 0x98a1a7, 0x3a3f47, 0x2b2e34, 0xb7bcc4, 0x131417
+	local gold, light = 0xc9953c, 0xe4e9ed
+	roadWheel(add, -3.05, { d = 2.1, w = 0.56, hubWidth = 0.7, road = true, accent = trim })
+	roadWheel(add, 2.75, { d = 2.1, w = 0.68, hubWidth = 0.84, road = true, accent = trim })
 
 	local function sweep(name, p0, p1, p2, n, w0, w1, h0, h1, color, material, side)
-		n = seg(n)
+		n = seg(math.ceil(n * 1.4))
 		for i = 0, n - 1 do
 			local t = i / n
 			rbeam(add, name, curve(p0, p1, p2, t), curve(p0, p1, p2, (i + 1.06) / n), w0 + (w1 - w0) * t, h0 + (h1 - h0) * t, color, material, side)
+			smooth(add, name, curve(p0, p1, p2, t), i, w0 + (w1 - w0) * t, h0 + (h1 - h0) * t, color, material, p0, p2)
 		end
 	end
 	local function line(name, p0, p1, p2, n, d, color, material)
@@ -769,16 +784,16 @@ local function tmaxa(add)
 	end
 
 	---- גוף אחורי, מושב וידיות אחיזה
-	sweep("Rear", V(0, 2.35, 0.25), V(0, 2.3, 1.8), V(0, 2.86, 3.7), 11, 1.02, 0.56, 0.72, 0.3, wine)
+	sweep("Rear", V(0, 2.35, 0.25), V(0, 2.3, 1.8), V(0, 2.86, 3.7), 11, 1.02, 0.56, 0.72, 0.3, silver)
 	sweep("RearLow", V(0, 2, 0.4), V(0, 2, 1.1), V(0, 2.25, 1.75), 4, 0.86, 0.8, 0.5, 0.36, dark)
-	sweep("SeatBase", V(0, 2.66, 0.9), V(0, 2.72, 1.9), V(0, 3.06, 2.95), 6, 0.86, 0.5, 0.36, 0.26, wine)
+	sweep("SeatBase", V(0, 2.66, 0.9), V(0, 2.72, 1.9), V(0, 3.06, 2.95), 6, 0.86, 0.5, 0.36, 0.26, silver)
 	sweep("SeatFront", V(0, 2.42, -0.12), V(0, 2.4, 0.2), V(0, 2.35, 0.5), 2, 0.72, 0.9, 0.56, 0.6, dark)
 	sweep("Saddle", V(0, 2.76, -0.2), V(0, 2.66, 0.7), V(0, 2.86, 1.45), 6, 0.78, 0.96, 0.28, 0.3, dark, M.Fabric)
 	sweep("BackRest", V(0, 2.9, 1.35), V(0, 3.1, 1.5), V(0, 3.16, 1.72), 3, 0.92, 0.84, 0.26, 0.26, 0x1c1d22, M.Fabric)
 	sweep("SaddleBack", V(0, 3.1, 1.65), V(0, 3.08, 2.3), V(0, 3.24, 3), 5, 0.84, 0.6, 0.24, 0.2, dark, M.Fabric)
 	for _, s in { -1, 1 } do
-		line("SeatPiping", V(s * 0.4, 2.88, -0.15), V(s * 0.5, 2.77, 0.7), V(s * 0.47, 2.98, 1.4), 6, 0.035, champagne, M.SmoothPlastic)
-		line("SideTrim", V(s * 0.52, 2.36, 0.35), V(s * 0.53, 2.32, 1.8), V(s * 0.31, 2.86, 3.55), 9, 0.07, champagne, M.Metal)
+		line("SeatPiping", V(s * 0.4, 2.88, -0.15), V(s * 0.5, 2.77, 0.7), V(s * 0.47, 2.98, 1.4), 6, 0.035, trim, M.SmoothPlastic)
+		line("SideTrim", V(s * 0.52, 2.36, 0.35), V(s * 0.53, 2.32, 1.8), V(s * 0.31, 2.86, 3.55), 9, 0.07, steel, M.Metal)
 		line("GrabRail", V(s * 0.44, 2.9, 2), V(s * 0.56, 3.12, 2.8), V(s * 0.2, 3.14, 3.75), 7, 0.09, graphite)
 		line("TailLamp", V(s * 0.03, 2.8, 3.93), V(s * 0.22, 2.8, 3.92), V(s * 0.31, 2.92, 3.62), 4, 0.07, 0xff2b2b, M.Neon)
 	end
@@ -786,7 +801,7 @@ local function tmaxa(add)
 
 	---- מרכז: מנהרה, מדרסים וחצאיות
 	sweep("Tunnel", V(0, 1.75, -1.55), V(0, 1.5, -0.4), V(0, 2.2, 0.5), 7, 0.66, 0.8, 0.9, 0.8, dark)
-	line("TunnelTrim", V(0, 2.22, -1.35), V(0, 1.96, -0.45), V(0, 2.5, 0.2), 6, 0.07, champagne, M.Metal)
+	line("TunnelTrim", V(0, 2.22, -1.35), V(0, 1.96, -0.45), V(0, 2.5, 0.2), 6, 0.07, trim, M.Metal)
 	for _, s in { -1, 1 } do
 		rbeam(add, "Floor", V(s * 0.6, 0.98, -1.45), V(s * 0.6, 0.98, 0.7), 0.56, 0.14, graphite)
 		rbeam(add, "FloorFront", V(s * 0.6, 0.98, -1.4), V(s * 0.54, 1.5, -1.85), 0.5, 0.12, graphite)
@@ -794,18 +809,18 @@ local function tmaxa(add)
 		for i = 0, 5 do
 			add("MatRib", V(0.36, 0.02, 0.07), C(s * 0.6, 1.085, -1.2 + i * 0.33), 0x3a3e46, M.Rubber)
 		end
-		sweep("Skirt", V(s * 0.62, 0.9, -1.85), V(s * 0.86, 0.7, -0.4), V(s * 0.6, 1.02, 1.2), 9, 0.26, 0.2, 0.36, 0.2, wine)
-		line("SkirtTrim", V(s * 0.76, 0.95, -1.6), V(s * 0.96, 0.8, -0.4), V(s * 0.72, 1.06, 1), 7, 0.04, champagne, M.Metal)
+		sweep("Skirt", V(s * 0.62, 0.9, -1.85), V(s * 0.86, 0.7, -0.4), V(s * 0.6, 1.02, 1.2), 9, 0.26, 0.2, 0.36, 0.2, graphite)
+		line("SkirtTrim", V(s * 0.76, 0.95, -1.6), V(s * 0.96, 0.8, -0.4), V(s * 0.72, 1.06, 1), 7, 0.04, trim, M.Metal)
 	end
 
 	---- חזית: מגן רגליים, לחיים, אף ופס אור רחב
 	sweep("Shield", V(0, 1.45, -1.82), V(0, 2.4, -1.75), V(0, 3.3, -1.98), 7, 1.12, 1.16, 0.26, 0.26, dark, nil, V(1, 0, 0))
 	add("GloveBox", V(0.7, 0.42, 0.05), C(0, 2.75, -1.66) * R(-6), graphite)
 	tube(add, "GloveLock", V(0, 2.75, -1.65), V(0, 2.75, -1.61), 0.08, steel)
-	sweep("Nose", V(0, 3.38, -1.95), V(0, 3.2, -2.9), V(0, 2.46, -3.1), 10, 1.12, 0.62, 0.36, 0.32, wine)
+	sweep("Nose", V(0, 3.38, -1.95), V(0, 3.2, -2.9), V(0, 2.46, -3.1), 10, 1.12, 0.62, 0.36, 0.32, silver)
 	for _, s in { -1, 1 } do
-		sweep("Cheek", V(s * 0.52, 3.25, -2.05), V(s * 0.78, 2.45, -2.75), V(s * 0.62, 1.15, -1.85), 11, 0.2, 0.18, 0.66, 0.4, wine, nil, V(1, 0, 0))
-		line("CheekTrim", V(s * 0.66, 3.1, -2.3), V(s * 0.86, 2.4, -2.72), V(s * 0.73, 1.3, -1.98), 8, 0.05, champagne, M.Metal)
+		sweep("Cheek", V(s * 0.52, 3.25, -2.05), V(s * 0.78, 2.45, -2.75), V(s * 0.62, 1.15, -1.85), 11, 0.2, 0.18, 0.66, 0.4, silver, nil, V(1, 0, 0))
+		line("CheekTrim", V(s * 0.66, 3.1, -2.3), V(s * 0.86, 2.4, -2.72), V(s * 0.73, 1.3, -1.98), 8, 0.05, trim, M.Metal)
 		for i = 0, 2 do -- זימי אוויר
 			tube(add, "Gill", V(s * 0.76, 2.42 - i * 0.18, -2.32 + i * 0.06), V(s * 0.75, 2.34 - i * 0.18, -2.02 + i * 0.05), 0.06, dark)
 		end
@@ -825,14 +840,14 @@ local function tmaxa(add)
 		tube(add, "WindMount", V(s * 0.3, 3.4, -2.2), V(s * 0.3, 3.68, -2.21), 0.08, graphite)
 
 		tube(add, "MirrorArm", V(s * 0.55, 3.42, -2), V(s * 0.98, 4.02, -1.86), 0.07, dark)
-		rbeam(add, "Mirror", V(s * 0.92, 4.14, -1.85), V(s * 1.38, 4.2, -1.78), 0.12, 0.27, wine)
+		rbeam(add, "Mirror", V(s * 0.92, 4.14, -1.85), V(s * 1.38, 4.2, -1.78), 0.12, 0.27, silver)
 		add("MirrorGlass", V(0.46, 0.2, 0.02), C(s * 1.15, 4.17, -1.745) * R(0, s * -9), 0xaec4d4, M.Metal)
 	end
 	rbeam(add, "Dash", V(-0.44, 3.46, -1.86), V(0.44, 3.46, -1.86), 0.4, 0.2, dark)
 	for _, s in { -1, 1 } do
 		local face = V(0, 0.75, 0.66).Unit
 		local p = V(s * 0.27, 3.54, -1.78)
-		tube(add, "Gauge", p, p + face * 0.07, 0.3, champagne)
+		tube(add, "Gauge", p, p + face * 0.07, 0.3, trim)
 		tube(add, "GaugeFace", p + face * 0.05, p + face * 0.08, 0.25, 0x0c1420, M.SmoothPlastic)
 		beam(add, "Needle", p + face * 0.09, p + face * 0.09 + V(s * 0.06, 0.05, -0.06), 0.015, 0.01, 0xff5a3c, M.Neon)
 	end
@@ -840,28 +855,28 @@ local function tmaxa(add)
 	---- מזלג, כנף וכידון
 	for _, s in { -1, 1 } do
 		local x = s * 0.4
-		tube(add, "Steer_ForkTop", V(x, 2.42, -2.45), V(x, 1.6, -2.81), 0.17, champagne)
+		tube(add, "Steer_ForkTop", V(x, 2.42, -2.45), V(x, 1.6, -2.81), 0.17, gold)
 		tube(add, "Steer_ForkLow", V(x, 1.75, -2.74), V(x, 1.05, -3.05), 0.23, graphite)
 		tube(add, "Steer_Axle", V(s * 0.33, 1.05, -3.05), V(s * 0.5, 1.05, -3.05), 0.27, graphite)
 		tube(add, "Steer_Nut", V(s * 0.5, 1.05, -3.05), V(s * 0.54, 1.05, -3.05), 0.14, steel)
 		-- בולמים אחוריים
-		coilShock(add, "Rear", V(s * 0.56, 2.2, 1.7), V(s * 0.56, 1.15, 2.5), 0.27, champagne)
+		coilShock(add, "Rear", V(s * 0.56, 2.2, 1.7), V(s * 0.56, 1.15, 2.5), 0.27, trim)
 	end
 	tube(add, "Steer_Column", V(0, 2.4, -2.45), V(0, 3.72, -1.72), 0.2, graphite)
-	rbeam(add, "Steer_Caliper", V(-0.32, 1.42, -2.8), V(-0.32, 1.22, -2.66), 0.13, 0.2, champagne, M.Metal)
+	rbeam(add, "Steer_Caliper", V(-0.32, 1.42, -2.8), V(-0.32, 1.22, -2.66), 0.13, 0.2, gold, M.Metal)
 	for i = 0, 8 do
 		local a = math.rad(-46 + i * 11)
 		local cf = C(0, 1.05 + math.cos(a) * 1.15, -3.05 + math.sin(a) * 1.15) * CFrame.Angles(a, 0, 0)
-		add("Steer_Fender", V(0.56, 0.06, 0.24), cf, wine)
+		add("Steer_Fender", V(0.56, 0.06, 0.24), cf, silver)
 		for _, s in { -1, 1 } do
-			add("Steer_FenderSide", V(0.05, 0.16, 0.24), cf * C(s * 0.29, -0.06, 0) * R(0, 0, s * 12), wine)
+			add("Steer_FenderSide", V(0.05, 0.16, 0.24), cf * C(s * 0.29, -0.06, 0) * R(0, 0, s * 12), silver)
 		end
 	end
 	cockpit(function(name, size, cf, ...)
 		if name ~= "Steer_Bell" and name ~= "Steer_Button" then
 			add(name, size, C(0, -0.96, 0.22) * cf, ...)
 		end
-	end, { accent = champagne, screen = 0xffe2b0, wide = 0.05 })
+	end, { accent = trim, screen = 0xffe2b0, wide = 0.05 })
 
 	---- מנוע, תיבת הילוכים ואגזוז
 	rbeam(add, "Engine", V(0, 1.45, 0.2), V(0, 1.4, 1.35), 0.84, 0.76, graphite, M.Metal)
@@ -871,7 +886,7 @@ local function tmaxa(add)
 	rbeam(add, "Gearbox", V(-0.58, 1.3, 0.95), V(-0.56, 1.08, 2.75), 0.24, 0.46, graphite, M.Metal)
 	for _, g in { { 1.32, 0.95, 0.66 }, { 1.05, 2.75, 0.5 } } do
 		tube(add, "GearCover", V(-0.72, g[1], g[2]), V(-0.66, g[1], g[2]), g[3], steel)
-		tube(add, "GearCap", V(-0.75, g[1], g[2]), V(-0.7, g[1], g[2]), g[3] * 0.4, champagne)
+		tube(add, "GearCap", V(-0.75, g[1], g[2]), V(-0.7, g[1], g[2]), g[3] * 0.4, trim)
 		for i = 0, 5 do
 			local p = C(-0.725, g[1], g[2]) * R(i * 60) * V(0, g[3] * 0.38, 0)
 			add("Bolt", V(0.03, 0.05, 0.05), C(p), dark, M.Metal, "Cylinder")
@@ -881,7 +896,7 @@ local function tmaxa(add)
 	tube(add, "Axle", V(0.42, 1.05, 2.75), V(0.62, 1.05, 2.75), 0.2, steel)
 	line("Pipe", V(0.45, 0.85, 0.5), V(0.66, 0.68, 1.2), V(0.76, 0.98, 1.85), 6, 0.17, steel)
 	tube(add, "Muffler", V(0.76, 0.95, 1.75), V(0.8, 1.42, 3.3), 0.42, graphite)
-	tube(add, "MufflerRing", V(0.761, 0.965, 1.8), V(0.763, 0.99, 1.88), 0.45, champagne)
+	tube(add, "MufflerRing", V(0.761, 0.965, 1.8), V(0.763, 0.99, 1.88), 0.45, trim)
 	tube(add, "MufflerEnd", V(0.8, 1.41, 3.27), V(0.803, 1.45, 3.4), 0.36, steel)
 	tube(add, "MufflerHole", V(0.803, 1.45, 3.38), V(0.804, 1.455, 3.415), 0.22, 0x050506)
 	rbeam(add, "HeatShield", V(0.96, 1.1, 2), V(0.99, 1.36, 2.9), 0.05, 0.24, steel, M.Metal)
@@ -896,20 +911,21 @@ local function tmaxa(add)
 	tube(add, "Stand", V(-0.5, 0.88, 0.5), V(-1, 0.08, 0.78), 0.1, steel)
 	tube(add, "StandFoot", V(-1.1, 0.06, 0.74), V(-0.9, 0.06, 0.84), 0.13, dark, M.Rubber)
 	for _, s in { -1, 1 } do
-		word(add, outward(s * 0.53, 2.17, 0.88, s), 0.18, 0.9, "LAGUNA", champagne)
+		word(add, outward(s * 0.47, 2.0, 0.95, s), 0.2, 0.9, "LAGUNA", light)
 	end
 	word(add, along(V(0.96, 1.1, 2), V(0.99, 1.36, 2.9), 1, 0.04), 0.18, 0.8, "LAGUNA", dark)
-	badge(add, outward(-0.76, 1.32, 0.95, -1), 0.4, "laguna", wine, champagne)
-	badge(add, C(0, 3.36, -2.62) * R(0, 90) * R(0, 0, 58), 0.36, "laguna", dark, champagne)
+	badge(add, outward(-0.76, 1.32, 0.95, -1), 0.4, "laguna", dark, light)
+	badge(add, C(0, 3.36, -2.62) * R(0, 90) * R(0, 0, 58), 0.36, "laguna", dark, light)
 end
 
 -- קורות וצינורות לאורך עקומה
 local function kit(add)
 	local function sweep(name, p0, p1, p2, n, w0, w1, h0, h1, color, material, side)
-		n = seg(n)
+		n = seg(math.ceil(n * 1.4))
 		for i = 0, n - 1 do
 			local t = i / n
 			rbeam(add, name, curve(p0, p1, p2, t), curve(p0, p1, p2, (i + 1.06) / n), w0 + (w1 - w0) * t, h0 + (h1 - h0) * t, color, material, side)
+			smooth(add, name, curve(p0, p1, p2, t), i, w0 + (w1 - w0) * t, h0 + (h1 - h0) * t, color, material, p0, p2)
 		end
 	end
 	local function line(name, p0, p1, p2, n, d, color, material)
@@ -921,18 +937,18 @@ local function kit(add)
 	return sweep, line
 end
 
-local NAVY, WHITE, TURQ, GOLD = 0x16284f, 0xf1f3f6, 0x19b5b0, 0xf2b632
+local BLACK, WHITE, BLUE, GOLD = 0x111317, 0xf1f3f6, 0x2f7be0, 0xf2b632
 
 -- סמל משטרת אילת (מומצא): שמש זהובה מעל גל. at: ציר X פונה החוצה
 local function emblem(add, at, d)
-	add("Emblem", V(0.03, d, d), at, NAVY, nil, "Cylinder")
+	add("Emblem", V(0.03, d, d), at, BLACK, nil, "Cylinder")
 	add("EmblemRing", V(0.02, d * 1.12, d * 1.12), at, GOLD, M.Metal, "Cylinder")
 	add("EmblemSun", V(0.05, d * 0.36, d * 0.36), at * C(0, d * 0.08, 0), GOLD, nil, "Cylinder")
 	for i = 0, 6 do
 		add("EmblemRay", V(0.045, d * 0.1, d * 0.05), at * C(0, d * 0.08, 0) * R(-90 + i * 30) * C(0, d * 0.28, 0), GOLD)
 	end
 	for i = -1, 1 do
-		add("EmblemWave", V(0.05, d * 0.07, d * 0.26), at * C(0, -d * 0.22, i * d * 0.22) * R(i % 2 == 0 and 14 or -14), TURQ)
+		add("EmblemWave", V(0.05, d * 0.07, d * 0.26), at * C(0, -d * 0.22, i * d * 0.22) * R(i % 2 == 0 and 14 or -14), BLUE)
 	end
 end
 
@@ -954,7 +970,7 @@ local function carWheel(add, x, z)
 		add("Wheel_Bolt", V(0.05, 0.06, 0.06), face * R(i * 72 + 36) * C(s * 0.05, 0.16, 0), 0x33363c, M.Metal, "Cylinder")
 	end
 	add("Wheel_Disc", V(0.05, 1.05, 1.05), c * C(s * 0.08, 0, 0), 0x8b9096, M.Metal, "Cylinder")
-	add("Wheel_Cap", V(0.12, 0.22, 0.22), face * C(s * 0.02, 0, 0), TURQ, nil, "Cylinder")
+	add("Wheel_Cap", V(0.12, 0.22, 0.22), face * C(s * 0.02, 0, 0), 0x33363c, nil, "Cylinder")
 end
 
 local function patrol(add)
@@ -972,11 +988,11 @@ local function patrol(add)
 	add("Boot", V(3.7, 2, 2.7), C(0, 2.2, 5.1), dark)
 	add("Firewall", V(5.6, 2, 0.3), C(0, 2.3, -2.95), dark)
 	add("RearWall", V(5.6, 2.2, 0.3), C(0, 2.3, 3.5), dark)
-	sweep("Hood", V(0, 3.3, -2.95), V(0, 3.36, -5.2), V(0, 2.95, -6.55), 8, 5.7, 4.9, 0.34, 0.3, NAVY)
+	sweep("Hood", V(0, 3.3, -2.95), V(0, 3.36, -5.2), V(0, 2.95, -6.55), 8, 5.7, 4.9, 0.34, 0.3, BLACK)
 	for _, x in { -0.85, 0.85 } do -- קפלים במכסה המנוע
-		line("HoodCrease", V(x * 1.3, 3.47, -3.1), V(x * 1.15, 3.53, -5.1), V(x, 3.12, -6.4), 7, 0.08, NAVY, M.SmoothPlastic)
+		line("HoodCrease", V(x * 1.3, 3.47, -3.1), V(x * 1.15, 3.53, -5.1), V(x, 3.12, -6.4), 7, 0.08, BLACK, M.SmoothPlastic)
 	end
-	sweep("Trunk", V(0, 3.4, 4), V(0, 3.52, 5.4), V(0, 3.26, 6.75), 6, 5.5, 5, 0.36, 0.3, NAVY)
+	sweep("Trunk", V(0, 3.4, 4), V(0, 3.52, 5.4), V(0, 3.26, 6.75), 6, 5.5, 5, 0.36, 0.3, BLACK)
 	emblem(add, C(0, 3.47, -4.6) * R(-4) * R(0, 0, 90) * R(90), 1.1)
 
 	for _, s in { -1, 1 } do
@@ -990,7 +1006,7 @@ local function patrol(add)
 				local bottom = math.max(1.25 + under, 1.1)
 				local at = (z + dz) / 6.6
 				local top = 3.32 - 0.36 * at * at
-				add("Fender", V(0.9, top - bottom, wide + 0.005), C(s * 2.62, (top + bottom) / 2, z + dz), NAVY)
+				add("Fender", V(0.9, top - bottom, wide + 0.005), C(s * 2.62, (top + bottom) / 2, z + dz), BLACK)
 			end
 			for i = 0, 10 do -- שפה מעוגלת סביב הקשת
 				local a, b = math.rad(-96 + i * 17.5), math.rad(-96 + (i + 1.1) * 17.5)
@@ -998,18 +1014,16 @@ local function patrol(add)
 			end
 		end
 		-- דלתות
-		add("Door", V(0.4, 2, 6), C(s * 2.88, 2.3, -0.05), NAVY)
-		tube(add, "DoorBottom", V(s * 2.88, 1.32, -3.05), V(s * 2.88, 1.32, 2.95), 0.4, NAVY, M.SmoothPlastic)
-		line("Shoulder", V(s * 2.7, 2.82, -6.25), V(s * 3.12, 3.72, 0), V(s * 2.7, 2.88, 6.1), 14, 0.36, NAVY, M.SmoothPlastic)
+		add("Door", V(0.4, 2, 6), C(s * 2.88, 2.3, -0.05), BLACK)
+		tube(add, "DoorBottom", V(s * 2.88, 1.32, -3.05), V(s * 2.88, 1.32, 2.95), 0.4, BLACK, M.SmoothPlastic)
+		line("Shoulder", V(s * 2.7, 2.82, -6.25), V(s * 3.12, 3.72, 0), V(s * 2.7, 2.88, 6.1), 14, 0.36, BLACK, M.SmoothPlastic)
 		rbeam(add, "Skirt", V(s * 2.98, 1.02, -3.05), V(s * 2.98, 1.02, 2.95), 0.34, 0.26, dark)
-		add("Livery", V(0.03, 1.02, 6), C(s * 3.09, 2.55, -0.05), WHITE)
-		for i = 0, 14 do -- פס משבצות טורקיז-כחול
-			for row = 0, 1 do
-				add("Check", V(0.035, 0.17, 0.4), C(s * 3.09, 1.95 - row * 0.17, -2.85 + i * 0.4), (i + row) % 2 == 0 and TURQ or WHITE)
-			end
-		end
-		add("DoorText", V(0.02, 0.72, 3.7), C(s * 3.115, 2.58, 0.6), WHITE, nil, nil, nil, { "משטרת אילת", NAVY, s < 0 and "Left" or "Right" })
-		emblem(add, C(s * 3.12, 2.55, -2.2) * R(0, s < 0 and 180 or 0), 0.8)
+		add("Livery", V(0.03, 0.72, 6), C(s * 3.09, 2.66, -0.05), WHITE)
+		add("LiveryLine", V(0.032, 0.05, 6), C(s * 3.09, 2.2, -0.05), WHITE)
+		word(add, outward(s * 3.09, 1.84, -1.5, s), 0.42, 2, "POLICE", WHITE)
+		word(add, outward(s * 3.09, 1.84, 1.6, s), 0.42, 1.6, "شرطة", WHITE)
+		add("DoorText", V(0.02, 0.6, 3.7), C(s * 3.115, 2.66, 0.6), WHITE, nil, nil, nil, { "משטרת אילת", BLACK, s < 0 and "Left" or "Right" })
+		emblem(add, C(s * 3.12, 2.66, -2.25) * R(0, s < 0 and 180 or 0), 0.58)
 		for _, z in { -3, 0.35, 2.92 } do
 			add("Seam", V(0.02, 2, 0.035), C(s * 3.13, 2.3, z), dark)
 		end
@@ -1018,14 +1032,14 @@ local function patrol(add)
 		end
 		-- מראות
 		tube(add, "MirrorArm", V(s * 2.8, 3.5, -2.35), V(s * 3.25, 3.72, -2.4), 0.13, dark, M.SmoothPlastic)
-		rbeam(add, "Mirror", V(s * 3.15, 3.8, -2.45), V(s * 3.7, 3.8, -2.35), 0.3, 0.42, NAVY)
+		rbeam(add, "Mirror", V(s * 3.15, 3.8, -2.45), V(s * 3.7, 3.8, -2.35), 0.3, 0.42, BLACK)
 		add("MirrorGlass", V(0.55, 0.32, 0.02), C(s * 3.42, 3.8, -2.23) * R(0, s * -10), 0xaec4d4, M.Metal)
 
 		---- קשת הגג, עמודים וחלונות צד
 		local a0, a1, a2 = V(s * 2.72, 3.38, -3.25), V(s * 2.45, 5.3, -2), V(s * 2.28, 5.8, -0.4)
 		local c1, c2 = V(s * 2.32, 6, 2.3), V(s * 2.7, 3.4, 4.3)
-		line("PillarA", a0, a1, a2, 7, 0.26, NAVY, M.SmoothPlastic)
-		line("PillarC", a2, c1, c2, 10, 0.3, NAVY, M.SmoothPlastic)
+		line("PillarA", a0, a1, a2, 7, 0.26, BLACK, M.SmoothPlastic)
+		line("PillarC", a2, c1, c2, 10, 0.3, BLACK, M.SmoothPlastic)
 		local function rail(z) -- גובה ורוחב הקשת בכל נקודה
 			local best, gap = a2, 99
 			for i = 0, 40 do
@@ -1052,7 +1066,7 @@ local function patrol(add)
 	beam(add, "Windshield", V(0, 3.4, -3.2), V(0, 5.55, -1.25), 4.75, 0.05, glass, M.Glass)
 	beam(add, "RearGlass", V(0, 3.45, 4.2), V(0, 4.58, 3.26), 4.95, 0.05, glass, M.Glass)
 	beam(add, "RearGlass", V(0, 4.56, 3.28), V(0, 5.42, 2.05), 4.75, 0.05, glass, M.Glass)
-	sweep("Roof", V(0, 5.66, -1.25), V(0, 6.08, 0.4), V(0, 5.42, 2.2), 8, 4.75, 4.75, 0.2, 0.2, WHITE)
+	sweep("Roof", V(0, 5.66, -1.25), V(0, 6.08, 0.4), V(0, 5.42, 2.2), 8, 4.75, 4.75, 0.2, 0.2, BLACK)
 	for _, x in { -1, 1 } do
 		tube(add, "Wiper", V(x - 0.9, 3.46, -3.24), V(x + 0.5, 3.75, -2.98), 0.05, dark, M.SmoothPlastic)
 	end
@@ -1063,11 +1077,11 @@ local function patrol(add)
 		sweep(name, V(-2.86, y, z), V(0, y, z + dir * depth * 2), V(2.86, y, z), 11, w, w, h, h, color, material)
 	end
 	wrap("BumperF", 1.3, -6.15, 0.55, 0.5, 0.62, dark)
-	wrap("NoseF", 1.95, -6.15, 0.5, 0.5, 0.78, NAVY)
-	wrap("NoseTop", 2.55, -6.05, 0.45, 0.5, 0.6, NAVY)
+	wrap("NoseF", 1.95, -6.15, 0.5, 0.5, 0.78, BLACK)
+	wrap("NoseTop", 2.55, -6.05, 0.45, 0.5, 0.6, BLACK)
 	wrap("BumperR", 1.3, 6.1, 0.4, 0.5, 0.62, dark)
-	wrap("TailR", 2, 6.15, 0.36, 0.5, 0.84, NAVY)
-	wrap("TailTop", 2.8, 6.1, 0.34, 0.5, 0.84, NAVY)
+	wrap("TailR", 2, 6.15, 0.36, 0.5, 0.84, BLACK)
+	wrap("TailTop", 2.8, 6.1, 0.34, 0.5, 0.84, BLACK)
 
 	---- פנסים, סורג ופגוש דחיפה
 	for _, s in { -1, 1 } do
@@ -1082,18 +1096,18 @@ local function patrol(add)
 		line("TailLamp", V(s * 1.6, 2.6, 6.72), V(s * 2.3, 2.62, 6.7), V(s * 2.92, 2.74, 6.36), 6, 0.1, 0xff2b2b, M.Neon)
 		tube(add, "Exhaust", V(s * 1.7, 1.12, 6.2), V(s * 1.7, 1.12, 6.72), 0.3, steel)
 		-- פגוש דחיפה
-		rbeam(add, "PushBar", V(s * 0.75, 1.1, -7.0), V(s * 0.75, 2.75, -7.08), 0.16, 0.26, graphite, M.Metal, V(1, 0, 0))
+		rbeam(add, "PushBar", V(s * 0.75, 1.1, -7.0), V(s * 0.75, 2.75, -7.08), 0.16, 0.26, dark, M.Metal, V(1, 0, 0))
 		tube(add, "PushMount", V(s * 0.75, 1.5, -6.4), V(s * 0.75, 1.5, -7), 0.18, graphite)
 	end
 	for _, y in { 1.35, 1.95, 2.6 } do
 		tube(add, "PushTube", V(-1.25, y, -7.06), V(1.25, y, -7.06), 0.17, graphite)
 	end
 	for i = 0, 4 do
-		tube(add, "Grille", V(-1.05, 1.72 + i * 0.16, -6.72), V(1.05, 1.72 + i * 0.16, -6.72), 0.07, i == 2 and TURQ or 0x0a0b0d, M.SmoothPlastic)
+		tube(add, "Grille", V(-1.05, 1.72 + i * 0.16, -6.72), V(1.05, 1.72 + i * 0.16, -6.72), 0.07, steel, M.SmoothPlastic)
 	end
 	add("PlateF", V(1.5, 0.36, 0.04), C(0, 1.62, -7.17), 0xf2c230)
 	add("PlateR", V(1.5, 0.36, 0.04), C(0, 2.12, 6.79), 0xf2c230)
-	add("BackText", V(2.6, 0.36, 0.03), C(0, 2.46, 6.78), NAVY, nil, nil, nil, { "משטרת אילת", WHITE, "Back" })
+	add("BackText", V(2.6, 0.36, 0.03), C(0, 2.46, 6.78), BLACK, nil, nil, nil, { "משטרת אילת", WHITE, "Back" })
 
 	---- גשר אורות
 	for _, x in { -1.3, 1.3 } do
@@ -1134,8 +1148,8 @@ end
 local function policeBike(add)
 	local sweep, line = kit(add)
 	local graphite, steel, dark = 0x2f333b, 0xb7bcc4, 0x121317
-	roadWheel(add, -3.05, { d = 2.1, w = 0.5, hubWidth = 0.7, road = true, accent = TURQ })
-	roadWheel(add, 2.75, { d = 2.1, w = 0.66, hubWidth = 0.84, road = true, accent = TURQ })
+	roadWheel(add, -3.05, { d = 2.1, w = 0.5, hubWidth = 0.7, road = true, accent = BLUE })
+	roadWheel(add, 2.75, { d = 2.1, w = 0.66, hubWidth = 0.84, road = true, accent = BLUE })
 
 	---- שלדה ומנוע שני צילינדרים
 	for _, s in { -1, 1 } do
@@ -1157,7 +1171,7 @@ local function policeBike(add)
 	tube(add, "Gearbox", V(-0.42, 1.2, 0.55), V(0.42, 1.2, 0.55), 0.7, graphite)
 	for _, s in { -1, 1 } do
 		tube(add, "CaseCover", V(s * 0.44, 1.2, -0.1), V(s * 0.5, 1.2, -0.1), 0.66, steel)
-		tube(add, "CaseCap", V(s * 0.5, 1.2, -0.1), V(s * 0.52, 1.2, -0.1), 0.3, TURQ, M.SmoothPlastic)
+		tube(add, "CaseCap", V(s * 0.5, 1.2, -0.1), V(s * 0.52, 1.2, -0.1), 0.3, BLUE, M.SmoothPlastic)
 	end
 	for _, lean in { -24, 24 } do
 		for i = 0, 5 do
@@ -1170,28 +1184,28 @@ local function policeBike(add)
 	---- מכל, מושב וכנף אחורית
 	sweep("Tank", V(0, 2.72, -1.6), V(0, 2.98, -0.9), V(0, 2.6, 0.05), 7, 0.72, 0.62, 0.7, 0.5, WHITE)
 	for _, s in { -1, 1 } do
-		line("TankStripe", V(s * 0.37, 2.7, -1.55), V(s * 0.38, 2.94, -0.85), V(s * 0.32, 2.62, 0.02), 6, 0.1, NAVY, M.SmoothPlastic)
+		line("TankStripe", V(s * 0.37, 2.7, -1.55), V(s * 0.38, 2.94, -0.85), V(s * 0.32, 2.62, 0.02), 6, 0.1, BLACK, M.SmoothPlastic)
 		emblem(add, C(s * 0.385, 2.8, -0.95) * R(0, s < 0 and 180 or 0), 0.42)
 	end
 	tube(add, "TankCap", V(0, 3.1, -1.05), V(0, 3.2, -1.03), 0.2, steel)
 	sweep("Saddle", V(0, 2.78, -0.1), V(0, 2.6, 0.7), V(0, 2.88, 1.45), 6, 0.6, 1, 0.28, 0.32, dark, M.Fabric)
 	sweep("SaddleBack", V(0, 3, 1.4), V(0, 3, 2.1), V(0, 3.12, 2.85), 5, 0.9, 0.76, 0.3, 0.26, dark, M.Fabric)
-	sweep("SeatBase", V(0, 2.45, 0.1), V(0, 2.4, 1.6), V(0, 2.78, 3), 6, 0.6, 0.62, 0.4, 0.3, NAVY)
+	sweep("SeatBase", V(0, 2.45, 0.1), V(0, 2.4, 1.6), V(0, 2.78, 3), 6, 0.6, 0.62, 0.4, 0.3, BLACK)
 	for i = 0, 9 do
 		local a = math.rad(-38 + i * 14)
 		local cf = C(0, 1.05 + math.cos(a) * 1.18, 2.75 + math.sin(a) * 1.18) * CFrame.Angles(a, 0, 0)
 		add("RearFender", V(0.78, 0.07, 0.31), cf, WHITE)
-		add("RearFenderLine", V(0.2, 0.08, 0.31), cf * C(0, 0.01, 0), NAVY)
+		add("RearFenderLine", V(0.2, 0.08, 0.31), cf * C(0, 0.01, 0), BLACK)
 	end
 
 	---- תיקי צד וארגז אחורי
 	for _, s in { -1, 1 } do
 		for i = 0, 2 do
-			rbeam(add, "Case", V(s * 0.86, 1.62 + i * 0.27, 1.75 + i * 0.05), V(s * 0.86, 1.62 + i * 0.27, i == 1 and 3.58 or 3.55), i == 1 and 0.54 or 0.52, 0.36, i == 2 and NAVY or WHITE)
+			rbeam(add, "Case", V(s * 0.86, 1.62 + i * 0.27, 1.75 + i * 0.05), V(s * 0.86, 1.62 + i * 0.27, i == 1 and 3.58 or 3.55), i == 1 and 0.54 or 0.52, 0.36, i == 2 and BLACK or WHITE)
 		end
 		for i = 0, 5 do
 			for row = 0, 1 do
-				add("CaseCheck", V(0.03, 0.12, 0.26), C(s * 1.125, 1.88 - row * 0.12, 1.98 + i * 0.26), (i + row) % 2 == 0 and TURQ or NAVY)
+				add("CaseCheck", V(0.03, 0.12, 0.26), C(s * 1.125, 1.88 - row * 0.12, 1.98 + i * 0.26), (i + row) % 2 == 0 and BLUE or BLACK)
 			end
 		end
 		add("CaseLatch", V(0.05, 0.14, 0.3), C(s * 1.12, 2.16, 2.65), steel, M.Metal)
@@ -1200,9 +1214,9 @@ local function policeBike(add)
 	end
 	for i = 0, 2 do
 		local x = i == 1 and 0.45 or 0.42
-		rbeam(add, "TopBox", V(-x, 3.12 + i * 0.24, 3.45), V(x, 3.12 + i * 0.24, 3.45), i == 1 and 0.88 or 0.86, 0.32, i == 2 and NAVY or WHITE)
+		rbeam(add, "TopBox", V(-x, 3.12 + i * 0.24, 3.45), V(x, 3.12 + i * 0.24, 3.45), i == 1 and 0.88 or 0.86, 0.32, i == 2 and BLACK or WHITE)
 	end
-	add("BoxText", V(1.1, 0.3, 0.03), C(0, 3.24, 3.885), WHITE, nil, nil, nil, { "משטרת אילת", NAVY, "Back" })
+	add("BoxText", V(1.1, 0.3, 0.03), C(0, 3.24, 3.885), WHITE, nil, nil, nil, { "משטרת אילת", BLACK, "Back" })
 	tube(add, "TailLamp", V(-0.3, 2.86, 3.8), V(0.3, 2.86, 3.8), 0.1, 0xff2b2b, M.Neon)
 	add("Plate", V(0.62, 0.34, 0.03), C(0, 2.12, 3.95) * R(-14), 0xf2c230)
 	rbeam(add, "PlateArm", V(0, 2.75, 3.6), V(0, 2, 3.94), 0.3, 0.06, dark, nil, V(1, 0, 0))
@@ -1232,17 +1246,17 @@ local function policeBike(add)
 		add("Steer_MirrorGlass", V(0.4, 0.2, 0.02), C(s * 1.1, 4.44, -1.42), 0xaec4d4, M.Metal)
 		-- כנפי המגן של החזית
 		sweep("Steer_Fairing", V(s * 0.12, 3.62, -2.45), V(s * 0.75, 3.62, -2.4), V(s * 1.12, 3.3, -1.75), 6, 0.12, 0.1, 0.62, 0.36, WHITE)
-		line("Steer_FairingTrim", V(s * 0.1, 3.32, -2.53), V(s * 0.78, 3.3, -2.46), V(s * 1.15, 3.1, -1.78), 6, 0.08, TURQ, M.SmoothPlastic)
+		line("Steer_FairingTrim", V(s * 0.1, 3.32, -2.53), V(s * 0.78, 3.3, -2.46), V(s * 1.15, 3.1, -1.78), 6, 0.08, BLUE, M.SmoothPlastic)
 	end
 	rbeam(add, "Steer_Crown", V(-0.42, 2.62, -2.36), V(0.42, 2.62, -2.36), 0.32, 0.14, graphite, M.Metal)
 	for i = 0, 9 do
 		local a = math.rad(-62 + i * 12)
 		local cf = C(0, 1.05 + math.cos(a) * 1.16, -3.05 + math.sin(a) * 1.16) * CFrame.Angles(a, 0, 0)
 		add("Steer_Fender", V(0.56, 0.06, 0.26), cf, WHITE)
-		add("Steer_FenderLine", V(0.16, 0.07, 0.26), cf * C(0, 0.01, 0), NAVY)
+		add("Steer_FenderLine", V(0.16, 0.07, 0.26), cf * C(0, 0.01, 0), BLACK)
 	end
 	local lamp, front = V(0, 3.02, -2.42), V(0, -0.05, -1).Unit
-	tube(add, "Steer_LampBody", lamp - front * 0.2, lamp + front * 0.2, 0.62, NAVY, M.SmoothPlastic)
+	tube(add, "Steer_LampBody", lamp - front * 0.2, lamp + front * 0.2, 0.62, BLACK, M.SmoothPlastic)
 	tube(add, "Steer_LampRing", lamp + front * 0.2, lamp + front * 0.25, 0.66, steel)
 	tube(add, "Steer_LampGlass", lamp + front * 0.22, lamp + front * 0.27, 0.54, 0xfff6e0, M.Neon)
 	beam(add, "Steer_Windshield", V(0, 3.75, -2.42), V(0, 4.95, -1.98), 0.7, 0.04, 0xbfe3ea, M.Glass)
@@ -1251,16 +1265,16 @@ local function policeBike(add)
 		add("Steer_Windshield", V(0.36, 0.04, (b - a).Magnitude), B.lookAt((a + b) / 2, b) * R(0, 0, s * 26), 0xbfe3ea, M.Glass)
 	end
 	tube(add, "Steer_Column", V(0, 2.6, -2.36), V(0, 3.74, -1.7), 0.2, graphite)
-	rbeam(add, "Steer_Caliper", V(-0.3, 1.42, -2.8), V(-0.3, 1.22, -2.66), 0.13, 0.2, TURQ)
+	rbeam(add, "Steer_Caliper", V(-0.3, 1.42, -2.8), V(-0.3, 1.22, -2.66), 0.13, 0.2, BLUE)
 	cockpit(function(name, size, cf, ...)
 		if name ~= "Steer_Bell" and name ~= "Steer_Button" then
 			add(name, size, C(0, -0.96, 0.22) * cf, ...)
 		end
-	end, { accent = TURQ, screen = 0x9fe8e4, wide = 0.08 })
+	end, { accent = BLUE, screen = 0x9fe8e4, wide = 0.08 })
 	tube(add, "Stand", V(-0.45, 0.8, 0.3), V(-0.95, 0.08, 0.6), 0.1, steel)
 	tube(add, "StandFoot", V(-1.05, 0.06, 0.56), V(-0.85, 0.06, 0.66), 0.13, dark, M.Rubber)
 	for _, s in { -1, 1 } do
-		word(add, outward(s * 1.13, 1.6, 2.65, s), 0.2, 1.4, "משטרת אילת", NAVY)
+		word(add, outward(s * 1.13, 1.6, 2.65, s), 0.2, 1.4, "משטרת אילת", BLACK)
 	end
 end
 
@@ -1292,7 +1306,8 @@ B.vehicles = {
 }
 
 -- מה נשאר בגרסה הפשוטה: אורות, גלגלים וחלקים שרואים גם מרחוק
-local SKIP = { ArchLip = true, HoodCrease = true, Cage = true, Seam = true, Check = true, Wheel_Spoke = true, Wheel_Cap = true,
+local SKIP = { WindowTrim = true, Lens = true, Handle = true, Emblem = true, EmblemRing = true, EmblemSun = true, LiveryLine = true,
+	ArchLip = true, HoodCrease = true, Cage = true, Seam = true, Check = true, Wheel_Spoke = true, Wheel_Cap = true,
 	MatRib = true, Steer_Cable = true, LogoText = true, Steer_LogoText = true, Logo = true, LogoRing = true, LogoMark = true, Steer_Logo = true, Steer_LogoRing = true, Steer_LogoMark = true, Steer_Mount = true, Steer_GripRib = true, Steer_Rim = true, EmblemRay = true, EmblemWave = true }
 local KEEP = { Tire = true, TailLamp = true, SirenBlue = true, SirenRed = true, SirenPole = true,
 	Steer_LampGlass = true, LampStrip = true, LightBar = true, LensGlass = true, Steer_Bar = true }
@@ -1316,7 +1331,7 @@ local function drawVehicle(model, id, cf, simple, each)
 		p.CanTouch = false -- לתצוגה בלבד; ההתנגשות והירי עובדים מול ה-Chassis
 		p.CanQuery = false
 		if p.Material == M.SmoothPlastic then -- צבע מבריק עם לכה; משטחים כהים מבריקים פחות
-			p.Reflectance = math.max(p.Color.R, p.Color.G, p.Color.B) > 0.2 and 0.12 or 0.05
+			p.Reflectance = (color == BLACK or math.max(p.Color.R, p.Color.G, p.Color.B) > 0.2) and 0.12 or 0.05
 		elseif p.Material == M.Glass then
 			p.Reflectance = 0.2
 		end
