@@ -404,10 +404,18 @@ local function roadWheel(add, z, o)
 	end
 	-- דיסק בלם מחורר משמאל
 	for _, s in o.road and { -1, 1 } or { -1 } do
-		local disc, size = c * C(s * o.w * 0.46, 0, 0), o.road and 0.43 or 0.29
-		ring(add, "Wheel_Disc", disc, size, o.road and 20 or 14, 0.022, o.road and 0.13 or 0.09, 0xd5d9de, M.Metal)
+		local disc, size = c * C(s * o.w * 0.46, 0, 0), o.road and rim * 0.68 or 0.29
+		ring(add, "Wheel_Disc", disc, size, o.road and 20 or 14, 0.022, o.road and rim * 0.2 or 0.09, 0xd5d9de, M.Metal)
 		for i = 0, 4 do
 			add("Wheel_DiscArm", V(0.02, size * 0.76, 0.045), disc * R(i * 72) * C(0, size * 0.59, 0) * R(28), 0x8b9096, M.Metal)
+		end
+	end
+	if o.motor then -- מנוע בתוך הגלגל, עם צלעות קירור וברגים
+		add("Wheel_Motor", V(o.w * 0.8, rim * 1.12, rim * 1.12), c, 0x1d1f24, M.Metal, "Cylinder")
+		for _, s in { -1, 1 } do
+			for i = 0, 5 do
+				add("Wheel_Bolt", V(0.03, 0.05, 0.05), c * R(i * 60) * C(s * o.w * 0.41, rim * 0.4, 0), 0xb7bcc4, M.Metal, "Cylinder")
+			end
 		end
 	end
 	add("Wheel_Cap", V(o.hubWidth + 0.03, 0.17, 0.17), c, o.accent, M.Metal, "Cylinder")
@@ -451,7 +459,7 @@ end
 
 local function inoko(add)
 	local black, graphite, steel, lime, dark = 0x17181b, 0x2b2e33, 0xb7bcc4, 0xd4e62a, 0x0f1013
-	local wheelOptions = { d = 1.7, w = 0.42, hubWidth = 0.6, accent = lime }
+	local wheelOptions = { d = 1.7, w = 0.36, hubWidth = 0.6, accent = 0x2b2e33, road = true, motor = true }
 	roadWheel(add, -2.75, wheelOptions)
 	roadWheel(add, 2.75, wheelOptions)
 
@@ -479,6 +487,13 @@ local function inoko(add)
 			add("Fin", V(0.05, 0.05, 0.12), C(s * 0.4, 0.74, -0.7 + i * 0.36), graphite, M.Metal)
 		end
 	end
+	for _, s in { -1, 1 } do -- פנס צד כסוף בקדמת הסיפון
+		add("SideLampBase", V(0.04, 0.2, 0.5), C(s * 0.56, 0.92, -1.12), steel, M.Metal)
+		add("SideLampGlass", V(0.05, 0.11, 0.38), C(s * 0.565, 0.93, -1.1), 0xf3f8ff, M.Neon)
+		for i = 0, 8 do -- פסי פחמן אלכסוניים לאורך הסוללה
+			add("SideWeave", V(0.012, 0.2, 0.018), C(s * 0.552, 0.9, 0.98 + i * 0.05) * R(-35), 0x474b52)
+		end
+	end
 	add("Port", V(0.04, 0.12, 0.12), C(0.575, 0.93, 1.6), steel, M.Metal, "Cylinder")
 
 	word(add, C(0, 1.225, 0.21) * R(0, 0, 90), 0.62, 1.3, "GAL", lime)
@@ -495,18 +510,18 @@ local function inoko(add)
 	for _, s in { -1, 1 } do
 		local x = s * 0.4
 		rbeam(add, "Steer_Leg", V(x, 1.88, -2.14), V(x, 1.28, -2.08), 0.12, 0.26, graphite, M.Metal)
-		tube(add, "Steer_Pivot", V(x - 0.09, 1.24, -2.08), V(x + 0.09, 1.24, -2.08), 0.3, dark)
-		tube(add, "Steer_Pivot", V(x + s * 0.09, 1.24, -2.08), V(x + s * 0.11, 1.24, -2.08), 0.15, steel)
+		tube(add, "Steer_Pivot", V(x - 0.09, 1.24, -2.08), V(x + 0.09, 1.24, -2.08), 0.36, lime, M.SmoothPlastic)
+		tube(add, "Steer_Pivot", V(x + s * 0.09, 1.24, -2.08), V(x + s * 0.11, 1.24, -2.08), 0.21, dark)
 		-- זרוע פתוחה: שתי צלעות שנפגשות בציר הגלגל
-		rbeam(add, "Steer_Arm", V(x, 1.31, -2.12), V(x, 0.93, -2.74), 0.12, 0.1, lime)
-		rbeam(add, "Steer_Arm", V(x, 1.14, -2.06), V(x, 0.79, -2.72), 0.12, 0.1, lime)
+		rbeam(add, "Steer_Arm", V(x, 1.24, -2.04), V(x, 0.85, -2.77), 0.13, 0.3, lime) -- זרוע יצוקה אחת עם חריץ
+		rbeam(add, "Steer_ArmSlot", V(x, 1.13, -2.24), V(x, 0.95, -2.59), 0.145, 0.085, 0x0b0c0e)
 		tube(add, "Steer_Axle", V(x - 0.07, 0.85, -2.75), V(x + 0.07, 0.85, -2.75), 0.27, lime, M.SmoothPlastic)
 		tube(add, "Steer_Nut", V(x + s * 0.07, 0.85, -2.75), V(x + s * 0.11, 0.85, -2.75), 0.13, steel)
 		-- זרוע אחורית באותה שפה
-		tube(add, "Pivot", V(x - 0.09, 1, 1.72), V(x + 0.09, 1, 1.72), 0.32, dark)
-		tube(add, "Pivot", V(x + s * 0.09, 1, 1.72), V(x + s * 0.11, 1, 1.72), 0.16, steel)
-		rbeam(add, "ArmRear", V(x, 1.09, 1.74), V(x, 0.94, 2.74), 0.12, 0.1, lime)
-		rbeam(add, "ArmRear", V(x, 0.91, 1.74), V(x, 0.77, 2.74), 0.12, 0.1, lime)
+		tube(add, "Pivot", V(x - 0.09, 1, 1.72), V(x + 0.09, 1, 1.72), 0.38, lime, M.SmoothPlastic)
+		tube(add, "Pivot", V(x + s * 0.09, 1, 1.72), V(x + s * 0.11, 1, 1.72), 0.22, dark)
+		rbeam(add, "ArmRear", V(x, 1, 1.7), V(x, 0.85, 2.78), 0.13, 0.3, lime) -- זרוע יצוקה אחת עם חריץ
+		rbeam(add, "ArmRearSlot", V(x, 0.96, 1.98), V(x, 0.89, 2.5), 0.145, 0.085, 0x0b0c0e)
 		tube(add, "Axle", V(x - 0.07, 0.85, 2.75), V(x + 0.07, 0.85, 2.75), 0.27, lime, M.SmoothPlastic)
 		tube(add, "Nut", V(x + s * 0.07, 0.85, 2.75), V(x + s * 0.11, 0.85, 2.75), 0.13, steel)
 	end
@@ -514,8 +529,8 @@ local function inoko(add)
 	rbeam(add, "Steer_Caliper", V(-0.27, 1.12, -2.55), V(-0.27, 1.02, -2.42), 0.15, 0.17, dark, M.Metal)
 	rbeam(add, "Caliper", V(-0.27, 1.13, 2.55), V(-0.27, 1.03, 2.42), 0.15, 0.17, dark, M.Metal)
 
-	mudguard(add, "Steer_Guard", -2.75, 0.85, 0.99, 0.27, -52, 16, black)
-	mudguard(add, "Guard", 2.75, 0.85, 0.99, 0.27, -34, 17, black)
+	mudguard(add, "Steer_Guard", -2.75, 0.85, 0.95, 0.23, -38, 15, black)
+	mudguard(add, "Guard", 2.75, 0.85, 0.95, 0.23, -30, 16, black)
 
 	---- משענת רגל משופעת עם פתח אחיזה
 	local kick = surface({
@@ -536,9 +551,9 @@ local function inoko(add)
 	for _, s in { -1, 1 } do
 		badge(steer, outward(s * 0.2, 0, 0, s) + foot:Lerp(top, 0.23), 0.28, "gal", graphite, lime)
 		word(steer, along(foot:Lerp(top, 0.32) + V(s * 0.185, 0, 0), foot:Lerp(top, 0.72) + V(s * 0.155, 0, 0), s, 0.03), 0.34, 0.86, "GAL", lime)
-		for i = 0, 13 do -- מרקם סיבי פחמן
-			local t = 0.16 + i * 0.06
-			add("Steer_Weave", V(0.012, 0.018, 0.42 - t * 0.16), outward(s * (0.2 - t * 0.056), 0, 0, s) * R(s * 45) + foot:Lerp(top, t), 0x34373d)
+		for i = 0, 22 do -- מרקם סיבי פחמן
+			local t = 0.14 + i * 0.037
+			add("Steer_Weave", V(0.012, 0.018, 0.42 - t * 0.16), outward(s * (0.2 - t * 0.056), 0, 0, s) * R(s * 45) + foot:Lerp(top, t), 0x474b52)
 		end
 	end
 	rbeam(add, "Steer_Clamp", V(0, 2.5, -2.03), V(0, 2.76, -1.985), 0.46, 0.62, graphite, M.Metal)
@@ -577,7 +592,7 @@ end
 
 local function nami(add)
 	local night, graphite, steel, ice, dark = 0x1a1b1f, 0x2b2e33, 0xb7bcc4, 0x9aa1aa, 0x0f1013
-	local wheelOptions = { d = 1.9, w = 0.54, hubWidth = 0.72, accent = ice }
+	local wheelOptions = { d = 1.9, w = 0.46, hubWidth = 0.72, accent = graphite, road = true, motor = true }
 	roadWheel(add, -2.85, wheelOptions)
 	roadWheel(add, 2.85, wheelOptions)
 
@@ -665,29 +680,36 @@ local function nami(add)
 	rbeam(add, "Caliper", V(-0.33, 1.24, 2.62), V(-0.33, 1.1, 2.5), 0.13, 0.19, ice, M.SmoothPlastic)
 
 	---- כנפיים
-	mudguard(add, "Steer_Guard", -2.85, 0.95, 1.07, 0.33, -54, 16, night)
-	mudguard(add, "Guard", 2.85, 0.95, 1.07, 0.33, -22, 16, night)
+	mudguard(add, "Steer_Guard", -2.85, 0.95, 1.05, 0.29, -40, 14, night)
+	mudguard(add, "Guard", 2.85, 0.95, 1.05, 0.3, -22, 19, night)
 	for _, s in { -1, 1 } do -- מוטות שמחזיקים את הכנפיים
-		tube(add, "Steer_Stay", V(s * 0.47, 1.05, -2.8), V(s * 0.31, 1.75, -3.4), 0.05, steel)
-		tube(add, "Stay", V(s * 0.47, 1.05, 2.85), V(s * 0.31, 1.7, 3.5), 0.05, steel)
+		tube(add, "Steer_Stay", V(s * 0.47, 1.05, -2.8), V(s * 0.28, 1.78, -3.3), 0.05, steel)
+		tube(add, "Stay", V(s * 0.47, 1.05, 2.85), V(s * 0.29, 1.58, 3.64), 0.05, steel)
 	end
-	rbeam(add, "TailLamp", V(-0.2, 1.68, 3.68), V(0.2, 1.68, 3.68), 0.1, 0.09, 0xff2b2b, M.Neon)
+	rbeam(add, "TailLamp", V(-0.2, 1.42, 3.8), V(0.2, 1.42, 3.8), 0.1, 0.09, 0xff2b2b, M.Neon)
 
-	---- שני פנסים עגולים
+	---- פנס גדול גבוה מתחת לכידון, ושתי נורות ערפל על המזלג
 	local front = V(0, -0.06, -1).Unit
+	local p = V(0, 4.3, -2.05)
+	tube(add, "Steer_LampBody", p - front * 0.2, p + front * 0.1, 0.42, dark)
+	tube(add, "Steer_LampRing", p + front * 0.1, p + front * 0.14, 0.45, steel)
+	tube(add, "Steer_LampGlass", p + front * 0.12, p + front * 0.155, 0.35, 0xf3f8ff, M.Neon)
+	rbeam(add, "Steer_LampArm", V(0, 4.3, -1.95), V(0, 4.38, -1.68), 0.16, 0.12, graphite, M.Metal)
+	for i = 0, 3 do
+		tube(add, "Steer_LampFin", p - front * (0.18 - i * 0.05), p - front * (0.16 - i * 0.05), 0.46, graphite)
+	end
 	for _, s in { -1, 1 } do
-		local p = V(s * 0.2, 2.45, -2.42)
-		tube(add, "Steer_LampBody", p - front * 0.14, p + front * 0.1, 0.34, dark)
-		tube(add, "Steer_LampRing", p + front * 0.1, p + front * 0.13, 0.36, steel)
-		tube(add, "Steer_LampGlass", p + front * 0.11, p + front * 0.145, 0.27, 0xf3f8ff, M.Neon)
+		local q = V(s * 0.24, 2.45, -2.42)
+		tube(add, "Steer_LampBody", q - front * 0.12, q + front * 0.06, 0.2, dark)
+		tube(add, "Steer_LampGlass", q + front * 0.06, q + front * 0.085, 0.15, 0xf3f8ff, M.Neon)
 	end
 
 	---- מוט עגול עם מנגנון קיפול
 	local foot, head = V(0, 2.66, -2.0), V(0, 4.62, -1.65)
-	tube(add, "Steer_Stem", foot, head, 0.28, dark)
+	tube(add, "Steer_Stem", foot, head, 0.25, dark)
 	tube(add, "Steer_Fold", foot:Lerp(head, 0.1), foot:Lerp(head, 0.26), 0.46, graphite)
 	for _, t in { 0.1, 0.26, 0.5 } do
-		tube(add, "Steer_FoldRing", foot:Lerp(head, t - 0.01), foot:Lerp(head, t + 0.01), t == 0.5 and 0.32 or 0.49, ice, M.SmoothPlastic)
+		tube(add, "Steer_FoldRing", foot:Lerp(head, t - 0.01), foot:Lerp(head, t + 0.01), t == 0.5 and 0.29 or 0.49, ice, M.SmoothPlastic)
 	end
 	rbeam(add, "Steer_FoldLever", foot:Lerp(head, 0.12) + V(0.25, 0, 0), foot:Lerp(head, 0.32) + V(0.27, 0, 0.05), 0.06, 0.13, steel, M.Metal)
 	cockpit(add, { accent = ice, screen = 0xa8e2ff, wide = 0.14 })
@@ -705,7 +727,7 @@ local function nami(add)
 	local function steer(name, ...)
 		add("Steer_" .. name, ...)
 	end
-	badge(steer, C(foot:Lerp(head, 0.62)) * R(0, 90) * C(0.15, 0, 0), 0.3, "reef", night, ice)
+	badge(steer, C(foot:Lerp(head, 0.6)) * R(0, 90) * C(0.14, 0, 0), 0.26, "reef", night, ice)
 end
 
 -- גלגל שטח: צמיג עם קוביות, חישורי תיל וגלגל שיניים
@@ -713,28 +735,28 @@ local function dirtWheel(add, z, w, o)
 	local r = 1.25
 	local c = C(0, r, z)
 	add("Tire", V(0.5, 0.26, 0.26), c, 0x2f333b, M.Metal, "Cylinder")
-	ring(add, "Wheel_Tire", c, r - 0.06 - w / 2, 26, 0, w, 0x15161a, M.Rubber, true)
-	for i = 0, 15 do
-		add("Wheel_Knob", V(w * 0.42, 0.13, 0.2), c * R(i * 22.5) * C(0, r - 0.075, 0), 0x1d1e23, M.Rubber)
+	ring(add, "Wheel_Tire", c, r - 0.06 - w / 2, 36, 0, w, 0x15161a, M.Rubber, true)
+	for i = 0, 25 do -- קוביות קטנות וצפופות: שתיים באמצע, ואחת בכל צד
 		for _, s in { -1, 1 } do
-			add("Wheel_Knob", V(0.12, 0.13, 0.15), c * R(i * 22.5 + 11.25) * C(s * w * 0.4, r - 0.15, 0) * R(0, 0, s * -28), 0x1d1e23, M.Rubber)
+			add("Wheel_Knob", V(w * 0.3, 0.1, 0.13), c * R((i + s * 0.12) * 360 / 26) * C(s * w * 0.18, r - 0.065, 0), 0x1d1e23, M.Rubber)
+			add("Wheel_Knob", V(0.1, 0.11, 0.12), c * R((i + 0.5) * 360 / 26) * C(s * w * 0.42, r - 0.13, 0) * R(0, 0, s * -32), 0x1d1e23, M.Rubber)
 		end
 	end
 	local rim = r - w - 0.02
-	ring(add, "Wheel_Rim", c, rim, 24, w * 0.6, 0.08, o.rim, M.Metal)
-	for i = 0, 17 do -- חישורים מוצלבים
+	ring(add, "Wheel_Rim", c, rim, 32, w * 0.7, 0.08, o.rim, M.Metal)
+	for i = 0, 27 do -- חישורים מוצלבים
 		local s = i % 2 == 0 and 1 or -1
 		local lead = (i % 4 < 2 and 1 or -1) * 22
-		local a = c * R(i * 20 + lead) * V(s * 0.17, 0.16, 0)
-		local b = c * R(i * 20) * V(s * 0.03, rim, 0)
-		tube(add, "Wheel_Spoke", a, b, 0.03, 0xd5d9de)
+		local a = c * R(i * 360 / 28 + lead) * V(s * 0.17, 0.16, 0)
+		local b = c * R(i * 360 / 28) * V(s * 0.03, rim, 0)
+		tube(add, "Wheel_Spoke", a, b, 0.024, 0xd5d9de)
 	end
 	for _, s in { -1, 1 } do
 		tube(add, "Wheel_Flange", c * V(s * 0.15, 0, 0), c * V(s * 0.19, 0, 0), 0.4, 0x2f333b)
 	end
-	ring(add, "Wheel_Disc", c * C(-0.235, 0, 0), 0.4, 16, 0.022, 0.1, 0xd5d9de, M.Metal)
+	ring(add, "Wheel_Disc", c * C(-0.235, 0, 0), 0.47, 20, 0.022, 0.13, 0xd5d9de, M.Metal)
 	for i = 0, 4 do
-		add("Wheel_DiscArm", V(0.02, 0.3, 0.05), c * C(-0.235, 0, 0) * R(i * 72) * C(0, 0.24, 0) * R(28), 0x8b9096, M.Metal)
+		add("Wheel_DiscArm", V(0.02, 0.3, 0.05), c * C(-0.235, 0, 0) * R(i * 72) * C(0, 0.27, 0) * R(28), 0x8b9096, M.Metal)
 	end
 	if o.sprocket then
 		ring(add, "Wheel_Sprocket", c * C(0.3, 0, 0), 0.4, 18, 0.03, 0.08, 0xb7bcc4, M.Metal)
@@ -747,8 +769,8 @@ end
 local function soron(add)
 	local rust, sand, graphite, steel, dark, gold = 0x2c2f35, 0x1b1c20, 0x33373e, 0xb7bcc4, 0x101114, 0x3a3e45
 	local orange, brass = 0xf0702a, 0xc9a24a
-	dirtWheel(add, -2.85, 0.35, { rim = gold })
-	dirtWheel(add, 2.75, 0.4, { rim = gold, sprocket = true })
+	dirtWheel(add, -2.85, 0.27, { rim = dark })
+	dirtWheel(add, 2.75, 0.31, { rim = dark, sprocket = true })
 
 	-- שרשרת קורות מעוגלות לאורך עקומה, עם רוחב שמשתנה
 	local function sweep(name, p0, p1, p2, n, w0, w1, h0, h1, color, material)
@@ -819,9 +841,20 @@ local function soron(add)
 	coilShock(add, "Rear", V(0, 2.7, 0.3), V(0, 1.55, 1.12), 0.38, rust)
 
 	---- מושב, כיסוי עליון ופלסטיקה
-	body(add, "Saddle", { { V(0, 3.44, -0.55), 0.13, 0.07 }, { V(0, 3.26, 0.05), 0.21, 0.13 }, { V(0, 3.06, 0.75), 0.25, 0.13 }, { V(0, 3.13, 1.5), 0.24, 0.12 }, { V(0, 3.34, 2.4), 0.16, 0.06 } },
-		4, 6, dark, { material = M.Fabric, caps = true })
+	body(add, "Saddle", { { V(0, 3.44, -0.55), 0.13, 0.07 }, { V(0, 3.27, 0.05), 0.2, 0.12 }, { V(0, 3.1, 0.75), 0.24, 0.13 }, { V(0, 3.17, 1.5), 0.23, 0.12 }, { V(0, 3.36, 2.4), 0.15, 0.06 } },
+		6, 10, dark, { material = M.Fabric, caps = true })
 	body(add, "Tank", { { V(0, 3.52, -1.45), 0.18, 0.1 }, { V(0, 3.56, -1), 0.25, 0.17 }, { V(0, 3.44, -0.4), 0.18, 0.1 } }, 4, 3, sand)
+	for _, s in { -1, 1 } do -- תפר על המושב, ברגים על השלדה ומפתח כתום
+		for i = 0, 11 do
+			local z = -0.2 + i * 0.2
+			local y = 3.19 + (z - 0.85) ^ 2 * 0.085 + z * 0.02
+			add("SeatStitch", V(0.015, 0.015, 0.12), C(s * 0.15, y + 0.02, z), 0x4a505a)
+		end
+		for _, b in { V(0.62, 2.72, -0.3), V(0.58, 2.05, 0.28), V(0.53, 3.2, -1.05) } do
+			add("Bolt", V(0.04, 0.09, 0.09), C(b.X * s, b.Y, b.Z), steel, M.Metal, "Cylinder")
+		end
+	end
+	tube(add, "KeyRing", V(0.12, 3.68, -0.72), V(0.12, 3.76, -0.7), 0.12, orange, M.SmoothPlastic)
 	tube(add, "TankCap", V(0, 3.68, -1.02), V(0, 3.78, -1.0), 0.2, dark)
 	local shroud = surface({
 		{ V(0.24, 3.66, -1.55), V(0.36, 3.69, -1.0), V(0.24, 3.5, -0.3) },
@@ -873,9 +906,9 @@ local function soron(add)
 
 	-- כנף קדמית גבוהה
 	local fender = surface({
-		{ V(0, 2.84, -1.98), V(0, 2.99, -2.7), V(0, 2.93, -3.4), V(0, 2.72, -4.08) },
-		{ V(0.22, 2.8, -1.98), V(0.22, 2.96, -2.7), V(0.18, 2.9, -3.4), V(0.07, 2.71, -4.04) },
-		{ V(0.29, 2.7, -2), V(0.28, 2.85, -2.7), V(0.22, 2.81, -3.4), V(0.09, 2.68, -4) },
+		{ V(0, 2.84, -1.98), V(0, 2.99, -2.7), V(0, 2.95, -3.25), V(0, 2.8, -3.75) },
+		{ V(0.22, 2.8, -1.98), V(0.22, 2.96, -2.7), V(0.18, 2.92, -3.25), V(0.08, 2.79, -3.72) },
+		{ V(0.29, 2.7, -2), V(0.28, 2.85, -2.7), V(0.22, 2.83, -3.25), V(0.1, 2.75, -3.68) },
 	})
 	skin(add, "Steer_Fender", fender, 2, 5, sand)
 	skin(add, "Steer_FenderLine", fender, 1, 5, orange, { area = { 0, 0.1, 0.1, 0.9 }, lift = 0.02, out = V(0, 1, 0) })
@@ -1703,9 +1736,9 @@ local function names(...)
 	end
 	return set
 end
-local kickFront = { "Steer_Axle", "Steer_Nut", "Steer_Caliper", "Steer_Guard", "Steer_Arm", "Steer_Rod", "Steer_ForkLow", "Steer_Stay" }
+local kickFront = { "Steer_Axle", "Steer_Nut", "Steer_Caliper", "Steer_Guard", "Steer_Arm", "Steer_ArmSlot", "Steer_Rod", "Steer_ForkLow", "Steer_Stay" }
 local SUSPENSION = {
-	inoko = { travel = 0.24, rake = 10, pivot = { 1, 1.72 }, front = names(table.unpack(kickFront)), rear = names("ArmRear", "Axle", "Nut", "Caliper", "Guard") },
+	inoko = { travel = 0.24, rake = 10, pivot = { 1, 1.72 }, front = names(table.unpack(kickFront)), rear = names("ArmRear", "ArmRearSlot", "Axle", "Nut", "Caliper", "Guard") },
 	nami = { travel = 0.42, rake = 22, pivot = { 0.95, 1.55 }, front = names(table.unpack(kickFront)),
 		rear = names("SwingArm", "Axle", "Nut", "Caliper", "Guard", "Stay", "RearRod", "TailLamp") },
 	soron = { travel = 0.6, rake = 25, pivot = { 1.45, 0.7 }, front = names("Steer_Axle", "Steer_Nut", "Steer_Caliper", "Steer_ForkRod", "Steer_ForkGuard"),
@@ -1737,7 +1770,7 @@ local SKIP = { Steer_Weave = true, KickSlot = true, ChainPin = true, Vent = true
 	Sill = true, EngineFin = true, Shield = true, WindMount = true, GloveBox = true, Hugger = true, RearDamper = true,
 	SillBlade = true, WingEdge = true, ShieldEdge = true, BellyLine = true, UnderTail = true, ScreenBase = true, TailEnd = true,
 	WindowTrim = true, Lens = true, Handle = true, Emblem = true, EmblemRing = true, EmblemSun = true, LiveryLine = true,
-	Wheel_Disc = true, BarFoot = true, Chrome = true, ChromeEnd = true, Slat = true, FogLamp = true, Lip = true, HoodGap = true, ScreenEdge = true, PillarD = true, RoofRail = true, ArchLip = true, HoodCrease = true, Cage = true, Seam = true, Check = true, Wheel_Spoke = true, Wheel_Cap = true,
+	Wheel_Disc = true, BarFoot = true, Chrome = true, ChromeEnd = true, Slat = true, FogLamp = true, Lip = true, HoodGap = true, ScreenEdge = true, PillarD = true, RoofRail = true, Wheel_Motor = true, SideLampGlass = true, SideLampBase = true, ArmRearSlot = true, Steer_ArmSlot = true, Steer_LampArm = true, Steer_LampFin = true, ArchLip = true, HoodCrease = true, Cage = true, Seam = true, Check = true, Wheel_Spoke = true, Wheel_Cap = true,
 	MatRib = true, Steer_Cable = true, LogoText = true, Steer_LogoText = true, Logo = true, LogoRing = true, LogoMark = true, Steer_Logo = true, Steer_LogoRing = true, Steer_LogoMark = true, Steer_Mount = true, Steer_GripRib = true, Steer_Rim = true, EmblemRay = true, EmblemWave = true }
 local KEEP = { Tire = true, TailLamp = true, SirenBlue = true, SirenRed = true, SirenPole = true,
 	Steer_LampGlass = true, LampStrip = true, LightBar = true, LensGlass = true, Steer_Bar = true }
