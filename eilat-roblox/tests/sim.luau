@@ -871,6 +871,17 @@ do -- קולות וסירנה
 	check("נוסע לא מפעיל סירנה", not siren.IsPlaying)
 	ui(admin, "Siren").Activated:Fire()
 	drive(20, 2)
+	-- קבצים שבאמת מגיעים עם רובלוקס (rbxManifest של הלקוח). קובץ אחר פשוט שותק
+	local BUILT_IN = {}
+	for _, file in { "action_falling.ogg", "action_footsteps_plastic.mp3", "action_get_up.mp3", "action_jump.mp3", "action_jump_land.mp3",
+		"action_swim.mp3", "impact_explosion_03.mp3", "impact_water.mp3", "oof.ogg", "ouch.ogg", "volume_slider.ogg" } do
+		BUILT_IN["rbxasset://sounds/" .. file] = true
+	end
+	local missing = {}
+	for _, sound in car.Chassis:GetChildren() do
+		if sound:IsA("Sound") and string.find(sound.SoundId, "^rbxasset:") and not BUILT_IN[sound.SoundId] then table.insert(missing, sound.SoundId) end
+	end
+	check("כל קול מובנה באמת קיים ברובלוקס " .. table.concat(missing, " "), #missing == 0)
 	check("השוטר מפעיל סירנה", siren.IsPlaying and siren.Volume > 0.3)
 	snap(admin, "siren")
 	local yelp, horn = car.Chassis.siren_yelp, car.Chassis.siren_horn

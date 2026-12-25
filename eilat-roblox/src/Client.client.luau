@@ -1092,7 +1092,7 @@ do
 	local basic = {} -- [sound] = { chug, siren }
 	local function builtIn(name)
 		if string.find(name, "siren") then
-			return "rbxasset://sounds/electronicpingshort.wav"
+			return "rbxasset://sounds/volume_slider.ogg" -- צפצוף קצר. הרשימה המלאה של הקבצים שקיימים: BUILT_IN ב-tests/sim
 		end
 		local hit = name == "suspension" or string.find(name, "start") ~= nil
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -1113,6 +1113,10 @@ do
 		})
 		if not own then
 			basic[sound] = { siren = string.match(name, "^siren_(%a+)") }
+			if basic[sound].siren then
+				make("DistortionSoundEffect", { Parent = sound, Level = 0.6, Priority = 1 })
+				make("EqualizerSoundEffect", { Parent = sound, LowGain = -10, MidGain = 8, HighGain = 2, Priority = 2 })
+			end
 			if string.find(name, "_run") or string.find(name, "_idle") then
 				-- רעש רוח שהופך לנהמה של מנוע: בס, עיוות ורטט בקצב הבוכנות
 				local electric = Config.Engines[string.gsub(name, "_run", "")]
@@ -1159,7 +1163,7 @@ do
 		if plain and plain.siren then
 			-- הקול הזמני: צליל אחד שהגובה שלו עולה ויורד בקצב של הסירנה
 			local sweep = SWEEP[plain.siren]
-			sound.PlaybackSpeed = (pitch or 1) * (sweep and 0.75 + 0.75 * math.sin(math.pi * (os.clock() / sweep % 1)) or 0.45)
+			sound.PlaybackSpeed = (pitch or 1) * (sweep and 1.2 + 1.3 * math.sin(math.pi * (os.clock() / sweep % 1)) or 0.7)
 		elseif plain and pitch then
 			sound.PlaybackSpeed = math.clamp(0.3 + pitch * 0.55, 0.2, 2)
 			if plain.chug then
