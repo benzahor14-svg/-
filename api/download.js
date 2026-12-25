@@ -14,8 +14,20 @@ const html = (status, title, text) =>
     headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
   });
 
+// A fixed file at /test, for trying a download without uploading anything.
+const sample = () =>
+  new Response('\ufeffההורדה עובדת!\r\nהקובץ הזה ירד מהאתר ישירות למחשב שלך.\r\n', {
+    headers: {
+      'content-type': 'text/plain; charset=utf-8',
+      'content-disposition': `attachment; filename="test.txt"; filename*=UTF-8''${encodeURIComponent('קובץ ניסיון.txt')}`,
+      'cache-control': 'no-store',
+    },
+  });
+
 export async function GET(request) {
-  const code = (new URL(request.url).searchParams.get('code') ?? '').toLowerCase();
+  const params = new URL(request.url).searchParams;
+  const code = (params.get('code') ?? '').toLowerCase();
+  if (code === 'test') return sample();
   try {
     const { blobs } = CODE_RE.test(code) ? await list({ prefix: `f/${code}/` }) : { blobs: [] };
     if (!blobs.length) {
@@ -23,6 +35,10 @@ export async function GET(request) {
     }
     // The first upload owns the code, so nobody can later swap the file behind a link.
     const file = blobs.reduce((a, b) => (new Date(b.uploadedAt) < new Date(a.uploadedAt) ? b : a));
+    // Lets the page confirm that the link works before it starts the download.
+    if (params.has('check')) {
+      return Response.json({ size: file.size }, { headers: { 'cache-control': 'no-store' } });
+    }
     return new Response(null, {
       status: 302,
       headers: { location: file.downloadUrl, 'cache-control': 'no-store', 'x-robots-tag': 'noindex' },

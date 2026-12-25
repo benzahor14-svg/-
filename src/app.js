@@ -19,6 +19,12 @@ function show(state) {
   $('fill').style.transform = 'scaleX(0)';
 }
 
+function formatSize(bytes) {
+  const mb = bytes / 1024 / 1024;
+  if (mb >= 1) return `${mb.toFixed(1)}MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))}KB`;
+}
+
 async function send(file) {
   if (file.size > MAX_BYTES) return say('הקובץ גדול מ־500MB. בחרו קובץ קטן יותר.', true);
   if (!file.size) return say('הקובץ ריק. בחרו קובץ אחר.', true);
@@ -35,6 +41,8 @@ async function send(file) {
       multipart: file.size > 10 * 1024 * 1024,
       abortSignal: controller.signal,
       onUploadProgress: ({ percentage }) => {
+        // The last event can arrive after the upload has finished.
+        if (bar.dataset.state !== 'busy') return;
         $('fill').style.transform = `scaleX(${percentage / 100})`;
         $('progress').textContent = `${Math.floor(percentage)}% הועלו`;
       },
@@ -74,6 +82,28 @@ $('copy').addEventListener('click', async () => {
   } catch {
     say('הדפדפן חסם את ההעתקה. סמנו את הקישור והעתיקו ידנית.', true);
   }
+});
+
+$('check').addEventListener('click', async () => {
+  const code = $('code').textContent;
+  $('check').disabled = true;
+  say('בודקים את הקישור');
+  try {
+    const res = await fetch(`/api/download?code=${code}&check=1`);
+    if (!res.ok) throw new Error(`Check returned ${res.status}`);
+    const { size } = await res.json();
+    $('link').click();
+    say(`הקישור עובד. הקובץ (${formatSize(size)}) יורד עכשיו לתיקיית ההורדות.`);
+  } catch (error) {
+    console.error(error);
+    say('הבדיקה נכשלה. חכו כמה שניות ולחצו שוב על "בדיקת ההורדה".', true);
+  } finally {
+    $('check').disabled = false;
+  }
+});
+$('sample').addEventListener('click', () => {
+  // During an upload, the message area belongs to the upload.
+  if (!controller) say('קובץ הניסיון יורד עכשיו לתיקיית ההורדות.');
 });
 
 // Drops are accepted anywhere, so a near miss does not navigate to the file.

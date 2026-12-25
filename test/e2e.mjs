@@ -44,7 +44,8 @@ const server = createServer(async (req, res) => {
       return res.end(store.get(p).data);
     }
     if (url.pathname === '/api/upload') return await reply(await upload.POST(new Request(url, { method: 'POST', body: data })));
-    const code = url.pathname.match(/^\/([A-Za-z0-9]{6})$/)?.[1];
+    if (url.pathname === '/api/download') return await reply(await download.GET(new Request(url)));
+    const code = url.pathname === '/test' ? 'test' : url.pathname.match(/^\/([A-Za-z0-9]{6})$/)?.[1];
     if (code) return await reply(await download.GET(new Request(`${base}/api/download?code=${code}`)));
     const path = url.pathname === '/' ? '/index.html' : url.pathname;
     const body = await readFile(new URL(`../public${path}`, import.meta.url));
@@ -73,6 +74,17 @@ try {
     await page.setViewportSize({ width: 375, height: 700 });
     await page.screenshot({ path: `${shots}/mobile.png` });
   }
+
+  const [checked] = await Promise.all([page.waitForEvent('download'), page.click('#check')]);
+  assert.deepEqual(await readFile(await checked.path()), content);
+  await page.getByText('הקישור עובד').waitFor();
+  assert.equal(await page.locator('#fill').evaluate((el) => el.style.transform), 'scaleX(0)');
+  assert.ok(await page.locator('#link').isVisible());
+  if (shots) await page.screenshot({ path: `${shots}/checked.png` });
+  const [sample] = await Promise.all([page.waitForEvent('download'), page.click('#sample')]);
+  assert.equal(sample.suggestedFilename(), 'קובץ ניסיון.txt');
+  assert.match(await readFile(await sample.path(), 'utf8'), /ההורדה עובדת/);
+  assert.equal((await fetch(`${base}/api/download?code=zzzzzz&check=1`)).status, 404);
 
   // A different person types the link, in capitals.
   const other = await (await browser.newContext()).newPage();

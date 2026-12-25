@@ -4,6 +4,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "public",
   "rewrites": [
+    { "source": "/test", "destination": "/api/download?code=test" },
     { "source": "/:code([A-Za-z0-9]{6})", "destination": "/api/download?code=:code" }
   ]
 }
