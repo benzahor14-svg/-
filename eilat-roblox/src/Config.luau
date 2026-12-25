@@ -1,0 +1,46 @@
+-- כל ההגדרות של המשחק במקום אחד. אפשר לשנות כאן שמות, מחירים ואדמנים.
+local Config = {}
+
+-- יוצר המשחק הוא אדמין אוטומטית. להוספת אדמינים: שם המשתמש ברובלוקס בתוך גרשיים.
+Config.Admins = {
+	-- "UserName1",
+	-- "UserName2",
+}
+
+Config.StartMoney = 5000
+Config.Paycheck = 250 -- משכורת
+Config.PaycheckEvery = 60 -- כל כמה שניות
+Config.PolicePaycheck = 400
+
+-- השמות כאן מופיעים בחנות, בתפריט ובשלטים.
+-- (אחרי שינוי שם כאן, השלטים בחנות מתעדכנים לבד בתחילת המשחק)
+Config.Vehicles = {
+	inoko = { Name = "אינוקו", Price = 1500, Speed = 45, Accel = 30, Turn = 2.6, Standing = true, Order = 1 },
+	nami = { Name = "נמי קליימר", Price = 4000, Speed = 68, Accel = 45, Turn = 2.5, Standing = true, Order = 2 },
+	soron = { Name = "סורון", Price = 8000, Speed = 85, Accel = 55, Turn = 2.3, Order = 3 },
+	tmaxa = { Name = "טי-מקסה", Price = 15000, Speed = 110, Accel = 60, Turn = 2.0, Order = 4 },
+	police = { Name = "אופנוע משטרה", Price = 0, Speed = 120, Accel = 70, Turn = 2.1, PoliceOnly = true, Order = 5 },
+}
+
+Config.Weapons = {
+	bat = { Name = "אלה", Price = 300, Damage = 25, Range = 9, Rate = 0.6, Melee = true, Order = 1 },
+	pistol = { Name = "אקדח", Price = 1000, Damage = 22, Range = 250, Rate = 0.25, Mag = 12, Reload = 1.5, Order = 2 },
+	smg = { Name = "תת-מקלע", Price = 4000, Damage = 13, Range = 220, Rate = 0.1, Mag = 30, Reload = 2, Auto = true, Order = 3 },
+	rifle = { Name = "רובה", Price = 9000, Damage = 24, Range = 450, Rate = 0.14, Mag = 30, Reload = 2.4, Auto = true, Order = 4 },
+}
+
+-- סיבות מעצר שהשוטר בוחר מהן, וזמן המאסר בדקות
+Config.Charges = {
+	{ Text = "נהיגה מסוכנת", Minutes = 1 },
+	{ Text = "הפרעה לשוטר", Minutes = 1 },
+	{ Text = "תקיפה", Minutes = 2 },
+	{ Text = "ירי באזור ציבורי", Minutes = 3 },
+	{ Text = "רצח", Minutes = 5 },
+}
+
+Config.CuffRange = 12
+Config.CardRange = 15
+Config.SignSeconds = 60 -- כמה זמן יש לחתום לפני שהמעצר מתבצע לבד
+Config.RespawnSeconds = 5
+
+return Config

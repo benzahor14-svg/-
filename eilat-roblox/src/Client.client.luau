@@ -1,0 +1,774 @@
+-- אילת: ממשק, נהיגה, ירי ותעודות (צד השחקן)
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local PromptService = game:GetService("ProximityPromptService")
+local Debris = game:GetService("Debris")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local Request = Remotes:WaitForChild("Request") :: RemoteFunction
+local Push = Remotes:WaitForChild("Push") :: RemoteEvent
+local Shoot = Remotes:WaitForChild("Shoot") :: RemoteEvent
+local Effect = Remotes:WaitForChild("Effect") :: RemoteEvent
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+------------------------------------------------------------------ בניית ממשק
+local function hex(n)
+	return Color3.fromRGB(n // 65536, n // 256 % 256, n % 256)
+end
+local SEA, SEA_DARK, CORAL, SAND, INK, WHITE = hex(0x1fa3b5), hex(0x0f5e70), hex(0xf2603f), hex(0xfbf3e2), hex(0x17303a), hex(0xffffff)
+local NAVY, GREY = hex(0x1b3a8a), hex(0x6c7d84)
+
+local function make(class, props, children)
+	local item = Instance.new(class)
+	for key, value in props do
+		if key ~= "Parent" then
+			item[key] = value
+		end
+	end
+	for _, child in children or {} do
+		child.Parent = item
+	end
+	item.Parent = props.Parent
+	return item
+end
+
+local function corner(radius)
+	return make("UICorner", { CornerRadius = UDim.new(0, radius) })
+end
+
+local function frame(parent, x, y, w, h, color, radius)
+	return make("Frame", {
+		Parent = parent, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+		BackgroundColor3 = color, BorderSizePixel = 0,
+	}, { corner(radius or 0) })
+end
+
+local function text(parent, x, y, w, h, value, size, color, align, light)
+	return make("TextLabel", {
+		Parent = parent, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+		BackgroundTransparency = 1, Text = value, TextSize = size, TextColor3 = color or INK,
+		Font = light and Enum.Font.GothamMedium or Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment[align or "Right"], TextWrapped = true,
+	})
+end
+
+local function button(parent, x, y, w, h, value, color, onClick)
+	local b = make("TextButton", {
+		Parent = parent, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+		BackgroundColor3 = color, Text = value, TextSize = 18, TextColor3 = WHITE,
+		Font = Enum.Font.GothamBold, BorderSizePixel = 0, AutoButtonColor = true,
+	}, { corner(10) })
+	b.Activated:Connect(function()
+		onClick(b)
+	end)
+	return b
+end
+
+local gui = make("ScreenGui", {
+	Name = "Eilat", ResetOnSpawn = false, IgnoreGuiInset = true,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 5, Parent = playerGui,
+})
+
+-- כל החלונות מצוירים בפיקסלים קבועים ומוקטנים יחד לפי המסך, כדי שיתאימו גם לטלפון
+local scales = {}
+local function currentScale()
+	local size = workspace.CurrentCamera.ViewportSize
+	return math.clamp(math.min(size.X / 900, size.Y / 600), 0.5, 1.3)
+end
+local function scaled(item)
+	local s = make("UIScale", { Parent = item, Scale = currentScale() })
+	table.insert(scales, s)
+	return item
+end
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+	for _, s in scales do
+		s.Scale = currentScale()
+	end
+end)
+
+local function window(name, w, h, color)
+	local f = make("Frame", {
+		Name = name, Parent = gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(w, h), BackgroundColor3 = color or SAND, BorderSizePixel = 0, Visible = false,
+		Active = true, ZIndex = 5,
+	}, { corner(16) })
+	return scaled(f)
+end
+
+local function closeButton(parent)
+	return button(parent, 14, 14, 34, 34, "X", hex(0x8b3a2a), function()
+		parent.Visible = false
+	end)
+end
+
+local function clear(parent)
+	for _, child in parent:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+end
+
+------------------------------------------------------------------ הודעות
+local toasts = scaled(make("Frame", {
+	Name = "Toasts", Parent = gui, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 64),
+	Size = UDim2.fromOffset(420, 200), BackgroundTransparency = 1, ZIndex = 20,
+}, { make("UIListLayout", { Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center }) }))
+
+local function toast(message, bad)
+	if not message or message == "" then
+		return
+	end
+	local item = make("TextLabel", {
+		Parent = toasts, Size = UDim2.fromOffset(400, 40), BackgroundColor3 = bad and CORAL or SEA_DARK,
+		Text = message, TextColor3 = WHITE, TextSize = 17, Font = Enum.Font.GothamBold, TextWrapped = true,
+		BorderSizePixel = 0, ZIndex = 20,
+	}, { corner(10) })
+	Debris:AddItem(item, 4)
+end
+
+local function ask(action, payload)
+	local ok, result = pcall(function()
+		return Request:InvokeServer(action, payload)
+	end)
+	result = ok and result or { ok = false, message = "אין תקשורת עם השרת" }
+	if result.message then
+		toast(result.message, not result.ok)
+	end
+	return result
+end
+
+------------------------------------------------------------------ תעודות
+local cardWindow = window("Card", 480, 290, WHITE)
+-- בצד, כדי שאפשר יהיה ללחוץ על שחקנים בזמן שהתעודה פתוחה
+cardWindow.AnchorPoint = Vector2.new(1, 0.5)
+cardWindow.Position = UDim2.new(1, -16, 0.4, 0)
+local cardOwner
+
+local function showCard(owner, kind)
+	clear(cardWindow)
+	cardOwner = owner
+	local isId = kind == "id"
+	local main = isId and SEA_DARK or CORAL
+	frame(cardWindow, 0, 0, 480, 290, isId and hex(0xe3f4f5) or hex(0xfdeae2), 16)
+	frame(cardWindow, 0, 0, 480, 62, main, 16)
+	frame(cardWindow, 0, 40, 480, 22, main)
+	text(cardWindow, 60, 12, 400, 38, isId and "תעודת זהות · העיר אילת" or "רישיון נהיגה · העיר אילת", 23, WHITE)
+	closeButton(cardWindow)
+	local photo = make("ImageLabel", {
+		Parent = cardWindow, Position = UDim2.fromOffset(22, 84), Size = UDim2.fromOffset(130, 150),
+		BackgroundColor3 = WHITE, BorderSizePixel = 0,
+		Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", owner.UserId),
+		ScaleType = Enum.ScaleType.Crop,
+	}, { corner(10) })
+	photo.Name = "Photo"
+	local rows = {
+		{ "שם פרטי", owner:GetAttribute("First") },
+		{ "שם משפחה", owner:GetAttribute("Last") },
+		{ isId and "מספר תעודה" or "מספר רישיון", owner:GetAttribute("IdNumber") },
+		{ "הונפק", owner:GetAttribute("Issued") },
+		isId and { "עיסוק", owner:GetAttribute("IsPolice") and "שוטר" or "תושב אילת" } or { "דרגות", "קורקינט · אופנוע" },
+	}
+	for i, row in rows do
+		local y = 76 + (i - 1) * 34
+		text(cardWindow, 350, y, 110, 30, row[1], 15, GREY, "Right", true)
+		text(cardWindow, 165, y, 180, 30, tostring(row[2] or "-"), 18, INK, "Right")
+	end
+	text(cardWindow, 20, 254, 440, 26, "מסמך של המשחק בלבד", 13, GREY, "Center", true)
+	cardWindow.Visible = true
+end
+
+------------------------------------------------------------------ מסך יצירת תעודה
+local intro = make("Frame", {
+	Name = "Intro", Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = SEA_DARK,
+	BackgroundTransparency = 0.45, BorderSizePixel = 0, Visible = true, ZIndex = 4,
+})
+local loading = scaled(make("TextLabel", {
+	Parent = intro, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(500, 90),
+	BackgroundTransparency = 1, Text = "אילת", TextSize = 72, TextColor3 = WHITE, Font = Enum.Font.GothamBold,
+}))
+
+local idForm = window("IdForm", 500, 400)
+do
+	frame(idForm, 0, 0, 500, 76, SEA_DARK, 16)
+	frame(idForm, 0, 50, 500, 26, SEA_DARK)
+	text(idForm, 24, 10, 452, 34, "ברוכים הבאים לאילת", 26, WHITE, "Center")
+	text(idForm, 24, 44, 452, 24, "ממלאים תעודת זהות ונכנסים לעיר", 16, hex(0xbfe6ec), "Center", true)
+
+	local function field(y, label, placeholder)
+		text(idForm, 40, y, 420, 24, label, 16, INK)
+		return make("TextBox", {
+			Parent = idForm, Position = UDim2.fromOffset(40, y + 26), Size = UDim2.fromOffset(420, 46),
+			BackgroundColor3 = WHITE, Text = "", PlaceholderText = placeholder, PlaceholderColor3 = hex(0x9aa8ad),
+			TextSize = 20, TextColor3 = INK, Font = Enum.Font.GothamMedium, ClearTextOnFocus = false,
+			TextXAlignment = Enum.TextXAlignment.Center, BorderSizePixel = 0,
+		}, { corner(10), make("UIStroke", { Color = SEA, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
+	end
+	local first = field(92, "שם פרטי", "השם הפרטי של הדמות")
+	local last = field(176, "שם משפחה", "שם המשפחה של הדמות")
+	text(idForm, 40, 256, 420, 24, "ממציאים שם לדמות. לא כותבים את השם האמיתי שלכם.", 14, GREY, "Center", true)
+	local problem = text(idForm, 40, 282, 420, 24, "", 15, CORAL, "Center")
+	local busy = false
+	button(idForm, 40, 318, 420, 54, "להוציא תעודה ולהיכנס", CORAL, function()
+		if busy then
+			return
+		end
+		busy = true
+		problem.Text = "בודקים את השם..."
+		local ok, result = pcall(function()
+			return Request:InvokeServer("createId", { first = first.Text, last = last.Text })
+		end)
+		busy = false
+		if ok and result.ok then
+			idForm.Visible = false
+			problem.Text = ""
+			showCard(player, "id")
+			task.delay(8, function()
+				if cardOwner == player then
+					cardWindow.Visible = false
+				end
+			end)
+		else
+			problem.Text = ok and result.message or "אין תקשורת, נסו שוב"
+		end
+	end)
+end
+
+local function refreshIntro()
+	local hasCharacter = player.Character ~= nil
+	intro.Visible = not hasCharacter and not player:GetAttribute("IdNumber")
+	local needs = player:GetAttribute("Ready") and player:GetAttribute("NeedId") and not player:GetAttribute("IdNumber")
+	idForm.Visible = needs == true
+	loading.Visible = not needs
+end
+
+RunService.RenderStepped:Connect(function()
+	local camera = workspace.CurrentCamera
+	if not player.Character then
+		camera.CameraType = Enum.CameraType.Scriptable
+		local angle = math.sin(os.clock() * 0.08) * 0.5
+		camera.CFrame = CFrame.lookAt(Vector3.new(math.sin(angle) * 330, 95, math.cos(angle) * 330), Vector3.new(0, 15, 0))
+	elseif camera.CameraType == Enum.CameraType.Scriptable then
+		camera.CameraType = Enum.CameraType.Custom
+	end
+end)
+
+------------------------------------------------------------------ מסמך המעצר
+local documentWindow = window("Document", 520, 560, hex(0xfffdf6))
+local documentToken = 0
+
+local function signaturePad(parent, x, y, w, h, onInk)
+	-- החתימה מצוירת רק על המסך של מי שחותם ולא נשלחת לאף אחד
+	local pad = make("TextButton", {
+		Name = "Pad", Parent = parent, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+		BackgroundColor3 = hex(0xf1ecdc), Text = "", AutoButtonColor = false, ClipsDescendants = true, BorderSizePixel = 0,
+	}, { corner(8) })
+	local hint = text(pad, 0, 0, w, h, "חותמים כאן עם האצבע או העכבר", 16, hex(0xa39b84), "Center", true)
+	local last, ink, strokes, drawing = nil, 0, 0, nil
+	local function draw(position)
+		local scale = pad.AbsoluteSize.X / w
+		local point = (Vector2.new(position.X, position.Y) - pad.AbsolutePosition) / scale
+		point = Vector2.new(math.clamp(point.X, 0, w), math.clamp(point.Y, 0, h))
+		if last then
+			local delta = point - last
+			if delta.Magnitude < 3 or strokes > 400 then
+				return
+			end
+			local mid = (point + last) / 2
+			make("Frame", {
+				Name = "Ink", Parent = pad, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(mid.X, mid.Y),
+				Size = UDim2.fromOffset(delta.Magnitude + 2, 3), Rotation = math.deg(math.atan2(delta.Y, delta.X)),
+				BackgroundColor3 = NAVY, BorderSizePixel = 0,
+			})
+			strokes += 1
+			ink += delta.Magnitude
+			onInk(ink)
+		end
+		last = point
+	end
+	pad.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			drawing, last, hint.Visible = input, nil, false
+			draw(input.Position)
+		end
+	end)
+	local moved = UserInputService.InputChanged:Connect(function(input)
+		if drawing and (input == drawing or (input.UserInputType == Enum.UserInputType.MouseMovement and drawing.UserInputType == Enum.UserInputType.MouseButton1)) then
+			draw(input.Position)
+		end
+	end)
+	local ended = UserInputService.InputEnded:Connect(function(input)
+		if input == drawing or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			drawing, last = nil, nil
+		end
+	end)
+	pad.Destroying:Connect(function()
+		moved:Disconnect()
+		ended:Disconnect()
+	end)
+	return pad
+end
+
+local function showDocument(info)
+	documentToken += 1
+	local token = documentToken
+	clear(documentWindow)
+	frame(documentWindow, 0, 0, 520, 10, NAVY, 5)
+	text(documentWindow, 30, 22, 460, 34, "משטרת אילת", 26, NAVY, "Center")
+	text(documentWindow, 30, 56, 460, 26, "מסמך מעצר", 19, INK, "Center")
+	frame(documentWindow, 30, 90, 460, 2, NAVY)
+	local rows = {
+		{ "שם העצור", info.name }, { "מספר תעודה", info.idNumber }, { "סיבת המעצר", info.charge },
+		{ "זמן בתא", info.minutes == 1 and "דקה אחת" or info.minutes .. " דקות" }, { "שם השוטר", info.officer },
+	}
+	for i, row in rows do
+		local y = 102 + (i - 1) * 36
+		text(documentWindow, 360, y, 130, 30, row[1], 16, GREY, "Right", true)
+		text(documentWindow, 30, y, 320, 30, tostring(row[2] or "-"), 19, INK, "Right")
+		frame(documentWindow, 30, y + 32, 460, 1, hex(0xe2dcc8))
+	end
+	text(documentWindow, 30, 288, 460, 26, "קראתי את המסמך ואני חותם עליו:", 16, INK)
+	local signed = false
+	local sign
+	signaturePad(documentWindow, 30, 318, 460, 130, function(ink)
+		if ink > 90 and not signed then
+			signed = true
+			sign.BackgroundColor3 = NAVY
+			sign.Text = "לשלוח את המסמך החתום"
+		end
+	end)
+	sign = button(documentWindow, 30, 462, 460, 52, "קודם חותמים למעלה", hex(0xa9b2bd), function()
+		if signed then
+			documentWindow.Visible = false
+			ask("sign")
+		end
+	end)
+	local timer = text(documentWindow, 30, 520, 460, 26, "", 14, GREY, "Center", true)
+	documentWindow.Visible = true
+	task.spawn(function()
+		for left = info.seconds, 0, -1 do
+			if token ~= documentToken or not documentWindow.Visible then
+				return
+			end
+			timer.Text = "בלי חתימה, המעצר מתבצע לבד בעוד " .. left .. " שניות"
+			task.wait(1)
+		end
+	end)
+end
+
+------------------------------------------------------------------ חלון השוטר
+local arrestWindow = window("Arrest", 420, 430)
+
+local function showArrest(target)
+	clear(arrestWindow)
+	text(arrestWindow, 60, 14, 340, 34, "מסמך מעצר", 23, NAVY)
+	text(arrestWindow, 20, 50, 380, 26, "ל: " .. tostring(target:GetAttribute("RpName") or target.DisplayName), 17, INK)
+	closeButton(arrestWindow)
+	for i, charge in Config.Charges do
+		button(arrestWindow, 20, 84 + (i - 1) * 54, 380, 46, charge.Text .. "  ·  " .. charge.Minutes .. " דק'", NAVY, function()
+			if ask("sendDocument", { userId = target.UserId, charge = i }).ok then
+				arrestWindow.Visible = false
+			end
+		end)
+	end
+	button(arrestWindow, 20, 366, 380, 46, "לשחרר בלי מעצר", GREY, function()
+		arrestWindow.Visible = false
+		ask("uncuff", { userId = target.UserId })
+	end)
+	arrestWindow.Visible = true
+end
+
+------------------------------------------------------------------ רשימות: רכבים ואדמין
+local function listWindow(name, title, w, h)
+	local win = window(name, w, h)
+	text(win, 60, 14, w - 80, 34, title, 23, SEA_DARK)
+	closeButton(win)
+	local list = make("ScrollingFrame", {
+		Name = "List", Parent = win, Position = UDim2.fromOffset(16, 62), Size = UDim2.fromOffset(w - 32, h - 78),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	}, { make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	return win, list
+end
+
+local garageWindow, garageList = listWindow("Garage", "הרכבים שלי", 400, 420)
+local function refreshGarage()
+	clear(garageList)
+	local owned = string.split(player:GetAttribute("Vehicles") or "", ",")
+	local count = 0
+	for id, info in Config.Vehicles do
+		if table.find(owned, id) or (info.PoliceOnly and player:GetAttribute("IsPolice")) then
+			count += 1
+			local b = button(garageList, 0, 0, 350, 54, info.Name, SEA, function()
+				if ask("spawnVehicle", { id = id }).ok then
+					garageWindow.Visible = false
+				end
+			end)
+			b.LayoutOrder = info.Order
+		end
+	end
+	if count == 0 then
+		text(garageList, 0, 0, 350, 80, "עוד אין לך רכב. החנות נמצאת מאחורי נקודת הכניסה.", 17, GREY, "Center", true)
+	end
+end
+
+local adminWindow, adminList = listWindow("Admin", "פאנל אדמין · שוטרים", 480, 460)
+local function refreshAdmin()
+	clear(adminList)
+	for _, other in Players:GetPlayers() do
+		local row = frame(adminList, 0, 0, 430, 58, WHITE, 10)
+		local isPolice = other:GetAttribute("IsPolice") == true
+		text(row, 170, 6, 248, 26, tostring(other:GetAttribute("RpName") or "עוד בלי תעודה"), 17, INK)
+		text(row, 170, 30, 248, 22, "@" .. other.Name, 13, GREY, "Right", true)
+		button(row, 10, 9, 150, 40, isPolice and "להוריד משוטר" or "למנות לשוטר", isPolice and GREY or NAVY, function()
+			ask("setPolice", { userId = other.UserId, value = not isPolice })
+			task.wait(0.2)
+			refreshAdmin()
+		end)
+	end
+end
+
+------------------------------------------------------------------ תצוגה קבועה
+local status = scaled(make("Frame", {
+	Name = "Status", Parent = gui, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.42, 0),
+	Size = UDim2.fromOffset(170, 160), BackgroundTransparency = 1, Visible = false,
+}))
+local moneyLabel = text(frame(status, 0, 0, 170, 44, INK, 12), 0, 0, 170, 44, "", 22, hex(0xffd35c), "Center")
+button(status, 0, 52, 170, 44, "הרכבים שלי", SEA, function()
+	garageWindow.Visible = not garageWindow.Visible
+	refreshGarage()
+end)
+local adminButton = button(status, 0, 104, 170, 44, "פאנל אדמין", NAVY, function()
+	adminWindow.Visible = not adminWindow.Visible
+	refreshAdmin()
+end)
+
+local banner = scaled(make("TextLabel", {
+	Name = "Banner", Parent = gui, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12),
+	Size = UDim2.fromOffset(360, 44), BackgroundColor3 = NAVY, TextColor3 = WHITE, TextSize = 20, Text = "",
+	Font = Enum.Font.GothamBold, BorderSizePixel = 0, Visible = false,
+}, { corner(12) }))
+
+local ammoLabel = scaled(make("TextButton", {
+	Name = "Ammo", Parent = gui, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -20, 0.62, 0),
+	Size = UDim2.fromOffset(150, 48), BackgroundColor3 = INK, TextColor3 = WHITE, TextSize = 20, Text = "",
+	Font = Enum.Font.GothamBold, BorderSizePixel = 0, Visible = false,
+}, { corner(12) }))
+ammoLabel.Activated:Connect(function()
+	Shoot:FireServer("reload")
+end)
+
+local hitMark = make("TextLabel", {
+	Name = "Hit", Parent = gui, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(30, 30),
+	BackgroundTransparency = 1, Text = "✕", TextSize = 24, TextColor3 = CORAL, Font = Enum.Font.GothamBold, Visible = false,
+})
+
+local function refreshStatus()
+	status.Visible = player:GetAttribute("IdNumber") ~= nil
+	moneyLabel.Text = "₪" .. tostring(player:GetAttribute("Money") or 0)
+	adminButton.Visible = player:GetAttribute("IsAdmin") == true
+	local jail = player:GetAttribute("Jail") or 0
+	banner.Visible = not documentWindow.Visible and (jail > 0 or player:GetAttribute("Cuffed") == true)
+	banner.Text = jail > 0 and string.format("בתא מעצר · נשארו %d:%02d", jail // 60, jail % 60) or "אתה אזוק, השוטר מטפל בך"
+end
+
+documentWindow:GetPropertyChangedSignal("Visible"):Connect(refreshStatus)
+for _, win in { garageWindow, adminWindow, arrestWindow } do
+	win:GetPropertyChangedSignal("Visible"):Connect(function()
+		if win.Visible then
+			cardWindow.Visible = false
+		end
+	end)
+end
+player.AttributeChanged:Connect(function(name)
+	refreshStatus()
+	refreshIntro()
+	if garageWindow.Visible and (name == "Vehicles" or name == "IsPolice") then
+		refreshGarage()
+	end
+end)
+refreshStatus()
+refreshIntro()
+
+------------------------------------------------------------------ כלים: תעודות, אזיקים, נשקים
+local function aimAt(): (Vector3, BasePart?)
+	local camera = workspace.CurrentCamera
+	local mouse = UserInputService:GetMouseLocation()
+	local ray = camera:ViewportPointToRay(mouse.X, mouse.Y)
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { player.Character }
+	local hit = workspace:Raycast(ray.Origin, ray.Direction * 600, params)
+	return hit and hit.Position or ray.Origin + ray.Direction * 600, hit and hit.Instance
+end
+
+-- השחקן שלחצו עליו, ואם פספסו: הכי קרוב
+local function pickPlayer(range): Player?
+	local _, part = aimAt()
+	local node: Instance? = part
+	while node and node ~= workspace do
+		local found = Players:GetPlayerFromCharacter(node)
+		if found then
+			return found
+		end
+		node = node.Parent
+	end
+	local mine = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local best, distance = nil, range
+	for _, other in Players:GetPlayers() do
+		local root = other ~= player and other.Character and other.Character:FindFirstChild("HumanoidRootPart")
+		if root and mine and (root.Position - mine.Position).Magnitude < distance then
+			best, distance = other, (root.Position - mine.Position).Magnitude
+		end
+	end
+	return best
+end
+
+local function setupCard(tool, title)
+	local kind = tool:GetAttribute("Card")
+	tool.Equipped:Connect(function()
+		showCard(player, kind)
+		toast(title .. ": לחצו על שחקן קרוב כדי להראות לו")
+	end)
+	tool.Unequipped:Connect(function()
+		if cardOwner == player then
+			cardWindow.Visible = false
+		end
+	end)
+	tool.Activated:Connect(function()
+		local target = pickPlayer(Config.CardRange)
+		if target then
+			ask("showCard", { userId = target.UserId, card = kind })
+		end
+	end)
+end
+
+local function setupCuffs(tool)
+	tool.Activated:Connect(function()
+		local target = pickPlayer(Config.CuffRange)
+		if not target then
+			toast("אין אף אחד קרוב", true)
+		elseif ask("cuff", { userId = target.UserId }).ok then
+			showArrest(target)
+		end
+	end)
+end
+
+local function setupWeapon(tool)
+	local weapon = Config.Weapons[tool:GetAttribute("Weapon")]
+	local firing = false
+	local function show()
+		ammoLabel.Visible = not weapon.Melee
+		ammoLabel.Text = tool:GetAttribute("Reloading") and "טוען..." or string.format("%d / %d", tool:GetAttribute("Ammo") or 0, weapon.Mag or 0)
+	end
+	tool.Equipped:Connect(function()
+		cardWindow.Visible = false
+		show()
+	end)
+	tool.AttributeChanged:Connect(function()
+		if tool.Parent == player.Character then
+			show()
+		end
+	end)
+	tool.Unequipped:Connect(function()
+		firing = false
+		ammoLabel.Visible = false
+	end)
+	tool.Destroying:Connect(function()
+		firing = false
+		ammoLabel.Visible = false
+	end)
+	tool.Deactivated:Connect(function()
+		firing = false
+	end)
+	tool.Activated:Connect(function()
+		if firing then
+			return
+		end
+		firing = true
+		repeat
+			local position = aimAt()
+			Shoot:FireServer(position)
+			task.wait(weapon.Rate)
+		until not firing or not weapon.Auto
+		firing = false
+	end)
+end
+
+local ready = setmetatable({}, { __mode = "k" })
+local function setupTool(tool)
+	if not tool:IsA("Tool") or ready[tool] then
+		return
+	end
+	ready[tool] = true
+	local kind = tool:GetAttribute("Kind")
+	if kind == "card" then
+		setupCard(tool, tool:GetAttribute("Title"))
+	elseif kind == "cuffs" then
+		setupCuffs(tool)
+	elseif kind == "weapon" then
+		setupWeapon(tool)
+	end
+end
+
+UserInputService.InputBegan:Connect(function(input, typing)
+	if not typing and input.KeyCode == Enum.KeyCode.R and ammoLabel.Visible then
+		Shoot:FireServer("reload")
+	end
+end)
+
+------------------------------------------------------------------ נהיגה
+local driving -- { chassis, info, speed, yaw, lean, track }
+
+local function stopDriving()
+	if driving then
+		if driving.track then
+			driving.track:Stop(0.1)
+		end
+		if driving.chassis.Parent then
+			driving.chassis.Drive.PlaneVelocity = Vector2.zero -- שהרכב לא ימשיך לבד
+			driving.chassis.Align.CFrame = CFrame.Angles(0, driving.yaw, 0)
+		end
+	end
+	driving = nil
+end
+
+local function startDriving(character, humanoid, seat)
+	local model = seat.Parent
+	local info = model and Config.Vehicles[model.Name]
+	local chassis = model and model:FindFirstChild("Chassis")
+	if not info or not chassis then
+		return
+	end
+	local _, yaw = chassis.CFrame:ToOrientation()
+	driving = { chassis = chassis, seat = seat, info = info, speed = 0, yaw = yaw, lean = 0 }
+	if info.Standing then
+		-- על קורקינט עומדים: מנגנים את אנימציית העמידה של הדמות במקום הישיבה
+		local animate = character:FindFirstChild("Animate")
+		local idle = animate and animate:FindFirstChild("idle")
+		local source = idle and idle:FindFirstChildOfClass("Animation")
+		local animator = humanoid:FindFirstChildOfClass("Animator")
+		if source and animator then
+			local track = animator:LoadAnimation(source)
+			track.Priority = Enum.AnimationPriority.Action
+			track.Looped = true
+			track:Play(0.1)
+			driving.track = track
+		end
+	end
+end
+
+RunService.Heartbeat:Connect(function(dt)
+	local d = driving
+	if not d then
+		return
+	end
+	if not d.chassis.Parent then
+		stopDriving()
+		return
+	end
+	local info = d.info
+	local throttle, steer = d.seat.ThrottleFloat, d.seat.SteerFloat
+	local look = CFrame.Angles(0, d.yaw, 0).LookVector
+	local actual = d.chassis.AssemblyLinearVelocity:Dot(look)
+	if math.abs(d.speed) > 15 and math.abs(actual) < math.abs(d.speed) * 0.3 then
+		d.speed = actual -- נתקענו במשהו
+	end
+	local target = throttle > 0 and info.Speed * throttle or info.Speed * 0.3 * throttle
+	local braking = throttle == 0 or target * d.speed < 0
+	local step = (braking and info.Accel * 1.4 or info.Accel) * dt
+	d.speed += math.clamp(target - d.speed, -step, step)
+	local grip = math.clamp(math.abs(d.speed) / 12, 0, 1) * (1 - 0.45 * math.clamp(math.abs(d.speed) / info.Speed, 0, 1))
+	d.yaw -= steer * info.Turn * grip * dt * (d.speed < 0 and -1 or 1)
+	d.lean += (-steer * math.clamp(d.speed / info.Speed, 0, 1) * 0.42 - d.lean) * math.min(dt * 8, 1)
+	look = CFrame.Angles(0, d.yaw, 0).LookVector
+	d.chassis.Drive.PlaneVelocity = Vector2.new(look.X * d.speed, look.Z * d.speed)
+	d.chassis.Align.CFrame = CFrame.Angles(0, d.yaw, 0) * CFrame.Angles(0, 0, d.lean)
+end)
+
+------------------------------------------------------------------ דמות
+local function onCharacter(character)
+	refreshIntro()
+	stopDriving()
+	ammoLabel.Visible = false
+	PromptService.Enabled = true
+	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	local backpack = player:WaitForChild("Backpack")
+	for _, holder in { backpack, character } do
+		holder.ChildAdded:Connect(setupTool)
+		for _, item in holder:GetChildren() do
+			setupTool(item)
+		end
+	end
+	humanoid.Seated:Connect(function(active, seat)
+		stopDriving()
+		PromptService.Enabled = not active
+		if active and seat and seat:IsA("VehicleSeat") then
+			startDriving(character, humanoid, seat)
+		end
+	end)
+	humanoid.Died:Connect(stopDriving)
+end
+player.CharacterAdded:Connect(onCharacter)
+if player.Character then
+	task.spawn(onCharacter, player.Character)
+end
+
+------------------------------------------------------------------ אירועים מהשרת
+Push.OnClientEvent:Connect(function(kind, data)
+	if kind == "toast" then
+		toast(data.text, data.bad)
+	elseif kind == "card" then
+		local owner = Players:GetPlayerByUserId(data.userId)
+		if owner then
+			showCard(owner, data.card)
+		end
+	elseif kind == "document" then
+		cardWindow.Visible = false
+		garageWindow.Visible = false
+		adminWindow.Visible = false
+		showDocument(data)
+	elseif kind == "closeDocument" then
+		documentToken += 1
+		documentWindow.Visible = false
+	elseif kind == "hit" then
+		local mouse = UserInputService:GetMouseLocation()
+		hitMark.Position = UDim2.fromOffset(mouse.X, mouse.Y)
+		hitMark.Visible = true
+		task.delay(0.12, function()
+			hitMark.Visible = false
+		end)
+	end
+end)
+
+Effect.OnClientEvent:Connect(function(kind, tool, position)
+	local handle = tool and tool:FindFirstChild("Handle")
+	if not handle then
+		return
+	end
+	local sound = make("Sound", {
+		Parent = handle, SoundId = kind == "shot" and "rbxasset://sounds/snap.mp3" or "rbxasset://sounds/swordslash.wav",
+		Volume = 0.6, PlaybackSpeed = kind == "shot" and 0.7 or 1, RollOffMaxDistance = 250,
+	})
+	sound:Play()
+	Debris:AddItem(sound, 2)
+	if kind == "shot" then
+		local muzzle = tool:FindFirstChild("Barrel") or tool:FindFirstChild("Slide") or handle
+		local from = muzzle.Position
+		local length = (position - from).Magnitude
+		if length > 1 then
+			local tracer = make("Part", {
+				Parent = workspace, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
+				Material = Enum.Material.Neon, Color = hex(0xffd97a), Size = Vector3.new(0.08, 0.08, length),
+				CFrame = CFrame.lookAt(from, position) * CFrame.new(0, 0, -length / 2),
+			})
+			TweenService:Create(tracer, TweenInfo.new(0.1), { Transparency = 1 }):Play()
+			Debris:AddItem(tracer, 0.12)
+		end
+	end
+end)

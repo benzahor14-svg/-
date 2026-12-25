@@ -1,0 +1,644 @@
+-- סימולציה: מריץ את הסקריפטים האמיתיים מתוך Eilat.rbxl מול חיקוי קטן של רובלוקס.
+-- בודק לוגיקה (כניסה, קנייה, מעצר, חתימה, כלא, ירי). לא בודק פיזיקה.
+--   lune run tests/sim
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
+local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
+local process = require("@lune/process")
+local real = roblox.deserializePlace(fs.readFile("Eilat.rbxl"))
+
+---------------------------------------------------------------- זמן מדומה
+local now, queue = 0, {}
+local failures = {}
+local function resume(co, ...)
+	local ok, err = coroutine.resume(co, ...)
+	if not ok then
+		table.insert(failures, tostring(err) .. "\n" .. debug.traceback(co))
+	end
+end
+local task = {}
+function task.spawn(f, ...)
+	local co = type(f) == "thread" and f or coroutine.create(f)
+	resume(co, ...)
+	return co
+end
+function task.delay(t, f, ...)
+	table.insert(queue, { at = now + t, co = coroutine.create(f), args = { ... } })
+end
+function task.defer(f, ...)
+	task.delay(0, f, ...)
+end
+function task.wait(t)
+	t = math.max(t or 0, 1 / 60)
+	table.insert(queue, { at = now + t, co = coroutine.running(), args = { t } })
+	return coroutine.yield()
+end
+local function advance(seconds)
+	local stop = now + seconds
+	while true do
+		local best
+		for i, item in queue do
+			if item.at <= stop and (not best or item.at < queue[best].at) then
+				best = i
+			end
+		end
+		if not best then
+			break
+		end
+		local item = table.remove(queue, best)
+		now = math.max(now, item.at)
+		resume(item.co, table.unpack(item.args))
+	end
+	now = stop
+end
+
+---------------------------------------------------------------- Instance מדומה
+local function signal()
+	local list = {}
+	local s = {}
+	function s:Connect(f)
+		local c = { f = f }
+		function c:Disconnect()
+			local i = table.find(list, c)
+			if i then
+				table.remove(list, i)
+			end
+		end
+		table.insert(list, c)
+		return c
+	end
+	function s:Once(f)
+		local c
+		c = s:Connect(function(...)
+			c:Disconnect()
+			f(...)
+		end)
+		return c
+	end
+	function s:Fire(...)
+		for _, c in table.clone(list) do
+			task.spawn(c.f, ...)
+		end
+	end
+	return s
+end
+
+local isa = {
+	Part = { "BasePart" }, WedgePart = { "BasePart" }, SpawnLocation = { "BasePart", "Part" }, Seat = { "BasePart" },
+	VehicleSeat = { "BasePart" }, TextLabel = { "GuiObject" }, TextButton = { "GuiObject" }, TextBox = { "GuiObject" },
+	Frame = { "GuiObject" }, ImageLabel = { "GuiObject" }, ScrollingFrame = { "GuiObject" },
+}
+local signals = { "AttributeChanged", "Activated", "Deactivated", "Equipped", "Unequipped", "Destroying", "ChildAdded",
+	"InputBegan", "InputChanged", "InputEnded", "Died", "Seated", "CharacterAdded", "PlayerAdded", "PlayerRemoving",
+	"PromptTriggered", "RenderStepped", "Heartbeat", "OnServerEvent", "OnClientEvent" }
+local M, meta = {}, {}
+local function new(class, realInstance)
+	local o = setmetatable({}, meta)
+	rawset(o, "_p", { ClassName = class, Name = class })
+	rawset(o, "_c", {})
+	rawset(o, "_a", {})
+	rawset(o, "_s", {})
+	rawset(o, "_changed", {})
+	rawset(o, "_r", realInstance)
+	if class == "Humanoid" then
+		o._p.Health = 100
+	end
+	return o
+end
+meta.__index = function(o, k)
+	if M[k] then
+		return M[k]
+	end
+	if o._p[k] ~= nil then
+		return o._p[k]
+	end
+	if table.find(signals, k) then
+		o._s[k] = o._s[k] or signal()
+		return o._s[k]
+	end
+	for _, child in o._c do
+		if child._p.Name == k then
+			return child
+		end
+	end
+	if rawget(o, "_r") then
+		local ok, v = pcall(function()
+			return rawget(o, "_r")[k]
+		end)
+		if ok then
+			return v
+		end
+	end
+	return nil
+end
+meta.__newindex = function(o, k, v)
+	if k == "Parent" then
+		local old = o._p.Parent
+		if old then
+			table.remove(old._c, table.find(old._c, o))
+		end
+		o._p.Parent = v
+		if v then
+			table.insert(v._c, o)
+			if o._p.ClassName == "Tool" and old ~= v then
+				if v:FindFirstChildOfClass("Humanoid") then
+					o.Equipped:Fire()
+				elseif old and old:FindFirstChildOfClass("Humanoid") then
+					o.Unequipped:Fire()
+				end
+			end
+			v.ChildAdded:Fire(o)
+		end
+		return
+	end
+	o._p[k] = v
+	if o._changed[k] then
+		o._changed[k]:Fire()
+	end
+	if k == "Sit" and v == false and o._p.SeatPart then
+		local seat = o._p.SeatPart
+		o._p.SeatPart = nil
+		seat.Occupant = nil
+		o.Seated:Fire(false)
+	end
+end
+function M:GetChildren() return table.clone(self._c) end
+function M:GetDescendants()
+	local out = {}
+	local function walk(x)
+		for _, c in x._c do
+			table.insert(out, c)
+			walk(c)
+		end
+	end
+	walk(self)
+	return out
+end
+function M:FindFirstChild(name, deep)
+	for _, c in deep and self:GetDescendants() or self._c do
+		if c._p.Name == name then return c end
+	end
+	return nil
+end
+function M:WaitForChild(name)
+	local c = self:FindFirstChild(name)
+	assert(c, "WaitForChild would hang: " .. self.Name .. "." .. name)
+	return c
+end
+function M:FindFirstChildOfClass(class)
+	for _, c in self._c do
+		if c._p.ClassName == class then return c end
+	end
+	return nil
+end
+function M:FindFirstAncestorOfClass(class)
+	local n = self.Parent
+	while n and n.ClassName ~= class do n = n.Parent end
+	return n
+end
+function M:IsA(class)
+	local own = self._p.ClassName
+	return own == class or (isa[own] and table.find(isa[own], class) ~= nil) or false
+end
+function M:GetAttribute(k) return self._a[k] end
+function M:SetAttribute(k, v)
+	if self._a[k] ~= v then
+		self._a[k] = v
+		self.AttributeChanged:Fire(k)
+	end
+end
+function M:GetPropertyChangedSignal(k)
+	self._changed[k] = self._changed[k] or signal()
+	return self._changed[k]
+end
+function M:Destroy()
+	if self._p.Destroyed then return end
+	self._p.Destroyed = true
+	self.Destroying:Fire()
+	for _, c in self:GetChildren() do c:Destroy() end
+	self.Parent = nil
+end
+function M:Clone()
+	local copy = new(self.ClassName, rawget(self, "_r"))
+	for k, v in self._p do
+		if k ~= "Parent" then copy._p[k] = v end
+	end
+	for k, v in self._a do copy._a[k] = v end
+	for _, c in self._c do c:Clone().Parent = copy end
+	return copy
+end
+function M:PivotTo(cf)
+	rawget(self, "_p").Pivot = cf
+	local root = self:FindFirstChild("HumanoidRootPart") or self:FindFirstChild("Chassis")
+	if root then root.CFrame, root.Position = cf, cf.Position end
+	local head = self:FindFirstChild("Head")
+	if head then head.Position = cf.Position + roblox.Vector3.new(0, 1.5, 0) end
+end
+function M:GetPivot() return self._p.Pivot end
+function M:TakeDamage(n)
+	self.Health = math.max(0, self.Health - n)
+	if self.Health == 0 then self.Died:Fire() end
+end
+function M:Sit(humanoid) -- Seat:Sit
+	self.Occupant = humanoid
+	humanoid.SeatPart = self
+	humanoid.Seated:Fire(true, self)
+end
+function M:Play() end
+
+local function convert(r)
+	local o = new(r.ClassName, r)
+	o._p.Name = r.Name
+	if r:IsA("BasePart") then o._p.Position = r.CFrame.Position end
+	for k, v in r:GetAttributes() do o._a[k] = v end
+	for _, c in r:GetChildren() do convert(c).Parent = o end
+	if r.ClassName == "Model" and r.PrimaryPart then
+		o._p.PrimaryPart = o:FindFirstChild(r.PrimaryPart.Name)
+	end
+	return o
+end
+
+---------------------------------------------------------------- שירותים
+local services = {}
+for _, name in { "Workspace", "ReplicatedStorage", "ServerStorage", "Teams" } do
+	services[name] = convert(real:GetService(name))
+end
+for _, name in { "Players", "ProximityPromptService", "PhysicsService", "RunService", "UserInputService", "TweenService", "Debris", "TextService", "DataStoreService" } do
+	services[name] = new(name)
+end
+local workspace, players = services.Workspace, services.Players
+workspace.CurrentCamera = new("Camera")
+workspace.CurrentCamera.ViewportSize = roblox.Vector2.new(1280, 720)
+workspace.CurrentCamera.CameraType = roblox.Enum.CameraType.Custom
+local terrain = workspace:FindFirstChildOfClass("Terrain") or new("Terrain")
+rawset(terrain, "FillBlock", function() end)
+workspace._p.Terrain = terrain
+local rayHit
+rawset(workspace, "Raycast", function() return rayHit end)
+rawset(workspace, "GetPartBoundsInBox", function() return {} end)
+rawset(workspace.CurrentCamera, "ViewportPointToRay", function()
+	return { Origin = roblox.Vector3.new(0, 10, 0), Direction = roblox.Vector3.new(0, 0, -1) }
+end)
+rawset(services.PhysicsService, "RegisterCollisionGroup", function() end)
+rawset(services.PhysicsService, "CollisionGroupSetCollidable", function() end)
+rawset(services.UserInputService, "GetMouseLocation", function() return roblox.Vector2.new(10, 10) end)
+rawset(services.TweenService, "Create", function() return { Play = function() end } end)
+rawset(services.Debris, "AddItem", function(_, item, t) task.delay(t, function() item:Destroy() end) end)
+rawset(services.RunService, "IsStudio", function() return false end)
+rawset(services.TextService, "FilterStringAsync", function(_, text)
+	return { GetNonChatStringForBroadcastAsync = function()
+		return (string.gsub(text, "רעעע", "####"))
+	end }
+end)
+local saved, storeDown = {}, false
+rawset(services.DataStoreService, "GetDataStore", function()
+	return {
+		GetAsync = function(_, k) assert(not storeDown, "down"); return saved[k] and serde.decode("json", saved[k]) end,
+		SetAsync = function(_, k, v) saved[k] = serde.encode("json", v) end, -- גם מוודא שהנתונים ניתנים לשמירה
+	}
+end)
+local all = {}
+rawset(players, "GetPlayers", function() return table.clone(all) end)
+rawset(players, "GetPlayerByUserId", function(_, id)
+	for _, p in all do if p.UserId == id then return p end end
+	return nil
+end)
+rawset(players, "GetPlayerFromCharacter", function(_, c)
+	for _, p in all do if c and p.Character == c then return p end end
+	return nil
+end)
+
+local source = services.ReplicatedStorage.Config._r.Source
+local Config = luau.load(source, { environment = {} })()
+local shared = services.ReplicatedStorage.Remotes
+local clientRemotes = {}
+for _, name in { "Push", "Effect" } do
+	rawset(shared[name], "FireClient", function(_, p, ...) clientRemotes[p][name].OnClientEvent:Fire(...) end)
+	rawset(shared[name], "FireAllClients", function(_, ...)
+		for _, p in all do clientRemotes[p][name].OnClientEvent:Fire(...) end
+	end)
+end
+
+local bound
+local function environment(over)
+	local game = { CreatorType = roblox.Enum.CreatorType.User, CreatorId = 1 }
+	function game:GetService(name) return (over and over[name]) or services[name] end
+	function game:BindToClose(f) bound = f end
+	return {
+		game = game, workspace = workspace, task = task, warn = function(...) print("  warn:", ...) end,
+		Instance = { new = function(c) return new(c) end },
+		require = function() return Config end,
+		os = { clock = function() return now end, date = os.date },
+		typeof = function(v)
+			return getmetatable(v) == meta and "Instance" or type(v) == "userdata" and "Vector3" or type(v)
+		end,
+		Vector3 = roblox.Vector3, Vector2 = setmetatable({ zero = roblox.Vector2.new(0, 0) }, { __index = roblox.Vector2 }),
+		CFrame = roblox.CFrame, Color3 = roblox.Color3, UDim = roblox.UDim, UDim2 = roblox.UDim2, Enum = roblox.Enum,
+		RaycastParams = { new = function() return {} end }, OverlapParams = { new = function() return {} end },
+		TweenInfo = { new = function() return {} end },
+	}
+end
+local function run(sourceText, name, env)
+	task.spawn(luau.load(sourceText, { debugName = name, environment = env }))
+end
+
+---------------------------------------------------------------- שחקנים
+local function join(id, name)
+	local p = new("Player")
+	p.Name, p.DisplayName, p.UserId = name, name, id
+	p.Parent = players
+	new("Backpack").Parent = p
+	local pg = new("PlayerGui")
+	pg.Parent = p
+	rawset(p, "LoadCharacterAsync", function()
+		if p.Character then p.Character:Destroy() end
+		for _, t in p.Backpack:GetChildren() do t:Destroy() end
+		local c = new("Model")
+		c.Name = name
+		for _, part in { "HumanoidRootPart", "Head", "UpperTorso" } do
+			local x = new("Part")
+			x.Name, x.Size = part, roblox.Vector3.new(2, 2, 1)
+			x.Parent = c
+		end
+		new("Humanoid").Parent = c
+		c.Parent = workspace
+		p.Character = c
+		c:PivotTo(roblox.CFrame.new(90 + id, 3, 14))
+		p.CharacterAdded:Fire(c)
+	end)
+	table.insert(all, p)
+	local rs, folder = new("ReplicatedStorage"), new("Folder")
+	new("ModuleScript").Parent = rs
+	rs._c[1].Name = "Config"
+	folder.Name = "Remotes"
+	folder.Parent = rs
+	for _, r in { "Request", "Push", "Shoot", "Effect" } do
+		local x = new("RemoteEvent")
+		x.Name = r
+		x.Parent = folder
+	end
+	rawset(folder.Request, "InvokeServer", function(_, ...) return shared.Request.OnServerInvoke(p, ...) end)
+	rawset(folder.Shoot, "FireServer", function(_, ...) shared.Shoot.OnServerEvent:Fire(p, ...) end)
+	clientRemotes[p] = folder
+	local mine = setmetatable({}, { __index = function(_, k) return k == "LocalPlayer" and p or players[k] end })
+	run(real:GetService("StarterPlayer").StarterPlayerScripts.Client.Source, "Client", environment({
+		Players = mine, ReplicatedStorage = rs, UserInputService = services.UserInputService,
+	}))
+	players.PlayerAdded:Fire(p)
+	advance(0.1)
+	return p
+end
+local function leave(p)
+	table.remove(all, table.find(all, p))
+	p.Parent = nil
+	players.PlayerRemoving:Fire(p)
+	advance(0.1)
+end
+local function ui(p, name) return p.PlayerGui.Eilat:FindFirstChild(name, true) end
+local function press(p, win, label)
+	for _, b in ui(p, win):GetDescendants() do
+		if b:IsA("TextButton") and string.find(b.Text, label, 1, true) then
+			b.Activated:Fire()
+			advance(0.05)
+			return
+		end
+	end
+	error("no button " .. label .. " in " .. win)
+end
+local function enter(p, first, last)
+	local boxes = {}
+	for _, x in ui(p, "IdForm"):GetDescendants() do
+		if x.ClassName == "TextBox" then table.insert(boxes, x) end
+	end
+	boxes[1].Text, boxes[2].Text = first, last
+	press(p, "IdForm", "להוציא")
+end
+local function equip(p, name)
+	for _, t in p.Character:GetChildren() do
+		if t:IsA("Tool") then t.Parent = p.Backpack end
+	end
+	local tool = p.Backpack:FindFirstChild(name)
+	assert(tool, "no tool " .. name)
+	tool.Parent = p.Character
+	return tool
+end
+local function promptFor(kind, id)
+	for _, x in workspace:GetDescendants() do
+		if x.ClassName == "ProximityPrompt" and x:GetAttribute("Kind") == kind and x:GetAttribute("Item") == id then return x end
+	end
+	error("no prompt")
+end
+local function use(p, prompt)
+	services.ProximityPromptService.PromptTriggered:Fire(prompt, p)
+	advance(0.05)
+end
+local passed = 0
+local function check(name, value)
+	if value then passed += 1 else table.insert(failures, "FAILED: " .. name) end
+	print((value and "ok    " or "FAIL  ") .. name)
+end
+
+---------------------------------------------------------------- שמירת מסכים לתמונה
+local shots = {}
+local function snap(p, name)
+	local function dump(o)
+		local function u(v) return v and { v.X.Scale, v.X.Offset, v.Y.Scale, v.Y.Offset } or { 0, 0, 0, 0 } end
+		local function col(v) return v and { v.R, v.G, v.B } end
+		local out = { class = o.ClassName, name = o.Name, pos = u(o.Position), size = u(o.Size),
+			anchor = o.AnchorPoint and { o.AnchorPoint.X, o.AnchorPoint.Y } or { 0, 0 }, bg = col(o.BackgroundColor3),
+			bt = o.BackgroundTransparency or 0, text = o.Text, hint = o.PlaceholderText, ts = o.TextSize, tc = col(o.TextColor3),
+			align = o.TextXAlignment and o.TextXAlignment.Name or "Center", rot = o.Rotation, kids = {} }
+		for _, c in o._c do
+			if c:IsA("GuiObject") and c.Visible ~= false then table.insert(out.kids, dump(c))
+			elseif c.ClassName == "UICorner" then out.radius = c.CornerRadius.Offset
+			elseif c.ClassName == "UIListLayout" then out.gap = c.Padding.Offset
+			elseif c.ClassName == "UIScale" then out.scale = c.Scale end
+		end
+		return out
+	end
+	local kids = {}
+	for _, c in p.PlayerGui.Eilat._c do
+		if c:IsA("GuiObject") and c.Visible ~= false then table.insert(kids, dump(c)) end
+	end
+	table.insert(shots, { name = name, kids = kids })
+end
+
+---------------------------------------------------------------- הבדיקות
+run(real:GetService("ServerScriptService").Server.Source, "Server", environment())
+advance(0.1)
+
+local admin = join(1, "OwnerDemo")
+check("בכניסה נפתח טופס תעודת זהות, בלי דמות", ui(admin, "IdForm").Visible and admin.Character == nil)
+snap(admin, "idform")
+enter(admin, "א", "כהן")
+check("שם קצר מדי נדחה", admin:GetAttribute("IdNumber") == nil)
+enter(admin, "רעעע", "כהן")
+check("שם שהסינון חוסם נדחה", admin:GetAttribute("IdNumber") == nil)
+enter(admin, "דני", "ים")
+check("תעודה נוצרה והדמות נכנסה", admin:GetAttribute("RpName") == "דני ים" and admin.Character ~= nil)
+check("תעודת זהות ורישיון בסרגל", admin.Backpack:FindFirstChild("תעודת זהות") and admin.Backpack:FindFirstChild("רישיון נהיגה"))
+check("יוצר המשחק הוא אדמין", admin:GetAttribute("IsAdmin") == true)
+advance(5)
+snap(admin, "idcard")
+
+local guest = join(2, "GuestDemo")
+enter(guest, "נועה", "גל")
+check("שחקן רגיל לא אדמין", guest:GetAttribute("IsAdmin") == false)
+
+-- רכבים
+use(guest, promptFor("vehicle", "tmaxa"))
+check("אין מספיק כסף: אין קנייה", guest:GetAttribute("Vehicles") == "" and guest:GetAttribute("Money") == 5000)
+use(guest, promptFor("vehicle", "inoko"))
+check("קניית קורקינט", guest:GetAttribute("Vehicles") == "inoko" and guest:GetAttribute("Money") == 3500)
+use(guest, promptFor("vehicle", "inoko"))
+check("אין חיוב כפול", guest:GetAttribute("Money") == 3500)
+local vehicle = workspace.ActiveVehicles:GetChildren()[1]
+use(admin, vehicle.Chassis.ProximityPrompt)
+check("זר לא יכול לנהוג", vehicle.DriverSeat.Occupant == nil)
+use(guest, vehicle.Chassis.ProximityPrompt)
+check("הבעלים עולה על הרכב", vehicle.DriverSeat.Occupant ~= nil)
+vehicle.DriverSeat.ThrottleFloat, vehicle.DriverSeat.SteerFloat = 1, 0
+vehicle.Chassis.AssemblyLinearVelocity = vehicle.Chassis.CFrame.LookVector * 40
+for _ = 1, 120 do
+	services.RunService.Heartbeat:Fire(1 / 60)
+end
+local top = vehicle.Chassis.Drive.PlaneVelocity.Magnitude
+check("גז מאיץ עד המהירות המרבית ולא מעבר", top > 44 and top <= 45.01)
+check("נוסעים לכיוון שהרכב פונה אליו", vehicle.Chassis.CFrame.LookVector:Dot(roblox.Vector3.new(vehicle.Chassis.Drive.PlaneVelocity.X, 0, vehicle.Chassis.Drive.PlaneVelocity.Y)) > 44)
+guest.Character.Humanoid.Sit = false
+check("אחרי ירידה הרכב עוצר", vehicle.Chassis.Drive.PlaneVelocity.Magnitude == 0)
+rayHit = { Position = roblox.Vector3.new(90, 0.3, 5), Material = roblox.Enum.Material.Concrete }
+press(guest, "Status", "הרכבים שלי")
+snap(guest, "garage")
+press(guest, "Garage", Config.Vehicles.inoko.Name)
+check("הזמנת רכב מהתפריט, רק אחד פעיל", #workspace.ActiveVehicles:GetChildren() == 1 and workspace.ActiveVehicles:GetChildren()[1] ~= vehicle)
+rayHit = nil
+
+-- נשקים
+use(guest, promptFor("weapon", "pistol"))
+local gun = equip(guest, "אקדח")
+check("קניית אקדח", gun ~= nil and guest:GetAttribute("Money") == 2500)
+rayHit = { Position = admin.Character.Head.Position, Instance = admin.Character.Head }
+gun.Activated:Fire()
+advance(0.5)
+check("ירייה פוגעת ומורידה כדור", admin.Character.Humanoid.Health == 78 and gun:GetAttribute("Ammo") == 11)
+shared.Shoot.OnServerEvent:Fire(guest, admin.Character.Head.Position)
+for _ = 1, 10 do shared.Shoot.OnServerEvent:Fire(guest, admin.Character.Head.Position) end
+check("ירי מהיר מדי נחסם", admin.Character.Humanoid.Health == 56)
+local before = admin.Character
+advance(0.5)
+for _ = 1, 3 do
+	gun.Activated:Fire()
+	advance(0.5)
+end
+check("אפשר להרוג", admin.Character.Humanoid.Health == 0)
+advance(6)
+check("חוזרים לחיים אחרי 5 שניות", admin.Character ~= before and admin.Character.Humanoid.Health == 100)
+check("עם נשק ביד התעודה נסגרת", ui(guest, "Card").Visible == false)
+snap(guest, "gun")
+rayHit = nil
+
+-- משטרה
+local r = shared.Request.OnServerInvoke(guest, "setPolice", { userId = 2, value = true })
+check("מי שלא אדמין לא יכול למנות שוטר", r.ok == false and guest:GetAttribute("IsPolice") == false)
+press(admin, "Status", "פאנל אדמין")
+snap(admin, "admin")
+shared.Request.OnServerInvoke(admin, "setPolice", { userId = 1, value = true })
+check("אדמין ממנה שוטר, והוא מקבל אזיקים", admin:GetAttribute("IsPolice") and admin.Backpack:FindFirstChild("אזיקים"))
+r = shared.Request.OnServerInvoke(guest, "cuff", { userId = 1 })
+check("אזרח לא יכול לאזוק", r.ok == false)
+local cuffs = equip(admin, "אזיקים")
+guest.Character:PivotTo(roblox.CFrame.new(200, 3, 14))
+cuffs.Activated:Fire()
+check("אי אפשר לאזוק מרחוק", guest:GetAttribute("Cuffed") == false)
+guest.Character:PivotTo(roblox.CFrame.new(95, 3, 14))
+cuffs.Activated:Fire()
+advance(0.1)
+check("השוטר אוזק מישהו קרוב", guest:GetAttribute("Cuffed") and guest.Character.Humanoid.WalkSpeed == 0)
+check("לאזוק נלקח הנשק", not guest.Backpack:FindFirstChild("אקדח"))
+r = shared.Request.OnServerInvoke(guest, "sign")
+check("אי אפשר לחתום לפני שנשלח מסמך", r.ok == false and guest:GetAttribute("Jail") == 0)
+ui(admin, "Admin").Visible = false
+snap(admin, "arrest")
+press(admin, "Arrest", "תקיפה")
+check("המסמך נפתח אצל העצור", ui(guest, "Document").Visible)
+press(guest, "Document", "קודם חותמים")
+check("בלי חתימה לא ממשיכים", ui(guest, "Document").Visible and guest:GetAttribute("Jail") == 0)
+local pad = ui(guest, "Pad")
+pad.AbsoluteSize, pad.AbsolutePosition = roblox.Vector2.new(460, 130), roblox.Vector2.new(0, 0)
+local down = { UserInputType = roblox.Enum.UserInputType.MouseButton1, Position = roblox.Vector3.new(80, 70, 0) }
+pad.InputBegan:Fire(down)
+for i = 1, 50 do
+	services.UserInputService.InputChanged:Fire({ UserInputType = roblox.Enum.UserInputType.MouseMovement,
+		Position = roblox.Vector3.new(80 + i * 6, 65 + math.sin(i / 3) * 30, 0) })
+end
+services.UserInputService.InputEnded:Fire(down)
+advance(4)
+check("הפס העליון לא מסתיר את המסמך", ui(guest, "Banner").Visible == false)
+snap(guest, "document")
+press(guest, "Document", "לשלוח את המסמך")
+check("אחרי חתימה: בתא, 2 דקות", guest:GetAttribute("Jail") > 115 and not guest:GetAttribute("Cuffed"))
+local function inCell(p)
+	for _, c in workspace.Map.Points.Jail:GetChildren() do
+		if (c.Position - p.Character.HumanoidRootPart.Position).Magnitude < 5 then return true end
+	end
+	return false
+end
+check("הדמות בתוך תא", inCell(guest))
+guest.Character:PivotTo(roblox.CFrame.new(0, 3, 0))
+advance(1.5)
+check("בריחה מהתא מוחזרת", inCell(guest))
+guest.Character.Humanoid:TakeDamage(200)
+advance(7)
+check("מוות לא משחרר מהתא", inCell(guest) and guest:GetAttribute("Jail") > 0)
+leave(guest)
+guest = join(2, "GuestDemo")
+advance(1)
+check("יציאה וכניסה: נשמרו שם, רכב, נשק וזמן מאסר", guest:GetAttribute("RpName") == "נועה גל" and guest:GetAttribute("Vehicles") == "inoko"
+	and guest:GetAttribute("Weapons") == "pistol" and guest:GetAttribute("Jail") > 0)
+advance(120)
+check("משתחררים בסוף הזמן והנשק חוזר", guest:GetAttribute("Jail") == 0 and not inCell(guest) and guest.Backpack:FindFirstChild("אקדח"))
+
+-- מעצר בלי חתימה
+guest.Character:PivotTo(admin.Character.HumanoidRootPart.CFrame)
+shared.Request.OnServerInvoke(admin, "cuff", { userId = 2 })
+shared.Request.OnServerInvoke(admin, "sendDocument", { userId = 2, charge = 1 })
+advance(63)
+check("מי שמתעלם מהמסמך נכנס לתא לבד", guest:GetAttribute("Jail") > 0)
+advance(70)
+-- שוטר שאזק ויצא
+guest.Character:PivotTo(admin.Character.HumanoidRootPart.CFrame)
+shared.Request.OnServerInvoke(admin, "cuff", { userId = 2 })
+check("נאזק שוב", guest:GetAttribute("Cuffed") == true)
+leave(admin)
+advance(63)
+check("שוטר שיצא: השחקן משתחרר לבד", guest:GetAttribute("Cuffed") == false)
+
+-- הצגת תעודה
+admin = join(1, "OwnerDemo")
+advance(1)
+check("תפקיד השוטר נשמר", admin:GetAttribute("IsPolice") == true)
+guest.Character:PivotTo(admin.Character.HumanoidRootPart.CFrame)
+equip(guest, "רישיון נהיגה").Activated:Fire()
+check("הצגת רישיון נפתחת אצל השני", ui(admin, "Card").Visible)
+advance(5)
+snap(admin, "license")
+
+-- תקלה בשמירה לא מוחקת נתונים
+local old = saved.p_2
+leave(guest)
+old = saved.p_2
+storeDown = true
+guest = join(2, "GuestDemo")
+advance(10)
+leave(guest)
+check("תקלה בטעינה לא דורסת את השמירה", saved.p_2 == old)
+bound()
+
+if process.args[1] then
+	fs.writeFile(process.args[1], serde.encode("json", shots))
+end
+print(passed .. " passed, " .. #failures .. " failed")
+for _, f in failures do print(f) end
+process.exit(#failures == 0 and 0 or 1)

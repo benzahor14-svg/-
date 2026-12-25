@@ -1,0 +1,131 @@
+-- בונה את Eilat.rbxl. הרצה מתיקיית eilat-roblox:  lune run build/build
+local fs = require("@lune/fs")
+local serde = require("@lune/serde")
+local roblox = require("@lune/roblox")
+local B = require("./parts")
+local buildMap = require("./map")
+local Instance, Enum, Color3, Vector3, CFrame = roblox.Instance, roblox.Enum, roblox.Color3, roblox.Vector3, roblox.CFrame
+
+local game = Instance.new("DataModel")
+local function service(name)
+	return game:GetService(name)
+end
+
+local workspace = service("Workspace")
+workspace.StreamingEnabled = false
+workspace.FallenPartsDestroyHeight = -100
+workspace.Gravity = 196.2
+Instance.new("Terrain").Parent = workspace
+buildMap(workspace)
+local camera = Instance.new("Camera")
+camera.CFrame = CFrame.lookAt(Vector3.new(90, 70, 190), Vector3.new(60, 10, 0))
+camera.Parent = workspace
+workspace.CurrentCamera = camera
+
+local lighting = service("Lighting")
+lighting.ClockTime = 16.2
+lighting.GeographicLatitude = 29.5
+lighting.Brightness = 2.6
+lighting.Ambient = Color3.fromRGB(110, 100, 100)
+lighting.OutdoorAmbient = Color3.fromRGB(140, 130, 130)
+lighting.GlobalShadows = true
+local sky = Instance.new("Atmosphere")
+sky.Density = 0.27
+sky.Color = Color3.fromRGB(225, 205, 190)
+sky.Decay = Color3.fromRGB(230, 160, 120)
+sky.Haze = 1.4
+sky.Parent = lighting
+local bloom = Instance.new("BloomEffect")
+bloom.Intensity = 0.5
+bloom.Size = 20
+bloom.Threshold = 1.6
+bloom.Parent = lighting
+
+local starter = service("StarterPlayer")
+starter.CharacterUseJumpPower = false
+starter.CharacterJumpHeight = 7.2
+starter.CharacterWalkSpeed = 16
+local starterScripts = Instance.new("StarterPlayerScripts")
+starterScripts.Parent = starter
+
+local teams = service("Teams")
+for name, color in { ["אזרחים"] = roblox.BrickColor.new("Bright yellow"), ["משטרה"] = roblox.BrickColor.new("Bright blue") } do
+	local team = Instance.new("Team")
+	team.Name = name
+	team.TeamColor = color
+	team.AutoAssignable = name == "אזרחים"
+	team.Parent = teams
+end
+
+local storage = service("ReplicatedStorage")
+local function scriptFile(class, name, path, parent)
+	local s = Instance.new(class)
+	s.Name = name
+	s.Source = fs.readFile(path)
+	s.Parent = parent
+end
+scriptFile("ModuleScript", "Config", "src/Config.luau", storage)
+local remotes = B.folder(storage, "Remotes")
+B.folder(remotes, "Request", "RemoteFunction")
+for _, name in { "Push", "Shoot", "Effect" } do
+	B.folder(remotes, name, "RemoteEvent")
+end
+scriptFile("Script", "Server", "src/Server.server.luau", service("ServerScriptService"))
+scriptFile("LocalScript", "Client", "src/Client.client.luau", starterScripts)
+
+local serverStorage = service("ServerStorage")
+local vehicles = B.folder(serverStorage, "Vehicles")
+for id in B.vehicles do
+	B.driveVehicle(vehicles, id)
+end
+local tools = B.folder(serverStorage, "Tools")
+local C, V = CFrame.new, Vector3.new
+for id, draw in B.weapons do
+	B.tool(tools, id, "weapon", draw):SetAttribute("Weapon", id)
+end
+local function cardTool(name, title, card, color)
+	local tool = B.tool(tools, name, "card", function(add)
+		add("Handle", V(1.3, 0.8, 0.06), C(0, 0, 0), color)
+		add("Photo", V(0.35, 0.45, 0.08), C(-0.4, 0, 0), 0xf2f4f7)
+		add("Line", V(0.6, 0.1, 0.08), C(0.2, 0.12, 0), 0xf2f4f7)
+		add("Line2", V(0.6, 0.1, 0.08), C(0.2, -0.1, 0), 0xf2f4f7)
+	end)
+	tool.Name = name
+	tool.ToolTip = title
+	tool:SetAttribute("Card", card)
+	tool:SetAttribute("Title", title)
+end
+cardTool("IdCard", "תעודת זהות", "id", 0x14788c)
+cardTool("License", "רישיון נהיגה", "license", 0xe0683c)
+B.tool(tools, "Handcuffs", "cuffs", function(add)
+	add("Handle", V(0.5, 0.12, 0.12), C(0, 0, 0), 0x8b9096, Enum.Material.Metal)
+	for _, x in { -0.55, 0.55 } do
+		for i = 0, 7 do
+			local a = i * math.pi / 4
+			add("Ring", V(0.12, 0.32, 0.12), C(x + math.cos(a) * 0.36, math.sin(a) * 0.36, 0) * CFrame.Angles(0, 0, a), 0xb9bec4, Enum.Material.Metal)
+		end
+	end
+end):SetAttribute("Title", "אזיקים")
+
+fs.writeFile("Eilat.rbxl", roblox.serializePlace(game))
+
+-- נתונים לתצוגה מקדימה ולבדיקות (לא חלק מהמשחק)
+local process = require("@lune/process")
+if process.args[1] then
+	local out = {}
+	for _, p in game:GetDescendants() do
+		if p:IsA("BasePart") and p.ClassName ~= "Terrain" and p:FindFirstAncestorOfClass("Workspace") then
+			local c = { p.CFrame:GetComponents() }
+			local gui = p:FindFirstChildOfClass("SurfaceGui")
+			table.insert(out, {
+				n = p.Name, s = { p.Size.X, p.Size.Y, p.Size.Z }, c = c, t = p.Transparency,
+				k = p.ClassName == "WedgePart" and "Wedge" or p.ClassName == "Part" and p.Shape.Name or "Block",
+				col = { p.Color.R, p.Color.G, p.Color.B }, m = p.Material.Name,
+				text = gui and gui:FindFirstChildOfClass("TextLabel").Text, face = gui and gui.Face.Name,
+			})
+		end
+	end
+	fs.writeFile(process.args[1], serde.encode("json", out))
+	print("parts:", #out)
+end
+print("built Eilat.rbxl")
