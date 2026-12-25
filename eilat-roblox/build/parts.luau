@@ -1400,7 +1400,7 @@ local function policeBike(add)
 		for i = 0, 4 do
 			add("BoardRib", V(0.38, 0.03, 0.08), C(s * 0.8, 1.01, -0.8 + i * 0.24), dark, M.Rubber)
 		end
-		line("CrashBar", V(s * 0.3, 2, -1.62), V(s * 1.25, 1.75, -1.75), V(s * 0.45, 0.95, -1.3), 7, 0.1, steel)
+		line("CrashBar", V(s * 0.7, 1.6, -1.3), V(s * 1.4, 1.3, -1.3), V(s * 0.55, 0.85, -0.9), 7, 0.1, steel)
 	end
 	tube(add, "Crankcase", V(-0.44, 1.2, -0.1), V(0.44, 1.2, -0.1), 0.95, graphite)
 	tube(add, "Gearbox", V(-0.42, 1.2, 0.55), V(0.42, 1.2, 0.55), 0.7, graphite)
@@ -1416,45 +1416,160 @@ local function policeBike(add)
 		add("CylinderCore", V(0.72, 0.5, 0.5), C(0, 1.2, -0.1) * R(lean) * C(0, 0.85, 0) * R(0, 0, 90), graphite, M.Metal, "Cylinder")
 	end
 
-	---- מכל, מושב וכנף אחורית
-	sweep("Tank", V(0, 2.72, -1.6), V(0, 2.98, -0.9), V(0, 2.6, 0.05), 7, 0.72, 0.62, 0.7, 0.5, WHITE)
-	for _, s in { -1, 1 } do
-		line("TankStripe", V(s * 0.37, 2.7, -1.55), V(s * 0.38, 2.94, -0.85), V(s * 0.32, 2.62, 0.02), 6, 0.1, BLACK, M.SmoothPlastic)
-		emblem(add, C(s * 0.385, 2.8, -0.95) * R(0, s < 0 and 180 or 0), 0.42)
-	end
-	tube(add, "TankCap", V(0, 3.1, -1.05), V(0, 3.2, -1.03), 0.2, steel)
-	sweep("Saddle", V(0, 2.78, -0.1), V(0, 2.6, 0.7), V(0, 2.88, 1.45), 6, 0.6, 1, 0.28, 0.32, dark, M.Fabric)
-	sweep("SaddleBack", V(0, 3, 1.4), V(0, 3, 2.1), V(0, 3.12, 2.85), 5, 0.9, 0.76, 0.3, 0.26, dark, M.Fabric)
-	sweep("SeatBase", V(0, 2.45, 0.1), V(0, 2.4, 1.6), V(0, 2.78, 3), 6, 0.6, 0.62, 0.4, 0.3, BLACK)
-	for i = 0, 9 do
-		local a = math.rad(-38 + i * 14)
-		local cf = C(0, 1.05 + math.cos(a) * 1.18, 2.75 + math.sin(a) * 1.18) * CFrame.Angles(a, 0, 0)
-		add("RearFender", V(0.78, 0.07, 0.31), cf, WHITE)
-		add("RearFenderLine", V(0.2, 0.08, 0.31), cf * C(0, 0.01, 0), BLACK)
-	end
-
-	---- תיקי צד וארגז אחורי
-	for _, s in { -1, 1 } do
-		for i = 0, 2 do
-			rbeam(add, "Case", V(s * 0.86, 1.62 + i * 0.27, 1.75 + i * 0.05), V(s * 0.86, 1.62 + i * 0.27, i == 1 and 3.58 or 3.55), i == 1 and 0.54 or 0.52, 0.36, i == 2 and BLACK or WHITE)
+	---- לוחות הגוף: חזית, כנפי צד, מכל, מושב וזנב
+	local edge = { V(0.64, 2.62, -3.02), V(0.82, 2.95, -2.82), V(0.88, 3.32, -2.42), V(0.74, 3.68, -1.98) }
+	local waist = { V(0.72, 1.92, -2.2), V(0.88, 2.02, -1.86), V(0.96, 2.3, -1.42), V(0.8, 2.78, -1.02) }
+	local cowl = surface({
+		{ V(0, 2.56, -3.46), V(0, 2.98, -3.3), V(0, 3.38, -2.95), V(0, 3.72, -2.46) },
+		{ V(0.36, 2.56, -3.34), V(0.44, 2.97, -3.17), V(0.5, 3.38, -2.8), V(0.46, 3.72, -2.32) },
+		edge,
+	})
+	local wing = surface({ edge, { V(0.76, 2.3, -2.62), V(0.95, 2.5, -2.36), V(1.03, 2.86, -1.94), V(0.86, 3.3, -1.44) }, waist })
+	local leg = surface({ waist,
+		{ V(0.64, 1.36, -1.86), V(0.78, 1.32, -1.5), V(0.86, 1.46, -1.06), V(0.8, 1.86, -0.66) },
+		{ V(0.4, 0.74, -1.6), V(0.52, 0.68, -1.2), V(0.6, 0.72, -0.7), V(0.62, 0.9, -0.2) } })
+	local tank = surface({
+		{ V(0, 3.14, -1.6), V(0, 3.32, -1.15), V(0, 3.2, -0.55), V(0, 2.8, 0.02) },
+		{ V(0.4, 3.02, -1.56), V(0.44, 3.17, -1.1), V(0.4, 3.04, -0.5), V(0.26, 2.74, 0.04) },
+		{ V(0.56, 2.74, -1.5), V(0.62, 2.84, -1.05), V(0.54, 2.74, -0.45), V(0.36, 2.58, 0.08) },
+		{ V(0.4, 2.42, -1.4), V(0.42, 2.38, -0.95), V(0.4, 2.36, -0.4), V(0.36, 2.42, 0.1) },
+	})
+	local seatTop = surface({
+		{ V(0, 2.66, -0.1), V(0, 2.82, 0.04), V(0, 2.8, 0.65), V(0, 2.94, 1.15), V(0, 3.24, 1.45), V(0, 3.24, 2.1), V(0, 3.28, 2.86) },
+		{ V(0.28, 2.6, -0.04), V(0.36, 2.78, 0.08), V(0.48, 2.79, 0.65), V(0.5, 2.92, 1.15), V(0.46, 3.21, 1.48), V(0.44, 3.22, 2.1), V(0.4, 3.26, 2.86) },
+		{ V(0.36, 2.5, 0.04), V(0.46, 2.58, 0.14), V(0.62, 2.6, 0.65), V(0.66, 2.7, 1.2), V(0.62, 2.88, 1.6), V(0.56, 2.96, 2.15), V(0.5, 3, 2.86) },
+	})
+	local tail = surface({
+		{ V(0.46, 2.6, 0.2), V(0.62, 2.7, 1.2), V(0.56, 2.96, 2.15), V(0.46, 3.02, 3), V(0.32, 3.02, 3.7) },
+		{ V(0.5, 2.36, 0.3), V(0.66, 2.38, 1.3), V(0.6, 2.62, 2.2), V(0.48, 2.78, 3), V(0.34, 2.84, 3.72) },
+		{ V(0.38, 2.14, 0.45), V(0.42, 2.14, 1.4), V(0.36, 2.38, 2.25), V(0.3, 2.6, 3), V(0.2, 2.7, 3.6) },
+	})
+	local ahead = V(0, 0.2, -1)
+	skin(add, "Cowl", cowl, 3, 4, WHITE)
+	skin(add, "Wing", wing, 4, 4, WHITE, { wide = 1 })
+	skin(add, "Leg", leg, 2, 3, BLACK, { far = 1 })
+	skin(add, "Chin", surface({ { V(0, 2.56, -3.46), V(0.36, 2.56, -3.34), V(0.64, 2.62, -3.02) }, { V(0, 2.42, -2.9), V(0.36, 2.4, -2.8), V(0.74, 2.06, -2.36) } }), 1, 3, BLACK, { far = 1 })
+	skin(add, "Tank", tank, 3, 4, WHITE, { wide = 1 })
+	skin(add, "TankLine", tank, 1, 5, BLUE, { area = { 0.52, 0.62, 0.04, 0.96 }, lift = 0.02 })
+	skin(add, "Saddle", seatTop, 2, 7, dark, { material = M.Fabric })
+	skin(add, "Tail", tail, 2, 6, WHITE, { wide = 1 })
+	skin(add, "TailLine", tail, 1, 5, BLUE, { area = { 0.36, 0.5, 0.14, 0.96 }, lift = 0.02 })
+	skin(add, "HeadLamp", cowl, 2, 2, 0x0b0c0f, { area = { 0.22, 0.97, 0.1, 0.42 }, lift = 0.03, out = ahead, far = 1 })
+	skin(add, "LightBar", cowl, 3, 1, 0xfff6e0, { area = { 0.25, 0.95, 0.37, 0.41 }, lift = 0.05, out = ahead, far = 1, material = M.Neon })
+	-- פס משובץ לאורך הכנף
+	for i = 0, 7 do
+		for row = 0, 1 do
+			skin(add, "Check", wing, 1, 1, (i + row) % 2 == 0 and BLUE or BLACK, { lift = 0.025, area = { 0.44 + row * 0.1, 0.54 + row * 0.1, 0.1 + i * 0.1, 0.2 + i * 0.1 } })
 		end
-		for i = 0, 5 do
-			for row = 0, 1 do
-				add("CaseCheck", V(0.03, 0.12, 0.26), C(s * 1.125, 1.88 - row * 0.12, 1.98 + i * 0.26), (i + row) % 2 == 0 and BLUE or BLACK)
+	end
+	for _, s in { -1, 1 } do
+		for i = 0, lite and -1 or 1 do
+			local p = cowl(0.42 + i * 0.28, 0.24)
+			p = V(p.X * s, p.Y, p.Z)
+			tube(add, "Lens", p, p + V(s * 0.02, 0.012, -0.06), 0.2, steel)
+			tube(add, "LensGlass", p + V(s * 0.02, 0.012, -0.06), p + V(s * 0.025, 0.014, -0.075), 0.15, 0xfff6e0, M.Neon)
+		end
+		local e = wing(0.86, 0.12) -- פנסי הבהוב כחול ואדום בחזית
+		tube(add, "SirenBody", V(e.X * s, e.Y, e.Z + 0.16), V(e.X * s, e.Y, e.Z - 0.12), 0.3, dark)
+		tube(add, s < 0 and "SirenBlue" or "SirenRed", V(e.X * s, e.Y, e.Z - 0.11), V(e.X * s, e.Y, e.Z - 0.17), 0.25, s < 0 and 0x2a6bff or 0xff2b2b, M.Neon)
+		for i = 0, 4 do -- שפה כהה בין החלקים
+			local a, b = wing(1, i / 5), wing(1, (i + 1.05) / 5)
+			tube(add, "WingEdge", V(a.X * s, a.Y, a.Z), V(b.X * s, b.Y, b.Z), 0.05, graphite)
+			a, b = wing(i / 5, 1), wing((i + 1.05) / 5, 1)
+			tube(add, "ShieldEdge", V(a.X * s, a.Y, a.Z), V(b.X * s, b.Y, b.Z), 0.08, dark, M.SmoothPlastic)
+			a, b = leg(i / 5, 1), leg((i + 1.05) / 5, 1)
+			tube(add, "ShieldEdge", V(a.X * s, a.Y, a.Z), V(b.X * s, b.Y, b.Z), 0.08, dark, M.SmoothPlastic)
+		end
+		local p = tank(0.56, 0.38)
+		emblem(add, C((p.X + 0.05) * s, p.Y - 0.02, p.Z) * R(0, s < 0 and 180 or 0) * R(0, 0, 12), 0.42)
+	end
+	rbeam(add, "Dashboard", V(-0.68, 3.5, -1.98), V(0.68, 3.5, -1.98), 0.5, 0.3, graphite)
+	tube(add, "TankCap", V(0, 3.3, -1.12), V(0, 3.37, -1.1), 0.24, steel)
+	-- שמשה גבוהה מרצועות שמתעקלות לצדדים
+	local screen = surface({
+		{ V(0, 3.68, -2.54), V(0, 4.35, -2.26), V(0, 5.08, -1.86) },
+		{ V(0.38, 3.68, -2.38), V(0.4, 4.3, -2.14), V(0.36, 4.98, -1.78) },
+		{ V(0.7, 3.64, -2.0), V(0.66, 4.14, -1.84), V(0.52, 4.66, -1.6) },
+	})
+	for i = lite and 1 or 0, 6, lite and 2 or 1 do
+		local u = math.abs(i - 3) / 3.4
+		local side = i < 3 and -1 or 1
+		local a, b, c, d = screen(math.max(u - 0.15, 0), 0.02), screen(math.min(u + 0.15, 1), 0.02), screen(u, 0.02), screen(u, 1)
+		local across = i == 3 and V(1, 0, 0) or V((b.X - a.X) * side, b.Y - a.Y, b.Z - a.Z).Unit * side
+		c, d = V(c.X * side, c.Y, c.Z), V(d.X * side, d.Y, d.Z)
+		local look = (d - c).Unit
+		local right = (across - look * across:Dot(look)).Unit
+		local up, mid = right:Cross(look), (c + d) / 2
+		add("Windshield", V(lite and 0.46 or 0.225, 0.02, (d - c).Magnitude), CFrame.new(mid.X, mid.Y, mid.Z,
+			right.X, up.X, -look.X, right.Y, up.Y, -look.Y, right.Z, up.Z, -look.Z), 0xbfe3ea, M.Glass)
+	end
+	skin(add, "ScreenBase", screen, 2, 1, BLACK, { area = { 0, 0.95, 0, 0.16 }, lift = 0.03, out = V(0, 0.3, -1) })
+	local function guard(z, half) -- כנף מעוגלת מעל גלגל
+		local rows = {}
+		for i, x in { 0, half * 0.7, half } do
+			rows[i] = {}
+			for k = 0, 5 do
+				local a = math.rad((z < 0 and -54 or -40) + k * 20)
+				local reach = i == 3 and 1.04 or i == 2 and 1.16 or 1.19
+				rows[i][k + 1] = V(x, 1.05 + math.cos(a) * reach, z + math.sin(a) * reach)
 			end
 		end
-		add("CaseLatch", V(0.05, 0.14, 0.3), C(s * 1.12, 2.16, 2.65), steel, M.Metal)
-		line("CaseGuard", V(s * 0.6, 1.42, 1.6), V(s * 1.32, 1.4, 2.6), V(s * 0.7, 1.42, 3.65), 6, 0.08, steel)
-		tube(add, "TailLamp", V(s * 0.72, 1.95, 3.56), V(s * 1.02, 1.95, 3.52), 0.12, 0xff2b2b, M.Neon)
+		return surface(rows)
 	end
-	for i = 0, 2 do
-		local x = i == 1 and 0.45 or 0.42
-		rbeam(add, "TopBox", V(-x, 3.12 + i * 0.24, 3.45), V(x, 3.12 + i * 0.24, 3.45), i == 1 and 0.88 or 0.86, 0.32, i == 2 and BLACK or WHITE)
+	skin(add, "Steer_Fender", guard(-3.05, 0.34), 2, 6, WHITE, { far = 3 })
+	skin(add, "RearFender", guard(2.75, 0.4), 2, 6, BLACK, { far = 2 })
+
+	---- ארגזי צד וארגז עליון: קופסאות עם פינות מעוגלות
+	local function pod(cx, cy, cz, hx, hy, hz)
+		local function bend(v)
+			return math.sign(v) * math.abs(v) ^ 0.45
+		end
+		return function(u, v)
+			local k = v * 2 - 1
+			local shrink = (1 - math.abs(k) ^ 7 * 0.45)
+			local a = math.rad(90 - u * 180)
+			return V(cx + hx * bend(math.cos(a)) * shrink, cy + hy * bend(math.sin(a)) * shrink, cz + hz * k)
+		end
 	end
-	add("BoxText", V(1.1, 0.3, 0.03), C(0, 3.24, 3.885), WHITE, nil, nil, nil, { "משטרת אילת", BLACK, "Back" })
+	local function caps(name, at, cx, cy, color) -- סוגר את הקדמי והאחורי
+		for _, v in { 0, 1 } do
+			skin(add, name, function(u, w)
+				local p = at(u, v)
+				return V(cx + (p.X - cx) * w, cy + (p.Y - cy) * w, p.Z)
+			end, 4, 1, color)
+		end
+	end
+	local case, box = pod(0.6, 1.86, 2.62, 0.54, 0.5, 1.02), pod(0, 3.52, 3.36, 0.52, 0.4, 0.47)
+	if lite then -- מרחוק מספיקות קופסאות פשוטות
+		for _, s in { -1, 1 } do
+			add("Case", V(0.52, 0.72, 1.95), C(s * 0.87, 1.76, 2.62), WHITE)
+			add("CaseLid", V(0.44, 0.2, 1.8), C(s * 0.83, 2.2, 2.62), BLACK)
+		end
+		add("TopBox", V(1, 0.55, 0.92), C(0, 3.42, 3.36), WHITE)
+		add("TopLid", V(0.86, 0.2, 0.8), C(0, 3.78, 3.36), BLACK)
+	else
+		skin(add, "Case", case, 4, 4, WHITE, { area = { 0.24, 1, 0, 1 } })
+		skin(add, "CaseLid", case, 2, 4, BLACK, { area = { 0, 0.24, 0, 1 } })
+		caps("Case", case, 0.6, 1.86, WHITE)
+		skin(add, "TopBox", box, 4, 4, WHITE, { area = { 0.3, 1, 0, 1 } })
+		skin(add, "TopLid", box, 3, 4, BLACK, { area = { 0, 0.3, 0, 1 } })
+		caps("TopBox", box, 0, 3.52, WHITE)
+	end
+	for _, s in { -1, 1 } do
+		for i = 0, 5 do
+			for row = 0, 1 do
+				add("Check", V(0.03, 0.13, 0.27), C(s * 1.145, 2.0 - row * 0.13, 1.94 + i * 0.27), (i + row) % 2 == 0 and BLUE or BLACK)
+			end
+		end
+		add("CaseLatch", V(0.05, 0.1, 0.3), C(s * 1.13, 2.17, 2.62), steel, M.Metal)
+		line("CaseGuard", V(s * 0.6, 1.3, 1.7), V(s * 1.34, 1.26, 2.6), V(s * 0.7, 1.3, 3.6), 6, 0.08, steel)
+		tube(add, "TailLamp", V(s * 0.72, 2, 3.67), V(s * 0.98, 2, 3.67), 0.13, 0xff2b2b, M.Neon)
+	end
+	add("BoxLamp", V(0.6, 0.1, 0.04), C(0, 3.72, 3.84), 0x5a0f12)
+	add("BoxText", V(0.86, 0.24, 0.03), C(0, 3.46, 3.85), WHITE, nil, nil, nil, { "משטרת אילת", BLACK, "Back" })
 	tube(add, "TailLamp", V(-0.3, 2.86, 3.8), V(0.3, 2.86, 3.8), 0.1, 0xff2b2b, M.Neon)
-	add("Plate", V(0.62, 0.34, 0.03), C(0, 2.12, 3.95) * R(-14), 0xf2c230)
-	rbeam(add, "PlateArm", V(0, 2.75, 3.6), V(0, 2, 3.94), 0.3, 0.06, dark, nil, V(1, 0, 0))
+	add("Plate", V(0.62, 0.34, 0.03), C(0, 2.06, 4.02) * R(-14), 0xf2c230)
+	rbeam(add, "PlateArm", V(0, 2.8, 3.62), V(0, 1.95, 3.98), 0.3, 0.06, dark, nil, V(1, 0, 0))
 	-- סבל שמחזיק את הארגז
 	for _, s in { -1, 1 } do
 		tube(add, "Rack", V(s * 0.24, 2.7, 2.4), V(s * 0.24, 2.94, 3.1), 0.1, steel)
@@ -1469,37 +1584,15 @@ local function policeBike(add)
 	---- מזלג, כנף קדמית וחזית
 	for _, s in { -1, 1 } do
 		local x = s * 0.38
-		tube(add, "Steer_ForkTop", V(x, 3.1, -2.14), V(x, 1.7, -2.76), 0.17, steel)
+		tube(add, "Steer_ForkTop", V(x, 2.5, -2.4), V(x, 1.7, -2.76), 0.17, steel)
 		tube(add, "Steer_ForkLow", V(x, 1.85, -2.7), V(x, 1.05, -3.05), 0.24, graphite)
 		tube(add, "Steer_Axle", V(s * 0.31, 1.05, -3.05), V(s * 0.5, 1.05, -3.05), 0.26, graphite)
-		-- פנסי עזר כחול ואדום
-		tube(add, "Steer_AuxBody", V(s * 0.66, 2.62, -2.62), V(s * 0.66, 2.6, -2.88), 0.32, dark)
-		tube(add, s < 0 and "Steer_AuxBlue" or "Steer_AuxRed", V(s * 0.66, 2.6, -2.86), V(s * 0.66, 2.6, -2.92), 0.26, s < 0 and 0x2a6bff or 0xff2b2b, M.Neon)
-		tube(add, "Steer_AuxArm", V(s * 0.3, 2.62, -2.4), V(s * 0.66, 2.62, -2.66), 0.08, steel)
-		tube(add, "Steer_MirrorArm", V(s * 0.6, 3.88, -1.4), V(s * 1.05, 4.35, -1.5), 0.06, steel)
-		rbeam(add, "Steer_Mirror", V(s * 0.9, 4.42, -1.5), V(s * 1.3, 4.46, -1.46), 0.1, 0.26, dark)
-		add("Steer_MirrorGlass", V(0.4, 0.2, 0.02), C(s * 1.1, 4.44, -1.42), 0xaec4d4, M.Metal)
-		-- כנפי המגן של החזית
-		sweep("Steer_Fairing", V(s * 0.12, 3.62, -2.45), V(s * 0.75, 3.62, -2.4), V(s * 1.12, 3.3, -1.75), 6, 0.12, 0.1, 0.62, 0.36, WHITE)
-		line("Steer_FairingTrim", V(s * 0.1, 3.32, -2.53), V(s * 0.78, 3.3, -2.46), V(s * 1.15, 3.1, -1.78), 6, 0.08, BLUE, M.SmoothPlastic)
+		tube(add, "MirrorArm", V(s * 0.74, 3.6, -2.05), V(s * 1.08, 4.05, -1.9), 0.09, dark)
+		rbeam(add, "Mirror", V(s * 0.94, 4.14, -1.88), V(s * 1.44, 4.22, -1.8), 0.12, 0.28, WHITE)
+		add("MirrorGlass", V(0.46, 0.22, 0.02), C(s * 1.19, 4.18, -1.77), 0xaec4d4, M.Metal)
 	end
 	rbeam(add, "Steer_Crown", V(-0.42, 2.62, -2.36), V(0.42, 2.62, -2.36), 0.32, 0.14, graphite, M.Metal)
-	for i = 0, 9 do
-		local a = math.rad(-62 + i * 12)
-		local cf = C(0, 1.05 + math.cos(a) * 1.16, -3.05 + math.sin(a) * 1.16) * CFrame.Angles(a, 0, 0)
-		add("Steer_Fender", V(0.56, 0.06, 0.26), cf, WHITE)
-		add("Steer_FenderLine", V(0.16, 0.07, 0.26), cf * C(0, 0.01, 0), BLACK)
-	end
-	local lamp, front = V(0, 3.02, -2.42), V(0, -0.05, -1).Unit
-	tube(add, "Steer_LampBody", lamp - front * 0.2, lamp + front * 0.2, 0.62, BLACK, M.SmoothPlastic)
-	tube(add, "Steer_LampRing", lamp + front * 0.2, lamp + front * 0.25, 0.66, steel)
-	tube(add, "Steer_LampGlass", lamp + front * 0.22, lamp + front * 0.27, 0.54, 0xfff6e0, M.Neon)
-	beam(add, "Steer_Windshield", V(0, 3.75, -2.42), V(0, 4.95, -1.98), 0.7, 0.04, 0xbfe3ea, M.Glass)
-	for _, s in { -1, 1 } do
-		local a, b = V(s * 0.51, 3.75, -2.345), V(s * 0.51, 4.82, -1.95)
-		add("Steer_Windshield", V(0.36, 0.04, (b - a).Magnitude), B.lookAt((a + b) / 2, b) * R(0, 0, s * 26), 0xbfe3ea, M.Glass)
-	end
-	tube(add, "Steer_Column", V(0, 2.6, -2.36), V(0, 3.74, -1.7), 0.2, graphite)
+	tube(add, "Steer_Column", V(0, 2.5, -2.4), V(0, 3.74, -1.7), 0.2, graphite)
 	rbeam(add, "Steer_Caliper", V(-0.3, 1.42, -2.8), V(-0.3, 1.22, -2.66), 0.13, 0.2, BLUE)
 	cockpit(function(name, size, cf, ...)
 		if name ~= "Steer_Bell" and name ~= "Steer_Button" then
@@ -1509,7 +1602,7 @@ local function policeBike(add)
 	tube(add, "Stand", V(-0.45, 0.8, 0.3), V(-0.95, 0.08, 0.6), 0.1, steel)
 	tube(add, "StandFoot", V(-1.05, 0.06, 0.56), V(-0.85, 0.06, 0.66), 0.13, dark, M.Rubber)
 	for _, s in { -1, 1 } do
-		word(add, outward(s * 1.13, 1.6, 2.65, s), 0.2, 1.4, "משטרת אילת", BLACK)
+		word(add, outward(s * 1.15, 1.64, 2.62, s), 0.22, 1.5, "משטרת אילת", BLACK)
 	end
 end
 
@@ -1541,7 +1634,8 @@ B.vehicles = {
 }
 
 -- מה נשאר בגרסה הפשוטה: אורות, גלגלים וחלקים שרואים גם מרחוק
-local SKIP = { Intake = true, GrilleBack = true, TailLine = true, Diffuser = true, SeatBack = true, HeadRest = true, BackSeat = true, Skirt = true,
+local SKIP = { TankLine = true, SirenBody = true, BoxLamp = true, CaseLatch = true, CaseGuard = true, CylinderFin = true, RearFender = true, CrashBar = true, Rack = true, Frame = true,
+	BoardRib = true, FrameBack = true, SirenMount = true, CaseCap = true, Intake = true, GrilleBack = true, TailLine = true, Diffuser = true, SeatBack = true, HeadRest = true, BackSeat = true, Skirt = true,
 	Dashboard = true, Tablet = true, Firewall = true, RearWall = true, Joint = true, PillarFill = true, Exhaust = true, FloorMid = true,
 	GrabRail = true, SeatPiping = true, Mat = true, FloorFront = true, MirrorGlass = true, Steer_Nut = true, Nut = true, MufflerRing = true,
 	MufflerEnd = true, HeatShield = true, GearCap = true, Steer_Column = true, Steer_Axle = true, StandFoot = true, Gauge = true, GaugeFace = true,
