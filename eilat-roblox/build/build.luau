@@ -151,7 +151,7 @@ if process.args[1] then
 				local gui = p:FindFirstChildOfClass("SurfaceGui")
 				table.insert(list, {
 					n = p.Name, s = { p.Size.X, p.Size.Y, p.Size.Z }, c = { p.CFrame:GetComponents() }, t = p.Transparency,
-					k = p.ClassName == "Part" and p.Shape.Name or "Block", col = { p.Color.R, p.Color.G, p.Color.B }, m = p.Material.Name,
+					k = p.ClassName == "Part" and p.Shape.Name or "Wedge", col = { p.Color.R, p.Color.G, p.Color.B }, m = p.Material.Name,
 					on = on.Name, z = on.CFrame.Position.Z, x = on.CFrame.Position.X,
 					text = gui and gui:FindFirstChildOfClass("TextLabel").Text, face = gui and gui.Face.Name,
 					tc = gui and "#" .. gui:FindFirstChildOfClass("TextLabel").TextColor3:ToHex(),
