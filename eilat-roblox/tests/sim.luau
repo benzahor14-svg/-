@@ -878,6 +878,9 @@ do -- קולות וסירנה
 		BUILT_IN["rbxasset://sounds/" .. file] = true
 	end
 	local missing = {}
+	for path in string.gmatch(fs.readFile("src/Client.client.luau"), "rbxasset://sounds/[%w_%.]+") do
+		if not BUILT_IN[path] then table.insert(missing, path) end
+	end
 	for _, sound in car.Chassis:GetChildren() do
 		if sound:IsA("Sound") and string.find(sound.SoundId, "^rbxasset:") and not BUILT_IN[sound.SoundId] then table.insert(missing, sound.SoundId) end
 	end

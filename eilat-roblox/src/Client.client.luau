@@ -1981,8 +1981,8 @@ Effect.OnClientEvent:Connect(function(kind, tool, position)
 		return
 	end
 	local sound = make("Sound", {
-		Parent = handle, SoundId = kind == "shot" and "rbxasset://sounds/snap.mp3" or "rbxasset://sounds/swordslash.wav",
-		Volume = 0.6, PlaybackSpeed = kind == "shot" and 0.7 or 1, RollOffMaxDistance = 250,
+		Parent = handle, SoundId = kind == "shot" and "rbxasset://sounds/impact_explosion_03.mp3" or "rbxasset://sounds/action_jump.mp3",
+		Volume = 0.6, PlaybackSpeed = kind == "shot" and 2.4 or 1.3, RollOffMaxDistance = 250,
 	})
 	sound:Play()
 	Debris:AddItem(sound, 2)
