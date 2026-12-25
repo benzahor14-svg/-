@@ -369,7 +369,7 @@ local function environment(over)
 		Vector3 = setmetatable({ zero = roblox.Vector3.new(0, 0, 0) }, { __index = roblox.Vector3 }), Vector2 = setmetatable({ zero = roblox.Vector2.new(0, 0) }, { __index = roblox.Vector2 }),
 		CFrame = roblox.CFrame, Color3 = roblox.Color3, UDim = roblox.UDim, UDim2 = roblox.UDim2, Enum = roblox.Enum,
 		RaycastParams = { new = function() return {} end }, OverlapParams = { new = function() return {} end },
-		ColorSequence = { new = function(a, b) return { Keypoints = { { Value = a }, { Value = b or a } } } end }, -- ב-Lune הצבע השני הולך לאיבוד NumberSequence = roblox.NumberSequence, NumberRange = roblox.NumberRange,
+		ColorSequence = { new = function(a, b) return { Keypoints = { { Value = a }, { Value = b or a } } } end }, NumberSequence = roblox.NumberSequence, NumberRange = roblox.NumberRange,
 		NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
 		TweenInfo = { new = function() return {} end },
 	}
