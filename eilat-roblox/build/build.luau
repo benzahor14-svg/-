@@ -147,12 +147,14 @@ fs.writeFile("Eilat.rbxl", roblox.serializePlace(game))
 local process = require("@lune/process")
 if process.args[1] then
 	local out = {}
+	local workspace_ = game:GetService("Workspace")
 	for _, p in game:GetDescendants() do
 		if p:IsA("BasePart") and p.ClassName ~= "Terrain" and p:FindFirstAncestorOfClass("Workspace") then
 			local c = { p.CFrame:GetComponents() }
 			local gui = p:FindFirstChildOfClass("SurfaceGui")
 			table.insert(out, {
 				n = p.Name, s = { p.Size.X, p.Size.Y, p.Size.Z }, c = c, t = p.Transparency,
+				g = p.Parent.Parent and p.Parent.Parent.Parent == workspace_.DisplayVehicles and "Display" or p.Parent.Name, cab = p:GetAttribute("Cabin"), drop = p:GetAttribute("Drop"), axis = p:GetAttribute("Axis"),
 				k = p.ClassName == "WedgePart" and "Wedge" or p.ClassName == "Part" and p.Shape.Name or "Block",
 				col = { p.Color.R, p.Color.G, p.Color.B }, m = p.Material.Name,
 				text = gui and gui:FindFirstChildOfClass("TextLabel").Text, face = gui and gui.Face.Name,

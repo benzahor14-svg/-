@@ -732,6 +732,7 @@ do
 	local function addLamps(rig, folder)
 		for _, part in folder and folder:GetChildren() or {} do
 			local list = part.Name == "TailLamp" and rig.tails or part.Name == "SirenBlue" and rig.blue or part.Name == "SirenRed" and rig.red
+				or (part.Name == "Stand" or part.Name == "StandFoot") and rig.stands
 			if list then
 				table.insert(list, part)
 			end
@@ -861,7 +862,7 @@ do
 		end
 		local rig = {
 			chassis = chassis, seat = seat, steer = steer, steerWeld = steerWeld, steerBase = steerWeld.C0, info = info,
-			car = model:GetAttribute("Car") == true, wheels = {}, tails = {}, blue = {}, red = {}, angle = 0, lastSpeed = 0, brake = 0,
+			car = model:GetAttribute("Car") == true, wheels = {}, tails = {}, blue = {}, red = {}, stands = {}, angle = 0, lastSpeed = 0, brake = 0,
 			light = chassis:FindFirstChild("HeadLight"), spray = chassis:FindFirstChild("Spray", true), hands = {},
 		}
 		for _, part in model:GetChildren() do
@@ -961,6 +962,9 @@ do
 			rig.brake = slowing and 0.2 or math.max(rig.brake - dt, 0)
 			for _, tail in rig.tails do
 				tail.Color = rig.brake > 0 and hex(0xff2020) or hex(0x7a1414)
+			end
+			for _, stand in rig.stands do -- רגלית העמידה מתקפלת כשרוכבים
+				stand.Transparency = rider and 1 or 0
 			end
 			if rig.light then
 				rig.light.Enabled = rider ~= nil and raining
