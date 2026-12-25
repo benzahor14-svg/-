@@ -859,7 +859,7 @@ local function soron(add)
 		local x = s * 0.38
 		tube(add, "Steer_ForkTop", onFork(x, top), onFork(x, 2.35), 0.23, gold)
 		tube(add, "Steer_ForkCap", onFork(x, top), onFork(x, top + 0.04), 0.19, orange)
-		tube(add, "Steer_ForkRod", onFork(x, 2.4), onFork(x, axle), 0.15, 0x5a606a)
+		tube(add, "Steer_ForkRod", onFork(x, 2.95), onFork(x, axle), 0.15, 0x9aa1aa)
 		tube(add, "Steer_ForkSeal", onFork(x, 2.38), onFork(x, 2.3), 0.26, dark)
 		rbeam(add, "Steer_ForkGuard", onFork(x, 2.2) + V(s * 0.02, -0.04, -0.13), onFork(x, 1.35) + V(s * 0.02, -0.04, -0.13), 0.24, 0.05, sand)
 		tube(add, "Steer_Axle", V(s * 0.27, axle, -2.85), V(s * 0.48, axle, -2.85), 0.27, graphite)
@@ -1667,6 +1667,30 @@ local carSteer = steering(C(-1.35, 3.2, -2) * R(65), 3.3, -1.95, 0.45, { "Steeri
 carSteer.hands = { V(-1.85, 3.3, -1.95), V(-0.85, 3.3, -1.95) }
 local WHEEL = { RimEdge = true, RimWell = true, Spoke = true, Disc = true, Hub = true, Knob = true }
 
+-- מתלים: travel כמה הגלגל עולה, rake זווית המזלג, pivot ציר הזרוע האחורית (גובה, אורך).
+-- front/rear: החלקים שנשארים עם הגלגל כשהמרכב שוקע על הקפיצים
+local function names(...)
+	local set = {}
+	for _, name in { ... } do
+		set[name] = true
+	end
+	return set
+end
+local kickFront = { "Steer_Axle", "Steer_Nut", "Steer_Caliper", "Steer_Guard", "Steer_Arm", "Steer_Rod", "Steer_ForkLow", "Steer_Stay" }
+local SUSPENSION = {
+	inoko = { travel = 0.24, rake = 10, pivot = { 1, 1.72 }, front = names(table.unpack(kickFront)), rear = names("ArmRear", "Axle", "Nut", "Caliper", "Guard") },
+	nami = { travel = 0.42, rake = 22, pivot = { 0.95, 1.55 }, front = names(table.unpack(kickFront)),
+		rear = names("SwingArm", "Axle", "Nut", "Caliper", "Guard", "Stay", "RearRod", "TailLamp") },
+	soron = { travel = 0.6, rake = 25, pivot = { 1.45, 0.7 }, front = names("Steer_Axle", "Steer_Nut", "Steer_Caliper", "Steer_ForkRod", "Steer_ForkGuard"),
+		rear = names("SwingArm", "SwingBrace", "Axle", "Nut", "Caliper", "RearRod", "Chain", "ChainPin", "MudGuard") },
+	tmaxa = { travel = 0.36, rake = 24, pivot = { 1.3, 0.95 }, front = names("Steer_Axle", "Steer_Nut", "Steer_Caliper", "Steer_ForkLow", "Steer_Fender"),
+		rear = names("SwingRight", "Axle", "Nut", "Caliper", "RearRod", "Hugger", "GearCover", "GearCap", "Bolt") },
+	police = { travel = 0.36, rake = 24, pivot = { 1.15, 0.95 }, front = names("Steer_Axle", "Steer_Nut", "Steer_Caliper", "Steer_ForkLow", "Steer_Fender"),
+		rear = names("SwingArm", "Axle", "RearFender") },
+	policecar = { travel = 0.42 },
+}
+B.suspension = SUSPENSION
+
 B.vehicles = {
 	inoko = { steer = kickSteer, seat = 2.75, draw = inoko },
 	nami = { steer = kickSteer, seat = 2.75, draw = nami },
@@ -1711,9 +1735,9 @@ local function drawVehicle(model, id, cf, simple, each)
 		p.CanTouch = false -- לתצוגה בלבד; ההתנגשות והירי עובדים מול ה-Chassis
 		p.CanQuery = false
 		if p.Material == M.SmoothPlastic then -- צבע מבריק עם לכה; משטחים כהים מבריקים פחות
-			p.Reflectance = (color == BLACK or math.max(p.Color.R, p.Color.G, p.Color.B) > 0.2) and 0.12 or 0.05
+			p.Reflectance = (color == BLACK or math.max(p.Color.R, p.Color.G, p.Color.B) > 0.2) and 0.16 or 0.07
 		elseif p.Material == M.Glass then
-			p.Reflectance = 0.2
+			p.Reflectance = 0.28
 		end
 		p.CastShadow = math.max(size.X, size.Y, size.Z) > 0.5
 		if label then
@@ -1817,7 +1841,13 @@ local function mountOf(spec, p)
 	if WHEEL[p.Name] or string.sub(p.Name, 1, 6) == "Wheel_" then
 		return "Wheel"
 	end
-	return (spec.steer.names[p.Name] or string.sub(p.Name, 1, 6) == "Steer_") and "Steer" or "Chassis"
+	local spring = SUSPENSION[p.Parent.Name == "Simple" and p.Parent.Parent.Name or p.Parent.Name]
+	if spring.front and spring.front[p.Name] then
+		return "Front"
+	elseif spring.rear and spring.rear[p.Name] then
+		return "Rear"
+	end
+	return (spec.steer.names[p.Name] or string.sub(p.Name, 1, 6) == "Steer_") and "Steer" or "Body"
 end
 
 -- כל הפרטים של הרכב. כל שחקן מחבר אותם אצלו, ורק לרכבים שקרובים אליו
@@ -1829,7 +1859,7 @@ function B.vehicleDetails(parent, id, drive)
 		end
 	end
 	local folder = B.folder(parent, id)
-	local wheel = 0
+	local wheel, rings = 0, {}
 	drawVehicle(folder, id, C(0, 0, 0), false, function(p)
 		if p.Name == "Tire" then -- הציר עצמו כבר נמצא ברכב
 			wheel += 1
@@ -1845,6 +1875,13 @@ function B.vehicleDetails(parent, id, drive)
 		weld.Part1 = p
 		weld.Parent = p
 		p:SetAttribute("Mount", mount == "Wheel" and wheel or mount)
+		-- קפיצים: כל טבעת זוזה לפי המקום שלה, 0 למעלה (מרכב) ו-1 למטה (גלגל)
+		local ring = SUSPENSION[id].front and (p.Name == "Steer_Coil" or p.Name == "RearCoil" or p.Name == "Steer_Seat" or p.Name == "RearSeat")
+		if ring then
+			local index = rings[p.Name] or 0
+			rings[p.Name] = index + 1
+			p:SetAttribute("Flex", string.find(p.Name, "Coil") and 0.14 + index % 7 * 0.115 or index % 2 == 0 and 0.06 or 0.93)
+		end
 	end)
 end
 
@@ -1872,10 +1909,29 @@ function B.driveVehicle(parent, id)
 		ball.CustomPhysicalProperties = slick
 		attach(ball)
 	end
+	-- המרכב יושב על קפיצים: הלקוח מזיז רק את הריתוך של Body, וכל המרכב, הנהג והכידון שוקעים איתו
+	local spring = SUSPENSION[id]
+	local function joint(name, cf, to)
+		local p = B.part(model, name, V(0.2, 0.2, 0.2), cf, 0xffffff, nil, { t = 1, collide = false, shadow = false })
+		p.Massless = true
+		p.CanQuery, p.CanTouch = false, false
+		attach(p, to)
+		p:SetAttribute("Rest", p.Weld.C0)
+		return p
+	end
+	local body = joint("Body", chassis.CFrame, chassis)
+	model:SetAttribute("Travel", spring.travel)
 	-- ציר היגוי: הלקוח מסובב רק את הריתוך שלו, וכל הכידון, המזלג והגלגל פונים איתו
 	local steer = B.part(model, "Steer", V(0.2, 0.2, 0.2), spec.steer.pivot, 0xffffff, nil, { t = 1, collide = false, shadow = false })
 	steer.Massless = true
-	attach(steer)
+	attach(steer, body)
+	local front, back = chassis, chassis -- ברכב כל גלגל זז לבד מול השלדה
+	if spring.pivot then
+		front = joint("Front", spec.steer.pivot, steer)
+		local rake = math.rad(spring.rake)
+		front:SetAttribute("Axis", steer.CFrame:VectorToObjectSpace(V(0, math.cos(rake), math.sin(rake))) / math.cos(rake))
+		back = joint("Rear", C(0, spring.pivot[1], spring.pivot[2]), body)
+	end
 	for i, name in { "HandL", "HandR" } do
 		local hand = Instance.new("Attachment")
 		hand.Name = name
@@ -1890,16 +1946,17 @@ function B.driveVehicle(parent, id)
 		if p.Name == "Tire" then
 			tire = p
 			wheels += 1
-			local front = p.CFrame.Position.Z < 0
+			local ahead = p.CFrame.Position.Z < 0
 			p.Parent = model
 			p:SetAttribute("Wheel", wheels)
 			p:SetAttribute("Radius", p.CFrame.Position.Y) -- מרכז הגלגל בגובה הרדיוס
-			p:SetAttribute("Front", front)
-			attach(p, front and not spec.chassis and steer or chassis)
+			p:SetAttribute("Front", ahead)
+			p:SetAttribute("Center", p.CFrame.Position)
+			attach(p, ahead and front or back)
 			return
 		end
 		local mount = mountOf(spec, p)
-		attach(p, mount == "Wheel" and tire or mount == "Steer" and steer or chassis)
+		attach(p, mount == "Wheel" and tire or model[mount])
 	end)
 	local beamLight = Instance.new("SpotLight")
 	beamLight.Name = "HeadLight"
@@ -1943,7 +2000,7 @@ function B.driveVehicle(parent, id)
 			s.HeadsUpDisplay = false
 		end
 		s.Parent = model
-		attach(s)
+		attach(s, body)
 	end
 	seat("VehicleSeat", "DriverSeat", spec.driver or C(0, spec.seat - 0.1, spec.passenger and 0.7 or 0.6))
 	if spec.passenger then

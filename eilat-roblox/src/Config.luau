@@ -48,6 +48,9 @@ Config.Rain = {
 	DropsMobile = 80, -- כמה בטלפון
 }
 
+-- כמה דקות נמשך כל חלק של היום
+Config.Day = { DayMinutes = 9, SunsetMinutes = 3, NightMinutes = 6 }
+
 -- הטלפון שכל שחקן מקבל
 Config.Phone = {
 	Name = "REEF 18 Pro",
@@ -73,7 +76,7 @@ Config.Places = {
 }
 
 -- קולות הרכבים. מעלים את הקבצים מהתיקייה sounds לרובלוקס (הסבר ב-README),
--- ומדביקים כאן בין הגרשיים את המספר של כל קובץ. מה שנשאר ריק פשוט שקט.
+-- ומדביקים כאן בין הגרשיים את המספר של כל קובץ. כל עוד המקום ריק, שומעים קול זמני ופשוט של רובלוקס.
 Config.Sounds = {
 	inoko_run = "",
 	nami_run = "",
@@ -87,8 +90,10 @@ Config.Sounds = {
 	start_electric = "",
 	siren_bike = "",
 	siren_car = "",
+	suspension = "",
+	skid = "",
 }
-Config.SoundVolume = { Engine = 0.6, Siren = 0.45 } -- 0 שקט, 1 חזק
+Config.SoundVolume = { Engine = 0.6, Siren = 0.45, Suspension = 0.5, Skid = 0.35 } -- 0 שקט, 1 חזק
 
 -- איך הקול משתנה בנסיעה. Rpm הוא הסל"ד שבו הקובץ נוצר, Gears באיזה חלק מהמהירות המרבית מחליפים הילוך
 Config.Engines = {

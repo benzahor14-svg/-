@@ -284,6 +284,7 @@ for _, name in { "Players", "ProximityPromptService", "PhysicsService", "RunServ
 end
 local workspace, players = services.Workspace, services.Players
 workspace.CurrentCamera = new("Camera")
+workspace.CurrentCamera.FieldOfView = 70
 workspace.CurrentCamera.ViewportSize = roblox.Vector2.new(1280, 720)
 workspace.CurrentCamera.CameraType = roblox.Enum.CameraType.Custom
 workspace.CurrentCamera.CFrame = roblox.CFrame.new(90, 8, 14)
@@ -596,6 +597,52 @@ local bar = steerBefore:Inverse() * vehicle.Steer.Weld.C0
 check("בפנייה שמאלה הכידון פונה שמאלה", bar.LookVector.X < -0.05)
 local rolled = spinBefore:Inverse() * tires[1].Weld.C0
 local hum = vehicle.Chassis:FindFirstChild("inoko_run")
+do -- קפיצים
+	local frames = function(n) for _ = 1, n do services.RunService.RenderStepped:Fire(1 / 60) end end
+	local chassis, rest = vehicle.Chassis, vehicle.Body.Weld.C0
+	local forward = chassis.CFrame.LookVector
+	local travel = vehicle:GetAttribute("Travel")
+	local cruise = chassis.AssemblyLinearVelocity
+	rayHit = { Position = roblox.Vector3.new(90, 0.8 + 0, 14), Material = roblox.Enum.Material.Asphalt }
+	rayHit.Position = roblox.Vector3.new(90, chassis.CFrame.Position.Y - 2.2, 14)
+	frames(120)
+	local sag = -vehicle.Body.Weld.C0.Position.Y
+	check("הקפיצים שוקעים קצת תחת הנהג", sag > travel * 0.1 and sag < travel * 0.6)
+	local wheelY = (vehicle.Body.Weld.C0 * vehicle.Rear.Weld.C0 * tires[2].Weld.C0).Position.Y
+	check("הגלגל נשאר על הכביש כשהמרכב שוקע", math.abs(wheelY - (tires[2]:GetAttribute("Center").Y - 2.2)) < 0.03)
+	local coil
+	for _, d in { vehicle:FindFirstChild("Details") } do coil = d:FindFirstChild("RearCoil") or coil end
+	-- בלימה: האף צולל; האצה: האף עולה
+	for v = 40, 4, -2 do chassis.AssemblyLinearVelocity = forward * v; frames(1) end
+	local dive = vehicle.Body.Weld.C0.LookVector.Y
+	frames(120)
+	for v = 4, 40, 1 do chassis.AssemblyLinearVelocity = forward * v; frames(2) end
+	local squat = vehicle.Body.Weld.C0.LookVector.Y
+	check("בלימה מורידה את האף והאצה מרימה", dive < -0.01 and squat > 0.005)
+	-- נחיתה
+	frames(60)
+	now += 1
+	for _, sound in chassis:GetChildren() do if sound.Name == "suspension" then sound.Volume = 0 end end
+	chassis.AssemblyLinearVelocity = forward * 40 - roblox.Vector3.new(0, 30, 0); frames(3)
+	chassis.AssemblyLinearVelocity = forward * 40
+	local deep, high, count = 0, 0, 0
+	for i = 1, 60 do
+		frames(1)
+		local y = -vehicle.Body.Weld.C0.Position.Y
+		deep, high = math.max(deep, y), i > 5 and math.min(high, y - sag) or 0
+	end
+	check("בנחיתה הקפיץ נסגר עד הסוף, נשמעת חבטה והוא קופץ בחזרה", deep > travel * 0.9 and deep <= travel * 1.05 and high < -0.01 and chassis.suspension.Volume > 0.2)
+	frames(180)
+	check("ואז נרגע", math.abs(-vehicle.Body.Weld.C0.Position.Y - sag) < travel * 0.2)
+	rayHit.Position += roblox.Vector3.new(0, 0.15, 0)
+	frames(120)
+	check("גלגל על מדרכה עולה והמרכב כמעט לא", vehicle.Body.Weld.C0.Position.Y > -sag + 0.1)
+	check("בלי קבצים שומעים קול מובנה של רובלוקס", string.find(chassis.suspension.SoundId, "rbxasset://sounds/") and string.find(chassis.skid.SoundId, "rbxasset://sounds/"))
+	rayHit = nil
+	chassis.AssemblyLinearVelocity = cruise
+	frames(20)
+	check("מד המהירות מציג את המהירות", ui(guest, "Dash").Visible and ui(guest, "Speed").Text == tostring(math.floor(cruise.Magnitude + 0.5)))
+end
 check("מנוע חשמלי נשמע בנסיעה", hum and hum.IsPlaying and hum.SoundId == "rbxassetid://111" and hum.Volume > 0.1 and hum.PlaybackSpeed > 1)
 check("הגלגלים מסתובבים", #tires == 2 and math.abs(rolled.UpVector.Y) < 0.9999)
 check("ראש הגלגל נע קדימה", (function()
@@ -690,6 +737,24 @@ check("הגשם נפסק", falling() == 0)
 rayHit = nil
 advance(Config.Rain.ClearSeconds + 2)
 check("הגשם חוזר לבד", workspace:GetAttribute("Rain") == true)
+do -- לילה, וקולות זמניים כשאין קבצים
+	local D = Config.Day
+	local cycle = (D.DayMinutes + D.SunsetMinutes + D.NightMinutes) * 60
+	local head
+	for _, d in workspace.Map.City:GetDescendants() do if d.Name == "LampHead" then head = d break end end
+	local function goTo(minute) advance((minute * 60 - now) % cycle + 6) end
+	local function lit()
+		local n = 0
+		for _, d in workspace.Map.City:GetDescendants() do if d.Name == "Windows" and d.Material == roblox.Enum.Material.Neon then n += 1 end end
+		return n
+	end
+	goTo(1)
+	local dayLit, dayLamp = lit(), head.PointLight.Enabled
+	goTo(D.DayMinutes + D.SunsetMinutes + 1)
+	check("בלילה נדלקים פנסי הרחוב וחלק מהחלונות", workspace:GetAttribute("Night") == true and head.PointLight.Enabled and lit() > 5)
+	goTo(1)
+	check("ביום הם כבים", workspace:GetAttribute("Night") == false and dayLit == 0 and not dayLamp and lit() == 0 and not head.PointLight.Enabled)
+end
 
 -- משטרה
 for id in Config.Vehicles do

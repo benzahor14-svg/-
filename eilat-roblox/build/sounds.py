@@ -140,6 +140,25 @@ def siren(kind):
     return lp(hp(x, 380), 5200)[n:2 * n]
 
 
+def suspension():
+    """בולם שנסגר: חבטה עמומה וחריקה קצרה של קפיץ"""
+    t = np.arange(int(.42 * SR)) / SR
+    thud = np.sin(2 * np.pi * (62 * t + 1.6 * (1 - np.exp(-t / .03)))) * np.exp(-t / .07)
+    click = bp(nz(len(t)), 500, 2600) * np.exp(-t / .012)
+    coil = sum(g * np.sin(2 * np.pi * f * t) * np.exp(-t / d) for f, g, d in ((410, .1, .1), (873, .07, .07), (1390, .04, .05)))
+    hiss = bp(nz(len(t)), 1500, 5000) * step(t / .05) * np.exp(-t / .1) * .12
+    return (thud + .6 * click + coil + hiss) * step(t / .002) * (1 - step((t - .32) / .1))
+
+
+def skid(seconds=2.0):
+    """צמיג שמחליק: לולאה"""
+    n = round(seconds * SR)
+    t = np.arange(n + LEAD + SR // 2) / SR
+    wob = 2 * np.pi * (1050 * t) + 9 * np.sin(2 * np.pi * 3 * t) + 3 * np.sin(2 * np.pi * 11 * t)
+    y = np.tanh(1.5 * np.sin(wob) + .8 * np.sin(1.5 * wob)) * (.7 + .3 * np.sin(2 * np.pi * 23 * t))
+    return seam(lp(.5 * y + bp(nz(len(t)), 700, 2600), 6000), n)
+
+
 def save(name, y, level):
     y = y / rms(y[np.abs(y) > np.abs(y).max() * .02]) * 10 ** (level / 20)
     peak = np.abs(y).max()
@@ -163,5 +182,7 @@ if __name__ == "__main__":
     save("car_idle", petrol("policecar", 780, .12, 6), -16)
     save("start_petrol", start_petrol(), -15)
     save("start_electric", start_electric(), -17)
+    save("suspension", suspension(), -14)
+    save("skid", skid(), -17)
     save("siren_car", siren("wail"), -15)
     save("siren_bike", siren("yelp"), -15)

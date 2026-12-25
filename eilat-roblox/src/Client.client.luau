@@ -664,6 +664,42 @@ UserInputService.InputBegan:Connect(function(input, typing)
 	end
 end)
 
+------------------------------------------------------------------ מד מהירות
+local dash = scaled(make("Frame", {
+	Name = "Dash", Parent = gui, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -96),
+	Size = UDim2.fromOffset(210, 78), BackgroundColor3 = INK, BackgroundTransparency = 0.25, BorderSizePixel = 0, Visible = false,
+}, { corner(16) }))
+local dashSpeed = make("TextLabel", {
+	Name = "Speed", Parent = dash, Position = UDim2.fromOffset(12, 6), Size = UDim2.fromOffset(104, 48), BackgroundTransparency = 1,
+	Text = "0", TextSize = 44, TextColor3 = WHITE, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Right,
+})
+local dashGear = make("TextLabel", {
+	Name = "Gear", Parent = dash, Position = UDim2.fromOffset(122, 12), Size = UDim2.fromOffset(80, 40), BackgroundTransparency = 1,
+	Text = "קמ״ש", TextSize = 16, TextColor3 = WHITE, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
+})
+local dashBars = {}
+for i = 1, 14 do -- פס סל"ד (או הספק בחשמליים)
+	dashBars[i] = make("Frame", {
+		Parent = dash, Position = UDim2.fromOffset(12 + (i - 1) * 13.4, 60), Size = UDim2.fromOffset(11, 8),
+		BackgroundColor3 = WHITE, BackgroundTransparency = 0.8, BorderSizePixel = 0,
+	}, { corner(2) })
+end
+local function showSpeed(rig, speed)
+	local sounds, part = rig.sounds, math.abs(speed) / rig.info.Speed
+	dash.Visible = true
+	dashSpeed.Text = tostring(math.floor(math.abs(speed) + 0.5))
+	dashGear.Text = sounds.engine.Gears and "קמ״ש\nהילוך " .. sounds.gear or "קמ״ש"
+	local power = sounds.engine.Electric and sounds.load or sounds.rpm / (sounds.engine.Top or 1)
+	for i, bar in dashBars do
+		local on = i <= power * #dashBars + 0.3
+		bar.BackgroundTransparency = on and 0 or 0.8
+		bar.BackgroundColor3 = on and (i > 11 and CORAL or SEA) or WHITE
+	end
+	-- שדה הראייה נפתח קצת כשנוסעים מהר
+	local camera = workspace.CurrentCamera
+	camera.FieldOfView += (70 + math.min(part, 1) * 13 - camera.FieldOfView) * 0.08
+end
+
 ------------------------------------------------------------------ נהיגה
 local driving -- { chassis, info, speed, yaw, lean, track }
 
@@ -677,6 +713,10 @@ local function stopDriving()
 			driving.chassis.Align.CFrame = CFrame.Angles(0, driving.yaw, 0)
 		end
 	end
+	if driving then
+		dash.Visible = false
+		workspace.CurrentCamera.FieldOfView = 70
+	end
 	driving = nil
 	sirenButton.Visible = false
 end
@@ -689,7 +729,7 @@ local function startDriving(character, humanoid, seat)
 		return
 	end
 	local _, yaw = chassis.CFrame:ToOrientation()
-	driving = { chassis = chassis, seat = seat, info = info, speed = 0, yaw = yaw, lean = 0, pitch = 0 }
+	driving = { chassis = chassis, seat = seat, info = info, speed = 0, yaw = yaw, lean = 0 }
 	sirenButton.Visible = Config.Engines[model.Name].Siren ~= nil
 	if info.Standing then
 		-- על קורקינט עומדים: מנגנים את אנימציית העמידה של הדמות במקום הישיבה
@@ -728,15 +768,12 @@ RunService.Heartbeat:Connect(function(dt)
 	local step = (braking and info.Accel * 1.4 or info.Accel) * dt
 	local change = math.clamp(target - d.speed, -step, step)
 	d.speed += change
-	-- האף עולה קצת בהאצה וצולל בבלימה
-	local pitch = info.NoLean and 0 or math.clamp(change / math.max(dt, 0.001) / info.Accel, -1.2, 1) * 0.035
-	d.pitch += (pitch - d.pitch) * math.min(dt * 6, 1)
 	local grip = math.clamp(math.abs(d.speed) / 12, 0, 1) * (1 - 0.45 * math.clamp(math.abs(d.speed) / info.Speed, 0, 1))
 	d.yaw -= steer * info.Turn * grip * dt * (d.speed < 0 and -1 or 1)
 	d.lean = info.NoLean and 0 or d.lean + (-steer * math.clamp(d.speed / info.Speed, 0, 1) * 0.42 - d.lean) * math.min(dt * 8, 1)
 	look = CFrame.Angles(0, d.yaw, 0).LookVector
 	d.chassis.Drive.PlaneVelocity = Vector2.new(look.X * d.speed, look.Z * d.speed)
-	d.chassis.Align.CFrame = CFrame.Angles(0, d.yaw, 0) * CFrame.Angles(d.pitch, 0, d.lean)
+	d.chassis.Align.CFrame = CFrame.Angles(0, d.yaw, 0) * CFrame.Angles(0, 0, d.lean)
 end)
 
 ------------------------------------------------------------------ תנועת הרכבים
@@ -750,6 +787,14 @@ do
 				or (part.Name == "Stand" or part.Name == "StandFoot") and rig.stands
 			if list then
 				table.insert(list, part)
+			end
+			local flex, weld = part:GetAttribute("Flex"), part:FindFirstChildOfClass("Weld")
+			if flex and weld then
+				table.insert(rig.coils, { weld = weld, base = weld.C0, flex = flex, rear = string.sub(part.Name, 1, 4) == "Rear" })
+			end
+			if part.Name == "LampStrip" or part.Name == "LightBar" or part.Name == "Steer_LampGlass" or part.Name == "LensGlass" then
+				table.insert(rig.lamps, { part = part, material = part.Material, color = part.Color })
+				rig.lit = nil
 			end
 		end
 	end
@@ -812,7 +857,10 @@ do
 		for model in wanted do
 			local look = details[model]
 			if not look then
-				local bases = { Chassis = model:FindFirstChild("Chassis"), Steer = model:FindFirstChild("Steer") }
+				local bases = {}
+				for _, name in { "Chassis", "Body", "Steer", "Front", "Rear" } do
+					bases[name] = model:FindFirstChild(name)
+				end
 				for _, part in model:GetChildren() do
 					if part.Name == "Tire" then
 						bases[part:GetAttribute("Wheel")] = part
@@ -868,16 +916,46 @@ do
 		end
 	end
 
+	-- כל עוד לא העלו את הקבצים, משתמשים בקולות שכבר נמצאים בכל משחק רובלוקס
+	local basic = {} -- [sound] = { chug, siren }
+	local function builtIn(name)
+		if string.find(name, "siren") then
+			return "rbxasset://sounds/electronicpingshort.wav"
+		end
+		local hit = name == "suspension" or string.find(name, "start") ~= nil
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local sound = root and root:FindFirstChild(hit and "Landing" or "FreeFalling")
+		if sound and sound:IsA("Sound") and sound.SoundId ~= "" then
+			return sound.SoundId
+		end
+		return hit and "rbxasset://sounds/action_jump_land.mp3" or "rbxasset://sounds/action_falling.ogg"
+	end
+
 	-- קולות: כל שחקן שומע את הרכבים שקרובים אליו, לפי המהירות והגז שלהם
 	local function newSound(chassis, name, looped, reach)
 		local id = string.match(tostring(Config.Sounds[name] or ""), "%d+")
-		if not id or tonumber(id) == 0 then
-			return nil -- עוד לא הדביקו מספר ב-Config.Sounds
-		end
-		return make("Sound", {
-			Name = name, Parent = chassis, SoundId = "rbxassetid://" .. id, Looped = looped, Volume = 0,
+		local own = id ~= nil and tonumber(id) ~= 0
+		local sound = make("Sound", {
+			Name = name, Parent = chassis, SoundId = own and "rbxassetid://" .. id or builtIn(name), Looped = looped, Volume = 0,
 			RollOffMode = Enum.RollOffMode.InverseTapered, RollOffMinDistance = 14, RollOffMaxDistance = reach,
 		})
+		if not own then
+			basic[sound] = { siren = string.find(name, "siren") ~= nil }
+			if string.find(name, "_run") or string.find(name, "_idle") then
+				-- רעש רוח שהופך לנהמה של מנוע: בס, עיוות ורטט בקצב הבוכנות
+				local electric = Config.Engines[string.gsub(name, "_run", "")]
+				electric = electric and electric.Electric
+				make("EqualizerSoundEffect", { Parent = sound, LowGain = electric and -12 or 8, MidGain = electric and 6 or 2, HighGain = electric and 4 or -14, Priority = 1 })
+				if not electric then
+					make("DistortionSoundEffect", { Parent = sound, Level = 0.55, Priority = 2 })
+				end
+				basic[sound].chug = make("TremoloSoundEffect", { Parent = sound, Depth = electric and 0.35 or 0.85, Duty = 0.5, Frequency = 12, Priority = 3 })
+			end
+			sound.Destroying:Connect(function()
+				basic[sound] = nil
+			end)
+		end
+		return sound
 	end
 
 	local function buildSounds(model, chassis)
@@ -888,6 +966,7 @@ do
 			idle = engine.Idle and newSound(chassis, engine.Idle, true, 110),
 			start = newSound(chassis, engine.Electric and "start_electric" or "start_petrol", false, 110),
 			siren = engine.Siren and newSound(chassis, engine.Siren, true, 245),
+			skid = newSound(chassis, "skid", true, 130), bump = newSound(chassis, "suspension", false, 90), bumpAt = 0,
 		}
 	end
 
@@ -895,8 +974,16 @@ do
 		if not sound then
 			return
 		end
+		local plain = basic[sound]
 		sound.Volume = volume
-		if pitch then
+		if plain and plain.siren then
+			sound.PlaybackSpeed = os.clock() % 0.9 < 0.45 and 0.8 or 1.1
+		elseif plain and pitch then
+			sound.PlaybackSpeed = math.clamp(0.3 + pitch * 0.55, 0.2, 2)
+			if plain.chug then
+				plain.chug.Frequency = math.clamp(7 + pitch * 11, 1, 20)
+			end
+		elseif pitch then
 			sound.PlaybackSpeed = math.clamp(pitch, 0.1, 3)
 		end
 		local on = volume > 0.004
@@ -909,7 +996,7 @@ do
 
 	local function silence(sounds)
 		sounds.on = false
-		for _, name in { "run", "idle", "siren" } do
+		for _, name in { "run", "idle", "siren", "skid" } do
 			setSound(sounds[name], 0)
 		end
 	end
@@ -971,16 +1058,188 @@ do
 		setSound(sounds.idle, volume * 0.6 * (1 - high) * ready, sounds.rpm / engine.IdleRpm)
 	end
 
+	---- מתלים: קפיץ ובולם לכל סרן. compress הוא כמה הקפיץ מכווץ, במידות של רובלוקס
+	local STIFF, DAMP = 190, 8.5
+	local rayParams = RaycastParams.new()
+	rayParams.RespectCanCollide = true
+
+	local function newAxle(z)
+		return { z = z, drop = 0, speed = 0, lift = 0, fall = nil, material = nil }
+	end
+
+	-- כמה הקרקע מתחת לגלגל גבוהה או נמוכה ביחס לשלדה
+	local function groundLift(rig, wheel, travel)
+		local center = rig.chassis.CFrame:PointToWorldSpace(wheel.center)
+		local hit = workspace:Raycast(center + Vector3.new(0, 1.2, 0), Vector3.new(0, -3.5 - wheel.radius, 0), rayParams)
+		if not hit then
+			return -travel * 0.6, nil
+		end
+		local lift = hit.Position.Y + wheel.radius - center.Y
+		return math.abs(lift) < 0.04 and 0 or math.clamp(lift, -travel * 0.6, travel * 0.8), hit.Material
+	end
+
+	local function bumpSound(sounds, power)
+		if sounds.bump and power > 0.12 and os.clock() - sounds.bumpAt > 0.18 then
+			sounds.bumpAt = os.clock()
+			sounds.bump.Volume = math.min(power, 1) * Config.SoundVolume.Suspension
+			sounds.bump.PlaybackSpeed = 1.15 - math.min(power, 1) * 0.3
+			sounds.bump:Play()
+		end
+	end
+
+	local function updateSprings(rig, rider, speed, dt, near)
+		local spring, chassis = rig.spring, rig.chassis
+		local travel = spring.travel
+		dt = math.min(dt, 0.05)
+		-- גובה הקרקע מתחת לכל גלגל
+		if near then
+			rayParams.FilterDescendantsInstances = { rig.chassis.Parent, rider and rider.Parent or chassis }
+		end
+		for _, axle in { spring.front, spring.rear } do
+			axle.goal, axle.count = 0, 0
+		end
+		for _, wheel in rig.wheels do
+			local axle = wheel.front and spring.front or spring.rear
+			local lift = 0
+			if near then
+				lift, axle.material = groundLift(rig, wheel, travel)
+			end
+			wheel.lift += (lift - wheel.lift) * math.min(dt * 25, 1)
+			axle.goal += wheel.lift
+			axle.count += 1
+		end
+		local load = math.clamp(rig.gain / rig.info.Accel, -1.5, 1.2) * travel * 0.38 -- משקל עובר אחורה בהאצה וקדימה בבלימה
+		local sag = rider and travel * 0.25 or travel * 0.06
+		local velocity, turn = chassis.AssemblyLinearVelocity, chassis.AssemblyAngularVelocity
+		local position = chassis.Position
+		for i, axle in { spring.front, spring.rear } do
+			axle.lift = axle.goal / math.max(axle.count, 1)
+			-- מכה מהשלדה: מדרכה, נחיתה או נפילה
+			local fall = velocity.Y + turn:Cross(chassis.CFrame:VectorToWorldSpace(Vector3.new(0, 0, axle.z))).Y
+			local kick = math.clamp(fall - (axle.fall or fall), -40, 40)
+			axle.fall = fall
+			if math.abs(kick) > 1 then
+				axle.speed += kick * 0.35
+			end
+			-- חספוס הדרך: חזק יותר בחול
+			local rough = math.min(math.abs(speed) / 45, 1) * (axle.material == Enum.Material.Sand and 85 or 24) * travel
+			local shake = math.noise(position.X * 0.16 + i * 9, position.Z * 0.16, i * 5) * rough * 2
+			local target = sag + (i == 1 and -load or load) - axle.lift
+			local steps = math.max(math.ceil(dt * 120), 1)
+			for _ = 1, steps do
+				local h = dt / steps
+				axle.speed += (STIFF * (target - axle.drop) - DAMP * axle.speed + shake) * h
+				axle.drop += axle.speed * h
+			end
+			local low, high = -travel * 0.6 - axle.lift, travel - axle.lift
+			if axle.drop > high or axle.drop < low then
+				bumpSound(rig.sounds, math.abs(axle.speed) / 9)
+				axle.drop = math.clamp(axle.drop, low, high)
+				axle.speed *= -0.2
+			elseif math.abs(kick) > 5 then
+				bumpSound(rig.sounds, math.abs(kick) / 30)
+			end
+		end
+		-- גלגול של ניידת בסיבובים
+		local lean = rig.car and math.clamp(-speed * turn.Y * 0.0011, -0.085, 0.085) or 0
+		spring.rollSpeed += (90 * (lean - spring.roll) - 9 * spring.rollSpeed) * dt
+		spring.roll += spring.rollSpeed * dt
+
+		local front, rear = spring.front, spring.rear
+		local slope = (rear.drop - front.drop) / (rear.z - front.z)
+		spring.body.C0 = spring.bodyBase * CFrame.new(0, -(front.drop - front.z * slope), 0) * CFrame.Angles(math.atan(slope), 0, spring.roll)
+		local squeeze, raise = front.drop + front.lift, rear.drop + rear.lift
+		spring.squeeze, spring.raise = squeeze, raise
+		if spring.fork then
+			local shift = spring.axis * squeeze
+			local swing = CFrame.Angles(-math.asin(math.clamp(raise / spring.arm, -0.9, 0.9)), 0, 0)
+			spring.fork.C0 = spring.forkBase * CFrame.new(shift)
+			spring.swing.C0 = spring.swingBase * swing
+			if near then
+				local pivot = spring.swingBase.Position
+				for _, coil in rig.coils do
+					local move = shift
+					if coil.rear then
+						local from = coil.base.Position - pivot
+						move = swing * from - from
+					end
+					coil.weld.C0 = CFrame.new(move * coil.flex) * coil.base
+				end
+			end
+		end
+	end
+
+	---- עשן מהאגזוז, אבק וסימני צמיגים
+	local EXHAUST = {
+		tmaxa = { Vector3.new(0.8, 1.45, 3.5) }, police = { Vector3.new(-0.7, 0.87, 3.3), Vector3.new(0.7, 0.87, 3.3) },
+		policecar = { Vector3.new(-1.55, 0.98, 6.95), Vector3.new(1.55, 0.98, 6.95) },
+	}
+	local function cloud(parent, color, size, clear, rate)
+		return make("ParticleEmitter", {
+			Parent = parent, Texture = "rbxasset://textures/particles/smoke_main.dds", Color = ColorSequence.new(hex(color)), Enabled = false,
+			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, clear), NumberSequenceKeypoint.new(1, 1) }),
+			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size * 0.3), NumberSequenceKeypoint.new(1, size) }),
+			Lifetime = NumberRange.new(0.5, 1.1), Speed = NumberRange.new(1.5, 4), SpreadAngle = Vector2.new(18, 18),
+			Acceleration = Vector3.new(0, 2, 0), Rate = rate, LightInfluence = 1,
+		})
+	end
+	local function buildEffects(model, chassis, wheels, info)
+		local effects = { smoke = {}, trails = {} }
+		local origin = Vector3.new(0, 2.2, 0) -- מרכז השלדה מעל הקרקע
+		for _, at in EXHAUST[model.Name] or {} do
+			local spot = make("Attachment", { Name = "Exhaust", Parent = chassis, CFrame = CFrame.new(at - origin) * CFrame.Angles(math.pi / 2, 0, 0) })
+			table.insert(effects.smoke, cloud(spot, 0xb9bcc0, 1.6, 0.82, 14))
+		end
+		local z = 0
+		for _, wheel in wheels do
+			if not wheel.front then
+				z = wheel.center.Z
+				local width = info.NoLean and 0.36 or 0.2
+				local marks = {}
+				for i, side in { -1, 1 } do
+					marks[i] = make("Attachment", { Name = "Mark", Parent = chassis, Position = Vector3.new(wheel.center.X + side * width, -2.13, z) })
+				end
+				table.insert(effects.trails, make("Trail", {
+					Parent = chassis, Attachment0 = marks[1], Attachment1 = marks[2], Color = ColorSequence.new(hex(0x101114)), Lifetime = 7,
+					Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 1) }),
+					FaceCamera = false, LightInfluence = 1, MinLength = 0.3, Enabled = false,
+				}))
+			end
+		end
+		effects.dust = cloud(make("Attachment", { Name = "Dust", Parent = chassis, Position = Vector3.new(0, -1.9, z) }), 0xcdb48c, 4, 0.7, 30)
+		return effects
+	end
+
+	local function updateEffects(rig, rider, speed, raining)
+		local effects, fast = rig.effects, math.abs(speed)
+		local material = rig.spring.rear.material
+		local sand = material == Enum.Material.Sand
+		-- בלימה חזקה או זינוק מהמקום
+		local sliding = rider ~= nil and material ~= nil and not sand and (rig.gain < -rig.info.Accel * 1.05 and fast > 14 or rig.gain > rig.info.Accel * 0.8 and fast > 1 and fast < 13)
+		for _, trail in effects.trails do
+			trail.Enabled = sliding and not raining
+		end
+		local skid = sliding and Config.SoundVolume.Skid * (raining and 0.3 or 1) * math.clamp(fast / 40, 0.35, 1) or 0
+		rig.skid += (skid - rig.skid) * 0.3
+		setSound(rig.sounds.skid, rig.skid > 0.02 and rig.skid or 0, 0.9 + math.min(fast / 200, 0.4))
+		effects.dust.Enabled = rider ~= nil and sand and fast > 8
+		for _, smoke in effects.smoke do
+			smoke.Enabled = rider ~= nil and fast < 45
+			smoke.Rate = 8 + rig.sounds.load * 30
+		end
+	end
+
 	local function buildRig(model)
 		local chassis, steer = model:FindFirstChild("Chassis"), model:FindFirstChild("Steer")
 		local seat, info = model:FindFirstChild("DriverSeat"), Config.Vehicles[model.Name]
 		local steerWeld = steer and steer:FindFirstChildOfClass("Weld")
-		if not chassis or not steerWeld or not seat or not info then
+		local body, front, rear = model:FindFirstChild("Body"), model:FindFirstChild("Front"), model:FindFirstChild("Rear")
+		if not chassis or not body or not steerWeld or not seat or not info then
 			return nil
 		end
 		local rig = {
 			chassis = chassis, seat = seat, steer = steer, steerWeld = steerWeld, steerBase = steerWeld.C0, info = info,
-			car = model:GetAttribute("Car") == true, wheels = {}, tails = {}, blue = {}, red = {}, stands = {}, angle = 0, lastSpeed = 0, brake = 0,
+			car = model:GetAttribute("Car") == true, wheels = {}, tails = {}, blue = {}, red = {}, stands = {}, lamps = {}, coils = {}, skid = 0, angle = 0, lastSpeed = 0, brake = 0,
 			light = chassis:FindFirstChild("HeadLight"), spray = chassis:FindFirstChild("Spray", true), hands = {},
 			sounds = buildSounds(model, chassis), gain = 0,
 		}
@@ -989,9 +1248,25 @@ do
 			if part.Name == "Tire" and weld then
 				table.insert(rig.wheels, {
 					weld = weld, base = weld.C0, radius = part:GetAttribute("Radius"), front = part:GetAttribute("Front"), spin = 0,
+					center = part:GetAttribute("Center") - Vector3.new(0, 2.2, 0), lift = 0,
 				})
 			end
 		end
+		local ends = { 0, 0 }
+		for _, wheel in rig.wheels do
+			ends[wheel.front and 1 or 2] = wheel.center.Z
+		end
+		rig.spring = {
+			travel = model:GetAttribute("Travel"), body = body.Weld, bodyBase = body:GetAttribute("Rest"), roll = 0, rollSpeed = 0,
+			front = newAxle(ends[1]), rear = newAxle(ends[2]), squeeze = 0, raise = 0,
+		}
+		if front and rear then
+			local spring = rig.spring
+			spring.fork, spring.forkBase, spring.axis = front.Weld, front:GetAttribute("Rest"), front:GetAttribute("Axis")
+			spring.swing, spring.swingBase = rear.Weld, rear:GetAttribute("Rest")
+			spring.arm = ends[2] - spring.swingBase.Position.Z
+		end
+		rig.effects = buildEffects(model, chassis, rig.wheels, info)
 		addLamps(rig, model:FindFirstChild("Simple"))
 		if details[model] and details[model].built >= #details[model].parts then
 			addLamps(rig, details[model].folder)
@@ -1075,7 +1350,8 @@ do
 			for _, wheel in rig.wheels do
 				wheel.spin = (wheel.spin - speed * dt / wheel.radius) % (math.pi * 2)
 				local turn = rig.car and wheel.front and rig.angle or 0
-				wheel.weld.C0 = wheel.base * CFrame.Angles(0, turn, 0) * CFrame.Angles(wheel.spin, 0, 0)
+				local bounce = rig.car and CFrame.new(0, wheel.lift, 0) or CFrame.identity -- באופנוע הגלגל זז עם המזלג והזרוע
+				wheel.weld.C0 = bounce * wheel.base * CFrame.Angles(0, turn, 0) * CFrame.Angles(wheel.spin, 0, 0)
 			end
 
 			-- אור בלם, פנסים, צ'קלקה והתזה
@@ -1083,6 +1359,11 @@ do
 			local slowing = gain < -12
 			rig.gain += (gain - rig.gain) * math.min(dt * 10, 1)
 			updateSounds(rig.sounds, model, rider, speed, rig.gain, rig.info, dt)
+			updateSprings(rig, rider, speed, dt, (rig.chassis.Position - eye).Magnitude < 110)
+			updateEffects(rig, rider, speed, raining)
+			if driving and driving.chassis == rig.chassis then
+				showSpeed(rig, speed)
+			end
 			rig.lastSpeed = speed
 			rig.brake = slowing and 0.2 or math.max(rig.brake - dt, 0)
 			for _, tail in rig.tails do
@@ -1091,8 +1372,16 @@ do
 			for _, stand in rig.stands do -- רגלית העמידה מתקפלת כשרוכבים
 				stand.Transparency = rider and 1 or 0
 			end
-			if rig.light then
-				rig.light.Enabled = rider ~= nil and raining
+			local lit = rider ~= nil and (raining or workspace:GetAttribute("Night") == true)
+			if rig.lit ~= lit then
+				rig.lit = lit
+				if rig.light then
+					rig.light.Enabled = lit
+				end
+				for _, lamp in rig.lamps do -- הפנסים עצמם זוהרים
+					lamp.part.Material = lit and Enum.Material.Neon or lamp.material
+					lamp.part.Color = lit and hex(0xfff4dc) or lamp.color
+				end
 			end
 			if rig.spray then
 				rig.spray.Enabled = raining and math.abs(speed) > 18
@@ -1155,7 +1444,7 @@ do
 		local hit = workspace:Raycast(drop.from, FALL * 110, params)
 		drop.reach = hit and (hit.Position - drop.from).Magnitude or 110
 		drop.ground = hit and hit.Position or nil
-		drop.travelled = 0
+		drop.travelled, drop.splashFor = 0, 0
 		drop.active = true
 	end
 
@@ -1180,24 +1469,69 @@ do
 			table.insert(roads, item)
 		end
 	end
+	-- פנסי הרחוב, וקומות שבהן מישהו בבית: נדלקים בלילה
+	local streetLights, homes = {}, {}
+	local floors = 0
+	for _, item in workspace:WaitForChild("Map"):WaitForChild("City"):GetDescendants() do
+		if item.Name == "LampHead" then
+			table.insert(streetLights, item)
+		elseif item.Name == "Windows" or item.Name == "SideWindows" then
+			floors += 1
+			if floors * 7 % 5 < 2 then -- בערך 40% מהקומות
+				table.insert(homes, { part = item, color = item.Color, material = item.Material, clear = item.Transparency, warm = floors % 3 > 0 })
+			end
+		end
+	end
+	local function setNight(night)
+		workspace:SetAttribute("Night", night)
+		for _, head in streetLights do
+			local light = head:FindFirstChildOfClass("PointLight")
+			head.Material = night and Enum.Material.Neon or Enum.Material.SmoothPlastic
+			if light then
+				light.Enabled = night
+				light.Brightness, light.Range = 2.2, 34
+			end
+		end
+		for _, home in homes do
+			home.part.Material = night and Enum.Material.Neon or home.material
+			home.part.Color = night and hex(home.warm and 0xb98a4e or 0x8d8672) or home.color
+			home.part.Transparency = night and 0.15 or home.clear
+		end
+	end
+
+	-- יום, שקיעה ולילה מתחלפים לבד, באותו זמן אצל כולם
+	local DAY = {
+		day = { clock = 15.7, bright = 2.9, outdoor = 0x7a7e86, ambient = 0x5c5c62, tint = 0xffffff, air = 0xccd2da, decay = 0xdeb896, haze = 1.2, sat = 0.06, contrast = 0.1 },
+		sunset = { clock = 17.75, bright = 2.5, outdoor = 0x86757a, ambient = 0x5e5358, tint = 0xffeedd, air = 0xe9bfa0, decay = 0xe0794a, haze = 1.7, sat = 0.12, contrast = 0.12 },
+		night = { clock = 20.6, bright = 1.4, outdoor = 0x3b4668, ambient = 0x2b3044, tint = 0xdfe6ff, air = 0x2c3856, decay = 0x141b30, haze = 0.8, sat = 0.08, contrast = 0.12 },
+	}
+	local function partOfDay()
+		local minutes = workspace:GetServerTimeNow() / 60 % (Config.Day.DayMinutes + Config.Day.SunsetMinutes + Config.Day.NightMinutes)
+		return minutes < Config.Day.DayMinutes and "day" or minutes < Config.Day.DayMinutes + Config.Day.SunsetMinutes and "sunset" or "night"
+	end
+	local current
 	local function refreshWeather(instant)
 		local rain = workspace:GetAttribute("Rain") == true
-		local info = TweenInfo.new(instant and 0.1 or 6)
+		current = partOfDay()
+		local look = DAY[current]
+		local night = current == "night"
+		setNight(night)
+		local info = TweenInfo.new(instant and 0.1 or 8)
 		local function go(item, goal)
 			if item then
 				TweenService:Create(item, info, goal):Play()
 			end
 		end
 		go(Lighting, {
-			ClockTime = rain and 17.4 or 15.7, Brightness = rain and 1.3 or 2.9,
-			OutdoorAmbient = rain and hex(0x5f6d8c) or hex(0x7a7e86), Ambient = rain and hex(0x4d566e) or hex(0x5c5c62),
+			ClockTime = rain and not night and 17.4 or look.clock, Brightness = rain and 1.3 or look.bright,
+			OutdoorAmbient = hex(rain and not night and 0x5f6d8c or look.outdoor), Ambient = hex(rain and not night and 0x4d566e or look.ambient),
 		})
 		go(tint, {
-			TintColor = rain and hex(0xc8d6ff) or WHITE, Saturation = rain and -0.2 or 0.03, Contrast = rain and 0.08 or 0.07,
+			TintColor = hex(rain and 0xc8d6ff or look.tint), Saturation = rain and -0.15 or look.sat, Contrast = rain and 0.08 or look.contrast,
 		})
 		go(atmosphere, {
-			Color = rain and hex(0x7f90b8) or hex(0xccd2da), Decay = rain and hex(0x2c3a63) or hex(0xdeb896),
-			Density = rain and 0.36 or 0.3, Haze = rain and 2.2 or 1.2,
+			Color = hex(rain and not night and 0x7f90b8 or look.air), Decay = hex(rain and not night and 0x2c3a63 or look.decay),
+			Density = rain and 0.36 or 0.3, Haze = rain and 2.2 or look.haze,
 		})
 		go(clouds, { Cover = rain and 0.92 or 0.45, Density = rain and 0.85 or 0.4, Color = rain and hex(0x59658a) or WHITE })
 		for _, road in roads do
@@ -1208,6 +1542,13 @@ do
 		refreshWeather(false)
 	end)
 	refreshWeather(true)
+	task.spawn(function()
+		while task.wait(5) do
+			if partOfDay() ~= current then
+				refreshWeather(false)
+			end
+		end
+	end)
 
 	RunService.RenderStepped:Connect(function(dt)
 		dt = math.min(dt, 0.1)
@@ -1229,7 +1570,7 @@ do
 				drop.travelled += drop.speed * dt
 				if drop.travelled >= drop.reach then
 					drop.active = false
-					drop.delay = 0.1 + math.random() * 0.25
+					drop.delay = 0.2 + math.random() * 0.2
 					drop.splashFor = drop.ground and 0.2 or 0
 				end
 			else
