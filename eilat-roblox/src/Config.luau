@@ -65,6 +65,27 @@ Config.Charges = {
 	{ Text = "רצח", Minutes = 5 },
 }
 
+-- דוחות ששוטר נותן בפאנל המשטרה, והסכום של כל אחד
+Config.Fines = {
+	{ Text = "מהירות מופרזת", Amount = 250 },
+	{ Text = "נהיגה מסוכנת", Amount = 500 },
+	{ Text = "נסיעה בלי קסדה", Amount = 150 },
+	{ Text = "נסיעה על המדרכה", Amount = 150 },
+	{ Text = "חניה במקום אסור", Amount = 100 },
+	{ Text = "רעש והפרעה לציבור", Amount = 100 },
+	{ Text = "אי ציות לשוטר", Amount = 400 },
+	{ Text = "נשק שלוף ברחוב", Amount = 600 },
+}
+Config.FineRange = 30 -- כמה קרוב השוטר צריך להיות
+Config.FineEvery = 20 -- שניות בין דוח לדוח לאותו שחקן
+
+-- קריאות לשוטרים. חוץ מהדיווחים בטלפון, ירי ופגיעה באדם פותחים קריאה לבד
+Config.Calls = {
+	Max = 12, Seconds = 300, -- קריאה שאף אחד לא סגר נעלמת אחרי 5 דקות
+	AutoEvery = 45, -- שניות בין קריאות אוטומטיות על אותו שחקן
+	Backup = "שוטר צריך תגבורת",
+}
+
 -- מזג אוויר: המשחק מתחיל בגשם, ואז מתחלף לבד. אדמין יכול להחליף בפאנל.
 Config.Rain = {
 	StartWithRain = true,
@@ -136,6 +157,24 @@ Config.SirenSounds = {
 	phaser = { Id = 9119165419, From = 15.4, To = 18.2, Speed = 2 },
 	horn = { Id = 9114075938, From = 1.1, To = 2.09 },
 }
+
+-- הקלטות מנוע אמיתיות מאותו מקום, לרכב שלא העלו לו קובץ. Gain: כמה להגביר
+do
+	local bike = { Id = 9114895897, From = 38.09, To = 41.59, Speed = 1.15, Gain = 1.3 }
+	local car = { Id = 9112734366, From = 15.99, To = 25.99, Speed = 1.7, Gain = 2.2 }
+	local electric = { Id = 9125699768, From = 7.99, To = 10.49, Speed = 1.5, Gain = 1.8 }
+	local function slower(sound, speed)
+		local copy = table.clone(sound)
+		copy.Speed = speed
+		return copy
+	end
+	Config.EngineSounds = {
+		inoko_run = slower(electric, 1.7), nami_run = electric, soron_run = slower(electric, 1.3),
+		tmaxa_run = slower(bike, 0.95), police_run = bike, bike_idle = slower(bike, 0.36),
+		policecar_run = car, car_idle = slower(car, 0.5),
+		skid = { Id = 9120399191, From = 0.59, To = 2.19, Speed = 1, Gain = 1.8 },
+	}
+end
 
 -- מצבי הסירנה, לפי סדר הכפתורים
 Config.Sirens = {

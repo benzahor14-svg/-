@@ -33,6 +33,7 @@ local arrests = {} -- [player] = { officer, at, charge }
 local vehicles = {} -- [player] = model
 local lastSpawn, lastShot, requestCount = {}, {}, {}
 local lastMessage, lastReport, lastSave = {}, {}, {}
+local lastFine, lastCrime = {}, {}
 local dirty = {} -- [player] = true כשקרה משהו חשוב שצריך לשמור בקרוב
 local restored = {} -- [player] = true אחרי שהוחזר למקום שבו עצר
 
@@ -102,7 +103,7 @@ end
 local function newProfile()
 	return {
 		money = Config.StartMoney, vehicles = {}, weapons = {}, police = false, jail = 0,
-		ammo = {}, inbox = {}, log = {}, wallpaper = 1, upgrades = {},
+		ammo = {}, inbox = {}, log = {}, wallpaper = 1, upgrades = {}, record = {},
 		-- at = המקום והבריאות, car = הרכב שהיה בחוץ
 	}
 end
@@ -638,6 +639,70 @@ local function onCharacter(player, character)
 	end
 end
 
+------------------------------------------------------------------ קריאות למשטרה
+local calls, callCount = {}, 0
+
+-- שולח לכל השוטרים את הרשימה. new = מספר הקריאה שרק נפתחה, כדי שיקפוץ באנר
+local function callList()
+	local list = {}
+	for i, call in calls do
+		local units = {}
+		for officer in call.units do
+			table.insert(units, officer.UserId)
+		end
+		list[i] = { id = call.id, text = call.text, by = call.by, x = call.x, z = call.z, at = call.at, units = units }
+	end
+	return list
+end
+local function pushCalls(new, except)
+	local list = callList()
+	for player, data in profiles do
+		if data.police then
+			Push:FireClient(player, "calls", { list = list, new = player ~= except and new or nil })
+		end
+	end
+end
+local function officersOnline(except)
+	local count = 0
+	for player, data in profiles do
+		if data.police and player ~= except then
+			count += 1
+		end
+	end
+	return count
+end
+local function addCall(text, by, position, caller)
+	callCount += 1
+	table.insert(calls, { id = callCount, text = text, by = by, x = position.X, z = position.Z, at = workspace:GetServerTimeNow(), caller = caller, units = {} })
+	while #calls > Config.Calls.Max do
+		table.remove(calls, 1)
+	end
+	pushCalls(callCount, caller)
+end
+-- ירי או פגיעה באדם: עוברי אורח מתקשרים למשטרה
+local function crime(player, text, urgent)
+	local root, last = rootOf(player), lastCrime[player]
+	if not root or profiles[player].police or (last and os.clock() - last.at < Config.Calls.AutoEvery and not (urgent and not last.urgent)) then
+		return
+	end
+	lastCrime[player] = { at = os.clock(), urgent = urgent }
+	addCall(text, "עוברי אורח", root.Position)
+end
+local function leaveCalls(player) -- שוטר שיצא או הפסיק להיות שוטר
+	local changed = false
+	for _, call in calls do
+		if call.units[player] then
+			call.units[player], changed = nil, true
+		end
+		if call.caller == player then
+			call.caller = nil
+		end
+	end
+	if changed then
+		pushCalls()
+	end
+end
+
 ------------------------------------------------------------------ מעצר
 local function release(player)
 	arrests[player] = nil
@@ -653,6 +718,9 @@ local function sendToJail(player)
 	end
 	arrests[player] = nil
 	data.jail = arrest.charge.Minutes * 60
+	if arrest.charge.Text then
+		addTo(data.record, { text = "מעצר: " .. arrest.charge.Text, minutes = arrest.charge.Minutes, at = os.time() }, 20)
+	end
 	dirty[player] = true
 	local humanoid = humanoidOf(player)
 	if humanoid then
@@ -1087,8 +1155,11 @@ function actions.setPolice(player, payload)
 		vehicles[target]:Destroy()
 		vehicles[target] = nil
 	end
+	if not profiles[target].police then
+		leaveCalls(target)
+	end
 	applyState(target)
-	notify(target, payload.value == true and "מונית לשוטר! האזיקים אצלך למטה" or "אתה כבר לא שוטר")
+	notify(target, payload.value == true and "מונית לשוטר! פאנל המשטרה נפתח במקש K" or "אתה כבר לא שוטר")
 	return { ok = true }
 end
 
@@ -1278,8 +1349,8 @@ function actions.server(player, payload)
 	elseif act == "clearCars" then
 		local count = 0
 		for target, model in table.clone(vehicles) do
-			local passenger = model:FindFirstChild("PassengerSeat")
-			if not (model.DriverSeat.Occupant or passenger and passenger.Occupant) then
+			local passenger, driver = model:FindFirstChild("PassengerSeat"), model:FindFirstChild("DriverSeat")
+			if not (driver and driver.Occupant or passenger and passenger.Occupant) then
 				model:Destroy()
 				vehicles[target] = nil
 				count += 1
@@ -1490,18 +1561,109 @@ function actions.report(player, payload)
 	if os.clock() - (lastReport[player] or -1000) < Config.Phone.ReportEvery then
 		return { ok = false, message = "כבר פנית למוקד, חכה קצת" }
 	end
-	local officers = 0
-	for other, data in profiles do
-		if data.police and other ~= player then
-			officers += 1
-			deliver(other, { id = 0, name = "מוקד 100", text = text .. " · דיווח של " .. fullName(player), at = os.time(), x = root.Position.X, z = root.Position.Z })
+	lastReport[player] = os.clock()
+	addCall(text, fullName(player), root.Position, player)
+	if officersOnline(player) == 0 then
+		return { ok = true, message = "הקריאה נרשמה. כרגע אין שוטרים בעיר, היא תחכה להם" }
+	end
+	return { ok = true, message = "הקריאה נשלחה לשוטרים עם המיקום שלך" }
+end
+
+------------------------------------------------------------------ פאנל המשטרה
+local function onDuty(player)
+	return profiles[player].police and isFree(player)
+end
+
+function actions.policeData(player)
+	if not profiles[player].police then
+		return { ok = false, message = "הפאנל לשוטרים בלבד" }
+	end
+	return { ok = true, calls = callList() }
+end
+
+-- act: take = אני בדרך, leave = ביטול, done = הקריאה טופלה
+function actions.call(player, payload)
+	if type(payload) ~= "table" or not onDuty(player) then
+		return { ok = false, message = "אי אפשר עכשיו" }
+	end
+	for i, call in calls do
+		if call.id == payload.id then
+			if payload.act == "take" and not call.units[player] then
+				for _, other in calls do -- שוטר מטפל בקריאה אחת בכל פעם
+					other.units[player] = nil
+				end
+				call.units[player] = true
+				if call.caller and call.caller ~= player and profiles[call.caller] then
+					notify(call.caller, fullName(player) .. " בדרך אליך")
+				end
+			elseif payload.act == "leave" and call.units[player] then
+				call.units[player] = nil
+			elseif payload.act == "done" and call.units[player] then
+				table.remove(calls, i)
+				if call.caller and call.caller ~= player and profiles[call.caller] then
+					notify(call.caller, "המשטרה סיימה לטפל בקריאה שלך")
+				end
+			else
+				return { ok = false }
+			end
+			pushCalls()
+			return { ok = true }
 		end
 	end
-	if officers == 0 then
-		return { ok = false, message = "אין כרגע שוטרים פנויים" }
+	return { ok = false, message = "הקריאה כבר נסגרה" }
+end
+
+function actions.backup(player)
+	local root = rootOf(player)
+	if not onDuty(player) or not root then
+		return { ok = false, message = "אי אפשר עכשיו" }
+	end
+	if os.clock() - (lastReport[player] or -1000) < 15 then
+		return { ok = false, message = "כבר קראת לתגבורת" }
 	end
 	lastReport[player] = os.clock()
-	return { ok = true, message = "הדיווח נשלח לשוטרים עם המיקום שלך" }
+	addCall(Config.Calls.Backup, fullName(player), root.Position, player)
+	return { ok = true, message = officersOnline(player) > 0 and "כל השוטרים קיבלו את המיקום שלך" or "אין עוד שוטרים מחוברים כרגע" }
+end
+
+-- התיק של אזרח: דוחות ומעצרים קודמים
+function actions.record(player, payload)
+	local target = targetFrom(payload)
+	if not profiles[player].police or not target or not profiles[target] then
+		return { ok = false }
+	end
+	return { ok = true, record = profiles[target].record }
+end
+
+function actions.fine(player, payload)
+	local target = targetFrom(payload)
+	local fine = type(payload) == "table" and Config.Fines[payload.fine]
+	if not onDuty(player) then
+		return { ok = false, message = "רק שוטר יכול לתת דוח" }
+	elseif not target or target == player or not fine or not profiles[target] or not profiles[target].first then
+		return { ok = false, message = "בוחרים שחקן קרוב" }
+	elseif profiles[target].police then
+		return { ok = false, message = "אי אפשר לתת דוח לשוטר" }
+	elseif not near(player, target, Config.FineRange) then
+		return { ok = false, message = "השחקן רחוק מדי" }
+	elseif profiles[target].jail > 0 then
+		return { ok = false, message = "הוא כבר במעצר" }
+	elseif os.clock() - (lastFine[target] or -1000) < Config.FineEvery then
+		return { ok = false, message = "הוא קיבל דוח ממש עכשיו, חכה קצת" }
+	end
+	lastFine[target] = os.clock()
+	local data = profiles[target]
+	local paid = math.min(fine.Amount, data.money) -- אף פעם לא יורדים מתחת לאפס
+	data.money -= paid
+	addTo(data.log, { text = "דוח: " .. fine.Text, amount = -paid, at = os.time() }, 20)
+	addTo(data.record, { text = "דוח: " .. fine.Text, amount = fine.Amount, at = os.time() }, 20)
+	dirty[target] = true
+	publish(target)
+	Push:FireClient(target, "ticket", {
+		name = fullName(target), idNumber = target:GetAttribute("IdNumber"), officer = fullName(player), text = fine.Text, amount = fine.Amount, paid = paid,
+	})
+	Push:FireClient(target, "phone")
+	return { ok = true, message = fullName(target) .. " קיבל דוח: ₪" .. paid }
 end
 
 function actions.torch(player, payload)
@@ -1611,10 +1773,12 @@ Shoot.OnServerEvent:Connect(function(player, aim)
 	else
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = { character, vehicles[player] }
+		local seat = (humanoidOf(player) :: Humanoid).SeatPart -- לא לפגוע ברכב שיושבים בו, גם כנוסע
+		params.FilterDescendantsInstances = { character, vehicles[player] or seat and seat.Parent, seat and seat.Parent }
 		local reach = delta.Unit * weapon.Range
 		local hit = workspace:Raycast(head.Position, reach, params)
 		victim = hit and humanoidFromPart(hit.Instance)
+		crime(player, "ירי באזור")
 		Effect:FireAllClients("shot", tool, hit and hit.Position or head.Position + reach)
 	end
 	if victim and victim.Health > 0 then
@@ -1627,6 +1791,7 @@ Shoot.OnServerEvent:Connect(function(player, aim)
 		if target and victim.Health <= 0 then
 			notify(player, "הרגת את " .. fullName(target))
 			notify(target, fullName(player) .. " הרג אותך", true)
+			crime(player, "אדם נפגע, צריך משטרה דחוף", true)
 		end
 	end
 end)
@@ -1685,6 +1850,7 @@ local function closeProfile(player)
 		return
 	end
 	recordState(player)
+	leaveCalls(player)
 	if arrest and arrest.charge then
 		data.jail = arrest.charge.Minutes * 60 -- יציאה באמצע מעצר לא עוזרת
 	end
@@ -1692,7 +1858,7 @@ local function closeProfile(player)
 		vehicles[player]:Destroy()
 	end
 	local save = canSave[player]
-	for _, map in { profiles, arrests, vehicles, lastSpawn, lastShot, requestCount, lastMessage, lastReport, lastSave, dirty, restored } do
+	for _, map in { profiles, arrests, vehicles, lastSpawn, lastShot, requestCount, lastMessage, lastReport, lastSave, lastFine, lastCrime, dirty, restored } do
 		map[player] = nil
 	end
 	if save then
@@ -1739,6 +1905,10 @@ local function tick1(second)
 			data.money += data.police and Config.PolicePaycheck or Config.Paycheck
 			publish(player)
 		end
+	end
+	if calls[1] and workspace:GetServerTimeNow() - calls[1].at > Config.Calls.Seconds then
+		table.remove(calls, 1)
+		pushCalls()
 	end
 	for player, arrest in table.clone(arrests) do
 		if os.clock() - arrest.at > Config.SignSeconds then

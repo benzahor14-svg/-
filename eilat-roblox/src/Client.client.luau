@@ -7,6 +7,7 @@ local TweenService = game:GetService("TweenService")
 local PromptService = game:GetService("ProximityPromptService")
 local Debris = game:GetService("Debris")
 local Lighting = game:GetService("Lighting")
+local StarterGui = game:GetService("StarterGui")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -93,12 +94,14 @@ workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(functio
 	end
 end)
 
+local windows = {} -- כל החלונות, כדי לדעת אם משהו פתוח
 local function window(name, w, h, color)
 	local f = make("Frame", {
 		Name = name, Parent = gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(w, h), BackgroundColor3 = color or SAND, BorderSizePixel = 0, Visible = false,
 		Active = true, ZIndex = 5,
 	}, { corner(16) })
+	table.insert(windows, f)
 	return scaled(f)
 end
 
@@ -828,18 +831,369 @@ function adminPanel.build()
 	refresh()
 end
 
+------------------------------------------------------------------ פאנל המשטרה: קריאות ודוחות, לכל מי שבמשטרה
+local policePanel: any = {}
+local phone: any
+do
+	local LINE, GREEN, RED = hex(0xe6dcc6), hex(0x2f9e5b), hex(0xc8202a)
+	local list, onCall, onName = {}, nil, nil -- הקריאות הפתוחות, והקריאה שאני בדרך אליה
+	local win = window("Police", 720, 500)
+	policePanel.window = win
+	frame(win, 0, 0, 720, 58, NAVY, 16)
+	frame(win, 0, 30, 720, 28, NAVY)
+	text(win, 440, 10, 262, 38, "👮 פאנל משטרה", 24, WHITE)
+	closeButton(win)
+	local pages, tabs = {}, {}
+	local function openPage(name)
+		for id, page in pages do
+			page.Visible = id == name
+			tabs[id].BackgroundColor3 = id == name and SEA or hex(0x2c4fa8)
+		end
+	end
+	for i, tab in { { "calls", "קריאות" }, { "fines", "דוחות" } } do
+		local page = frame(win, 0, 58, 720, 442, SAND)
+		page.Name, page.BackgroundTransparency = "Page_" .. tab[1], 1
+		pages[tab[1]] = page
+		tabs[tab[1]] = button(win, 66 + (i - 1) * 138, 11, 130, 36, tab[2], NAVY, function()
+			openPage(tab[1])
+		end)
+		tabs[tab[1]].Name = "Police_" .. tab[1]
+	end
+	openPage("calls")
+
+	local function distanceTo(x, z)
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		return root and math.floor((Vector3.new(x, root.Position.Y, z) - root.Position).Magnitude) or 0
+	end
+	local function scroller(parent, x, y, w, h)
+		return make("ScrollingFrame", {
+			Name = "List", Parent = parent, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundTransparency = 1,
+			BorderSizePixel = 0, ScrollBarThickness = 5, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		}, { make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	end
+
+	---- קריאות
+	local summary = text(pages.calls, 290, 10, 416, 38, "", 17, INK)
+	button(pages.calls, 14, 10, 250, 38, "🆘 לקרוא לתגבורת", RED, function()
+		ask("backup")
+	end)
+	local callRows = scroller(pages.calls, 14, 58, 692, 374)
+	local meters = {} -- תוויות המרחק והזמן, מתעדכנות בלי לבנות את הרשימה מחדש
+	local function tellMeters()
+		for _, item in meters do
+			local minutes = math.floor((workspace:GetServerTimeNow() - item.call.at) / 60)
+			item.label.Text = "📍 " .. distanceTo(item.call.x, item.call.z) .. " מטר  ·  " .. (minutes < 1 and "עכשיו" or "לפני " .. minutes .. " דק'") .. "  ·  " .. item.call.by
+		end
+	end
+	local function take(call)
+		if ask("call", { id = call.id, act = "take" }).ok then
+			onCall, onName = call.id, call.text
+			phone.route(call.text, call.x, call.z)
+			win.Visible = false
+		end
+	end
+	local function drop()
+		if onCall then
+			onCall = nil
+			phone.stopRoute(onName) -- רק אם הניווט עדיין לקריאה הזאת
+		end
+	end
+	local function showCalls()
+		clear(callRows)
+		table.clear(meters)
+		summary.Text = #list == 0 and "אין קריאות פתוחות" or "קריאות פתוחות: " .. #list
+		tabs.calls.Text = #list == 0 and "קריאות" or "קריאות (" .. #list .. ")"
+		for i, call in list do
+			local mine = table.find(call.units, player.UserId) ~= nil
+			local row = frame(callRows, 0, 0, 680, 76, mine and hex(0xdff3e6) or WHITE, 12)
+			row.LayoutOrder, row.Name = -i, "Call_" .. call.id -- החדשה למעלה
+			frame(row, 672, 12, 4, 52, #call.units > 0 and GREEN or RED, 2)
+			text(row, 300, 6, 362, 28, call.text, 19, INK)
+			table.insert(meters, { call = call, label = text(row, 260, 33, 402, 20, "", 13, GREY, "Right", true) })
+			local names = {}
+			for _, id in call.units do
+				local officer = Players:GetPlayerByUserId(id)
+				table.insert(names, officer and tostring(officer:GetAttribute("RpName") or officer.DisplayName) or "שוטר")
+			end
+			text(row, 260, 52, 402, 20, #names > 0 and "בדרך: " .. table.concat(names, ", ") or "עוד אף אחד לא בדרך", 13, #names > 0 and GREEN or RED)
+			if mine then
+				button(row, 10, 16, 116, 44, "✓ טופל", GREEN, function()
+					ask("call", { id = call.id, act = "done" })
+				end)
+				button(row, 134, 16, 100, 44, "לבטל", GREY, function()
+					ask("call", { id = call.id, act = "leave" })
+				end)
+			else
+				button(row, 10, 16, 224, 44, "🚓 אני בדרך", NAVY, function()
+					take(call)
+				end)
+			end
+		end
+		if #list == 0 then
+			text(callRows, 0, 0, 680, 120, "הכול שקט בעיר. כשמישהו יתקשר למוקד 100 או יהיה ירי, תקפוץ לך התראה.", 17, GREY, "Center", true)
+		end
+		tellMeters()
+	end
+
+	---- התראה על קריאה חדשה, גם כשהפאנל סגור
+	local alert
+	local function ring(call)
+		if alert then
+			alert:Destroy()
+		end
+		local box = scaled(make("Frame", {
+			Name = "CallAlert", Parent = gui, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 60), Size = UDim2.fromOffset(500, 104),
+			BackgroundColor3 = NAVY, BorderSizePixel = 0, ZIndex = 25, Active = true,
+		}, { corner(14), make("UIStroke", { Color = RED, Thickness = 3 }) }))
+		alert = box
+		toasts.Position = UDim2.new(0.5, 0, 0, 60 + 114 * currentScale()) -- ההודעות הקטנות יורדות מתחת להתראה
+		box.Destroying:Connect(function()
+			if alert == box then
+				alert = nil
+				toasts.Position = UDim2.new(0.5, 0, 0, 64)
+			end
+		end)
+		text(box, 14, 8, 472, 28, "🚨 קריאה: " .. call.text, 20, WHITE)
+		text(box, 200, 38, 286, 22, "📍 " .. distanceTo(call.x, call.z) .. " מטר ממך", 14, hex(0xbfd0f5), "Right", true)
+		text(box, 200, 62, 286, 22, "מדווח: " .. call.by, 14, hex(0xbfd0f5), "Right", true)
+		button(box, 12, 50, 130, 42, "🚓 אני בדרך", GREEN, function()
+			box:Destroy()
+			take(call)
+		end)
+		button(box, 150, 50, 42, 42, "X", GREY, function()
+			box:Destroy()
+		end)
+		Debris:AddItem(box, 12)
+		-- צפצוף קשר: שלושה צלילים
+		for i, pitch in { 1.5, 2, 1.5 } do
+			task.delay((i - 1) * 0.16, function()
+				local beep = make("Sound", { Name = "CallBeep", Parent = gui, SoundId = "rbxasset://sounds/volume_slider.ogg", Volume = 0.8, PlaybackSpeed = pitch })
+				beep:Play()
+				Debris:AddItem(beep, 1)
+			end)
+		end
+	end
+
+	function policePanel.calls(data)
+		list = data.list
+		local still = false
+		for _, call in list do
+			still = still or call.id == onCall and table.find(call.units, player.UserId) ~= nil
+			if call.id == data.new then
+				ring(call)
+			end
+		end
+		if not still then
+			drop()
+		end
+		showCalls()
+	end
+
+	---- דוחות
+	local side = frame(pages.fines, 488, 12, 218, 418, WHITE, 12)
+	text(side, 8, 6, 202, 28, "אזרחים קרובים", 17, INK, "Center")
+	local people = scroller(side, 8, 40, 202, 370)
+	local detail = frame(pages.fines, 14, 12, 462, 418, SAND)
+	detail.Name, detail.BackgroundTransparency = "FineDetail", 1
+	local selected, shownPeople, distances = nil, "", {}
+
+	local function showDetail()
+		clear(detail)
+		local other = selected
+		if not other or other.Parent == nil then
+			text(detail, 0, 170, 462, 60, "מתקרבים לאזרח ובוחרים אותו מהרשימה", 19, GREY, "Center")
+			return
+		end
+		local head = frame(detail, 0, 0, 462, 62, WHITE, 12)
+		text(head, 170, 5, 280, 28, tostring(other:GetAttribute("RpName") or other.DisplayName), 20, INK)
+		text(head, 170, 34, 280, 22, "ת״ז " .. tostring(other:GetAttribute("IdNumber") or "-"), 14, GREY, "Right", true)
+		button(head, 10, 10, 140, 42, "🔗 לעצור", CORAL, function()
+			local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			for _, holder in { player:FindFirstChildOfClass("Backpack") or false, player.Character or false } do
+				for _, tool in holder and holder:GetChildren() or {} do
+					if humanoid and tool:IsA("Tool") and tool:GetAttribute("Kind") == "cuffs" and tool.Parent ~= player.Character then
+						humanoid:EquipTool(tool)
+						task.wait(0.25) -- שהשרת יראה את האזיקים ביד
+					end
+				end
+			end
+			if ask("cuff", { userId = other.UserId }).ok then
+				win.Visible = false
+				policePanel.arrest(other)
+			end
+		end)
+		text(detail, 6, 66, 450, 24, "על מה הדוח? לחיצה אחת והוא נשלח", 15, INK)
+		for i, fine in Config.Fines do
+			local b = button(detail, (i % 2) * 234, 94 + (i - 1) // 2 * 50, 228, 44, fine.Text .. " · ₪" .. fine.Amount, NAVY, function()
+				if ask("fine", { userId = other.UserId, fine = i }).ok and selected == other then
+					showDetail() -- התיק התעדכן
+				end
+			end)
+			b.Name, b.TextSize = "Fine_" .. i, 15
+		end
+		local history = frame(detail, 0, 298, 462, 120, WHITE, 12)
+		text(history, 12, 4, 438, 24, "התיק שלו", 15, INK)
+		local lines = text(history, 12, 28, 438, 88, "בודקים...", 14, GREY, "Right", true)
+		lines.TextYAlignment = Enum.TextYAlignment.Top
+		task.spawn(function()
+			local ok, answer = pcall(function()
+				return Request:InvokeServer("record", { userId = other.UserId })
+			end)
+			local record = ok and answer.ok and answer.record or {}
+			local rows = {}
+			for i = #record, math.max(#record - 3, 1), -1 do
+				local item = record[i]
+				table.insert(rows, item.text .. (item.amount and " · ₪" .. item.amount or item.minutes and " · " .. item.minutes .. " דק'" or ""))
+			end
+			lines.Text = #rows == 0 and "נקי. אין דוחות ואין מעצרים" or "סה״כ " .. #record .. "\n" .. table.concat(rows, "\n")
+		end)
+	end
+
+	local function showPeople()
+		local close = {}
+		for _, other in Players:GetPlayers() do
+			local root = other ~= player and other.Character and other.Character:FindFirstChild("HumanoidRootPart")
+			if root and other:GetAttribute("IdNumber") and not other:GetAttribute("IsPolice") then
+				local far = distanceTo(root.Position.X, root.Position.Z)
+				if far <= Config.FineRange then
+					table.insert(close, { player = other, far = far })
+				end
+			end
+		end
+		table.sort(close, function(a, b)
+			return a.player.UserId < b.player.UserId -- סדר קבוע, שהכפתורים לא יקפצו מתחת לאצבע
+		end)
+		local key = tostring(selected and selected.UserId)
+		for _, item in close do
+			key ..= "," .. item.player.UserId
+		end
+		if key ~= shownPeople then
+			shownPeople = key
+			clear(people)
+			table.clear(distances)
+			for i, item in close do
+				local other, on = item.player, item.player == selected
+				local row = button(people, 0, 0, 194, 50, "", on and SEA or LINE, function()
+					selected = other
+					showPeople()
+					showDetail()
+				end)
+				row.Name, row.LayoutOrder = "Near_" .. other.UserId, i
+				text(row, 8, 4, 178, 24, tostring(other:GetAttribute("RpName") or other.DisplayName), 16, on and WHITE or INK)
+				distances[other] = text(row, 8, 27, 178, 18, "", 12, on and WHITE or GREY, "Right", true)
+			end
+			if #close == 0 then
+				text(people, 0, 0, 194, 90, "אין אף אחד קרוב", 15, GREY, "Center", true)
+			end
+		end
+		for _, item in close do
+			distances[item.player].Text = item.far .. " מטר ממך"
+		end
+	end
+
+	function policePanel.hide()
+		win.Visible = false
+	end
+	function policePanel.toggle()
+		win.Visible = not win.Visible
+	end
+	local police
+	local opener
+	function policePanel.refresh() -- נקרא כשמשהו אצל השחקן משתנה
+		local now = player:GetAttribute("IsPolice") == true
+		if opener then
+			opener.Position = UDim2.fromOffset(0, player:GetAttribute("IsAdmin") and 260 or 208)
+		end
+		if now == police then
+			return
+		end
+		police = now
+		if not opener then
+			opener = button(policePanel.status, 0, 208, 170, 44, "👮 משטרה (K)", hex(0xc8202a), policePanel.toggle)
+			opener.Name = "PoliceButton"
+		end
+		opener.Position = UDim2.fromOffset(0, player:GetAttribute("IsAdmin") and 260 or 208)
+		opener.Visible = now
+		if not now then
+			win.Visible = false
+			list = {}
+			drop()
+			if alert then
+				alert:Destroy()
+			end
+		else
+			task.spawn(function() -- קריאות שנפתחו לפני שנכנסתי
+				local ok, answer = pcall(function()
+					return Request:InvokeServer("policeData")
+				end)
+				if ok and answer.ok then
+					policePanel.calls({ list = answer.calls })
+				end
+			end)
+		end
+	end
+	win:GetPropertyChangedSignal("Visible"):Connect(function()
+		if win.Visible then
+			cardWindow.Visible, garageWindow.Visible, upgradeWindow.Visible = false, false, false
+			adminPanel.hide()
+			phone.close()
+			showCalls()
+			showPeople()
+			showDetail()
+		end
+	end)
+	local waited = 0
+	RunService.Heartbeat:Connect(function(dt)
+		waited += dt
+		if waited > 0.5 then
+			waited = 0
+			if win.Visible then
+				tellMeters()
+				showPeople()
+			end
+		end
+	end)
+	showCalls()
+end
+policePanel.arrest = showArrest
+
+---- הדוח שהאזרח מקבל
+local ticketWindow = window("Ticket", 400, 372, hex(0xfffdf6))
+local function showTicket(info)
+	clear(ticketWindow)
+	frame(ticketWindow, 0, 0, 400, 70, NAVY, 16)
+	frame(ticketWindow, 0, 40, 400, 30, NAVY)
+	text(ticketWindow, 20, 8, 360, 32, "דוח · משטרת אילת", 23, WHITE, "Center")
+	text(ticketWindow, 20, 40, 360, 22, "מסמך של המשחק בלבד", 13, hex(0xbfd0f5), "Center", true)
+	for i, row in { { "שם", info.name }, { "מספר תעודה", info.idNumber }, { "סיבה", info.text }, { "שוטר", info.officer } } do
+		local y = 78 + (i - 1) * 38
+		text(ticketWindow, 270, y, 110, 32, row[1], 15, GREY, "Right", true)
+		text(ticketWindow, 20, y, 245, 32, tostring(row[2] or "-"), 18, INK)
+		frame(ticketWindow, 20, y + 34, 360, 1, hex(0xe2dcc8))
+	end
+	text(ticketWindow, 20, 234, 360, 38, "₪" .. info.amount, 32, hex(0xc8202a), "Center")
+	text(ticketWindow, 20, 272, 360, 24, info.paid < info.amount and "ירדו ₪" .. info.paid .. ", כל מה שהיה בחשבון" or "ירד מהחשבון", 14, GREY, "Center", true)
+	button(ticketWindow, 20, 304, 360, 50, "הבנתי", NAVY, function()
+		ticketWindow.Visible = false
+	end)
+	ticketWindow.Visible = true
+end
+
 ------------------------------------------------------------------ תצוגה קבועה
 local status = scaled(make("Frame", {
 	Name = "Status", Parent = gui, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.42, 0),
-	Size = UDim2.fromOffset(170, 264), BackgroundTransparency = 1, Visible = false,
+	Size = UDim2.fromOffset(170, 304), BackgroundTransparency = 1, Visible = false,
 }))
+if not UserInputService.TouchEnabled then -- במחשב הצ'אט של רובלוקס יושב למעלה משמאל, אז הכפתורים למטה
+	status.AnchorPoint, status.Position = Vector2.new(0, 1), UDim2.new(0, 14, 1, -14)
+end
+policePanel.status = status
 local moneyLabel = text(frame(status, 0, 0, 170, 44, INK, 12), 0, 0, 170, 44, "", 22, hex(0xffd35c), "Center")
 button(status, 0, 52, 170, 44, "הרכבים שלי", SEA, function()
 	garageWindow.Visible = not garageWindow.Visible
 	upgradeWindow.Visible = false
 	refreshGarage()
 end)
-local phone: any
 local phoneButton = button(status, 0, 104, 170, 44, "טלפון (P)", hex(0x2b2f38), function()
 	phone.toggle()
 end)
@@ -914,9 +1268,11 @@ local function refreshStatus()
 	if player:GetAttribute("IsAdmin") and not adminPanel.window then
 		adminPanel.build()
 		button(status, 0, 208, 170, 44, "🛠️ פאנל ניהול", NAVY, function()
+			policePanel.hide()
 			adminPanel.window.Visible = not adminPanel.window.Visible
 		end)
 	end
+	policePanel.refresh()
 	helmetButton.Text = player:GetAttribute("Helmet") and "להוריד קסדה (G)" or "לשים קסדה (G)"
 	local jail = player:GetAttribute("Jail") or 0
 	banner.Visible = not documentWindow.Visible and (jail > 0 or player:GetAttribute("Cuffed") == true)
@@ -955,8 +1311,27 @@ phone = require(ReplicatedStorage:WaitForChild("Phone"))({
 	onOpen = function()
 		cardWindow.Visible, garageWindow.Visible, upgradeWindow.Visible = false, false, false
 		adminPanel.hide()
+		policePanel.hide()
 	end,
 })
+
+-- טבלת השחקנים של רובלוקס עולה על חלונות פתוחים, אז מסתירים אותה כל עוד משהו פתוח
+do
+	local shown = true
+	local handset = gui:WaitForChild("Phone") :: GuiObject
+	RunService.Heartbeat:Connect(function()
+		local open = intro.Visible or handset.Visible
+		for _, win in windows do
+			open = open or win.Visible
+		end
+		if shown == open then
+			shown = not open
+			pcall(function()
+				StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, shown)
+			end)
+		end
+	end)
+end
 
 ------------------------------------------------------------------ כלים: תעודות, אזיקים, נשקים
 local function aimAt(): (Vector3, BasePart?)
@@ -1087,6 +1462,8 @@ UserInputService.InputBegan:Connect(function(input, typing)
 		phone.toggle()
 	elseif not typing and input.KeyCode == Enum.KeyCode.G and status.Visible then
 		ask("helmet")
+	elseif not typing and input.KeyCode == Enum.KeyCode.K and player:GetAttribute("IsPolice") then
+		policePanel.toggle()
 	elseif not typing and sirenPanel.Visible and input.KeyCode == Enum.KeyCode.H then
 		toggleSiren()
 	elseif not typing and sirenPanel.Visible and input.KeyCode == Enum.KeyCode.J then
@@ -1158,6 +1535,9 @@ local function stopDriving()
 		if driving.track then
 			driving.track:Stop(0.1)
 		end
+		if driving.siren then
+			driving.siren:Disconnect()
+		end
 		if driving.chassis.Parent then
 			driving.chassis.Drive.PlaneVelocity = Vector2.zero -- שהרכב לא ימשיך לבד
 			driving.chassis.Align.CFrame = CFrame.Angles(0, driving.yaw, 0)
@@ -1185,7 +1565,7 @@ local function startDriving(character, humanoid, seat)
 		sirenModel = model
 		sirenPanel.Visible = true
 		refreshSiren()
-		model:GetAttributeChangedSignal("Siren"):Connect(refreshSiren)
+		driving.siren = model:GetAttributeChangedSignal("Siren"):Connect(refreshSiren)
 	end
 	if info.Standing then
 		-- על קורקינט עומדים: מנגנים את אנימציית העמידה של הדמות במקום הישיבה
@@ -1399,6 +1779,21 @@ do
 		return hit and "rbxasset://sounds/action_jump_land.mp3" or "rbxasset://sounds/action_falling.ogg"
 	end
 
+	-- הקול הזמני של מנוע, בלי הקלטה
+	local function roughen(sound)
+		local name = sound.Name
+		if string.find(name, "_run") or string.find(name, "_idle") then
+			-- רעש רוח שהופך לנהמה של מנוע: בס, עיוות ורטט בקצב הבוכנות
+			local electric = Config.Engines[string.gsub(name, "_run", "")]
+			electric = electric and electric.Electric
+			make("EqualizerSoundEffect", { Parent = sound, LowGain = electric and -12 or 8, MidGain = electric and 6 or 2, HighGain = electric and 4 or -14, Priority = 1 })
+			if not electric then
+				make("DistortionSoundEffect", { Parent = sound, Level = 0.55, Priority = 2 })
+			end
+			basic[sound].chug = make("TremoloSoundEffect", { Parent = sound, Depth = electric and 0.35 or 0.85, Duty = 0.5, Frequency = 12, Priority = 3 })
+		end
+	end
+
 	-- קולות: כל שחקן שומע את הרכבים שקרובים אליו, לפי המהירות והגז שלהם
 	local function newSound(chassis, name, looped, reach)
 		local id = string.match(tostring(Config.Sounds[name] or ""), "%d+")
@@ -1409,7 +1804,7 @@ do
 		})
 		if not own then
 			local kind = string.match(name, "^siren_(%a+)")
-			local store = kind and Config.SirenSounds[kind]
+			local store = kind and Config.SirenSounds[kind] or Config.EngineSounds[name]
 			basic[sound] = { siren = kind, store = store, wait = 0 }
 			if store then
 				sound.SoundId = "rbxassetid://" .. store.Id
@@ -1417,15 +1812,8 @@ do
 				sound.PlaybackRegion = NumberRange.new(store.From, store.To)
 				sound.LoopRegion = NumberRange.new(store.From, store.To)
 			end
-			if string.find(name, "_run") or string.find(name, "_idle") then
-				-- רעש רוח שהופך לנהמה של מנוע: בס, עיוות ורטט בקצב הבוכנות
-				local electric = Config.Engines[string.gsub(name, "_run", "")]
-				electric = electric and electric.Electric
-				make("EqualizerSoundEffect", { Parent = sound, LowGain = electric and -12 or 8, MidGain = electric and 6 or 2, HighGain = electric and 4 or -14, Priority = 1 })
-				if not electric then
-					make("DistortionSoundEffect", { Parent = sound, Level = 0.55, Priority = 2 })
-				end
-				basic[sound].chug = make("TremoloSoundEffect", { Parent = sound, Depth = electric and 0.35 or 0.85, Duty = 0.5, Frequency = 12, Priority = 3 })
+			if not store then
+				roughen(sound)
 			end
 			sound.Destroying:Connect(function()
 				basic[sound] = nil
@@ -1453,8 +1841,8 @@ do
 		}
 	end
 
-	-- ההקלטה מהחנות לא נטענה: עוברים לצפצוף שנמצא בכל משחק, כדי שהסירנה לא תשתוק
-	local function rescueSiren(sound, dt)
+	-- ההקלטה מהחנות לא נטענה: עוברים לצפצוף שנמצא בכל משחק, כדי שהרכב לא ישתוק
+	local function rescue(sound, dt)
 		local plain = basic[sound]
 		if not plain or not plain.store or sound.IsLoaded then
 			return
@@ -1465,8 +1853,12 @@ do
 			sound:Stop()
 			sound.PlaybackRegionsEnabled = false
 			sound.SoundId = builtIn(sound.Name)
-			make("DistortionSoundEffect", { Parent = sound, Level = 0.6, Priority = 1 })
-			make("EqualizerSoundEffect", { Parent = sound, LowGain = -10, MidGain = 8, HighGain = 2, Priority = 2 })
+			if plain.siren then
+				make("DistortionSoundEffect", { Parent = sound, Level = 0.6, Priority = 1 })
+				make("EqualizerSoundEffect", { Parent = sound, LowGain = -10, MidGain = 8, HighGain = 2, Priority = 2 })
+			elseif sound.Name ~= "skid" then
+				roughen(sound)
+			end
 		end
 	end
 
@@ -1476,9 +1868,9 @@ do
 			return
 		end
 		local plain = basic[sound]
-		sound.Volume = volume
+		sound.Volume = volume * (plain and plain.store and plain.store.Gain or 1)
 		if plain and plain.store then
-			sound.PlaybackSpeed = (pitch or 1) * (plain.store.Speed or 1)
+			sound.PlaybackSpeed = math.clamp((pitch or 1) * (plain.store.Speed or 1), 0.2, 2.6)
 		elseif plain and plain.siren then
 			-- הקול הזמני: צליל אחד שהגובה שלו עולה ויורד בקצב של הסירנה
 			local sweep = SWEEP[plain.siren]
@@ -1522,9 +1914,15 @@ do
 			end
 			for name, siren in sounds.sirens do
 				if name == mode then
-					rescueSiren(siren, dt)
+					rescue(siren, dt)
 				end
 				setSound(siren, name == mode and Config.SoundVolume.Siren or 0, shift)
+			end
+		end
+		if rider then
+			rescue(sounds.run, dt)
+			if sounds.idle then
+				rescue(sounds.idle, dt)
 			end
 		end
 		if not rider then
@@ -1741,6 +2139,9 @@ do
 		local sliding = rider ~= nil and material ~= nil and not sand and (rig.gain < -rig.info.Brake * 0.75 and fast > 14 or rig.gain > rig.info.Accel * 0.8 and fast > 1 and fast < 13)
 		for _, trail in effects.trails do
 			trail.Enabled = sliding and not raining
+		end
+		if sliding then
+			rescue(rig.sounds.skid, 1 / 60)
 		end
 		local skid = sliding and Config.SoundVolume.Skid * (raining and 0.3 or 1) * math.clamp(fast / 40, 0.35, 1) or 0
 		rig.skid += (skid - rig.skid) * 0.3
@@ -2239,19 +2640,32 @@ do
 end
 
 ------------------------------------------------------------------ דמות
+-- אחרי מוות מגיע תיק חדש, לפעמים רק אחרי הדמות. לכן מקשיבים גם לשחקן עצמו
+local watched = setmetatable({}, { __mode = "k" })
+local function watchTools(holder)
+	if watched[holder] then
+		return
+	end
+	watched[holder] = true
+	holder.ChildAdded:Connect(setupTool)
+	for _, item in holder:GetChildren() do
+		setupTool(item)
+	end
+end
+player.ChildAdded:Connect(function(item)
+	if item:IsA("Backpack") then
+		watchTools(item)
+	end
+end)
+
 local function onCharacter(character)
 	refreshIntro()
 	stopDriving()
 	ammoLabel.Visible = false
 	PromptService.Enabled = true
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
-	local backpack = player:WaitForChild("Backpack")
-	for _, holder in { backpack, character } do
-		holder.ChildAdded:Connect(setupTool)
-		for _, item in holder:GetChildren() do
-			setupTool(item)
-		end
-	end
+	watchTools(character)
+	watchTools(player:WaitForChild("Backpack"))
 	humanoid.Seated:Connect(function(active, seat)
 		stopDriving()
 		PromptService.Enabled = not active
@@ -2287,7 +2701,12 @@ Push.OnClientEvent:Connect(function(kind, data)
 		garageWindow.Visible = false
 		upgradeWindow.Visible = false
 		adminPanel.hide()
+		policePanel.hide()
 		showDocument(data)
+	elseif kind == "calls" then
+		policePanel.calls(data)
+	elseif kind == "ticket" then
+		showTicket(data)
 	elseif kind == "announce" then
 		local old = gui:FindFirstChild("News")
 		if old then

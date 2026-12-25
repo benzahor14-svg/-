@@ -162,8 +162,8 @@ return function(kit)
 
 	------------------------------------------------------------ ניווט: סימון בעולם
 	local target
-	local function stopRoute()
-		if target then
+	local function stopRoute(name)
+		if target and (not name or target.name == name) then
 			target.part:Destroy()
 			target = nil
 		end
@@ -628,6 +628,7 @@ return function(kit)
 		end
 		shell.Visible = false
 	end
+	phone.route, phone.stopRoute = routeTo, stopRoute
 	function phone.toggle()
 		if shell.Visible then
 			phone.close()

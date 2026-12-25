@@ -279,9 +279,13 @@ local services = {}
 for _, name in { "Lighting", "Workspace", "ReplicatedStorage", "ServerStorage", "Teams", "ServerScriptService" } do
 	services[name] = convert(real:GetService(name))
 end
-for _, name in { "Players", "ProximityPromptService", "PhysicsService", "RunService", "UserInputService", "TweenService", "Debris", "TextService", "DataStoreService" } do
+for _, name in { "Players", "ProximityPromptService", "PhysicsService", "RunService", "UserInputService", "TweenService", "Debris", "TextService", "DataStoreService", "StarterGui" } do
 	services[name] = new(name)
 end
+local coreShown
+rawset(services.StarterGui, "SetCoreGuiEnabled", function(_, kind, on)
+	coreShown = on
+end)
 local workspace, players = services.Workspace, services.Players
 workspace.CurrentCamera = new("Camera")
 workspace.CurrentCamera.FieldOfView = 70
@@ -649,7 +653,7 @@ do -- קפיצים
 	rayHit.Position += roblox.Vector3.new(0, 0.15, 0)
 	frames(120)
 	check("גלגל על מדרכה עולה והמרכב כמעט לא", vehicle.Body.Weld.C0.Position.Y > -sag + 0.1)
-	check("בלי קבצים שומעים קול מובנה של רובלוקס", string.find(chassis.suspension.SoundId, "rbxasset://sounds/") and string.find(chassis.skid.SoundId, "rbxasset://sounds/"))
+	check("בלי קבצים שומעים קול מובנה או הקלטה מהחנות", string.find(chassis.suspension.SoundId, "rbxasset://sounds/") and chassis.skid.SoundId == "rbxassetid://" .. Config.EngineSounds.skid.Id)
 	rayHit = nil
 	chassis.AssemblyLinearVelocity = cruise
 	frames(20)
@@ -1131,9 +1135,79 @@ check("ההרים לא נכנסים לעיר", voxels.city == 0)
 check("ההרים הפשוטים נמחקים אחרי הבנייה", workspace.Map:FindFirstChild("Hills") == nil)
 advance(1.1)
 r = shared.Request.OnServerInvoke(guest, "report", { index = 1 })
-check("דיווח למוקד מגיע לשוטר", r.ok)
+local callId = shared.Request.OnServerInvoke(admin, "policeData").calls
+callId = callId[#callId].id
+check("דיווח למוקד מגיע לשוטר", r.ok and ui(admin, "CallAlert") ~= nil and ui(admin, "Call_" .. callId) ~= nil and ui(guest, "CallAlert") == nil)
 r = shared.Request.OnServerInvoke(guest, "report", { index = 1 })
 check("אי אפשר להציף את המוקד", r.ok == false)
+do -- פאנל המשטרה: קריאות ודוחות
+	local function ask(p, name, payload)
+		advance(1.1)
+		return shared.Request.OnServerInvoke(p, name, payload)
+	end
+	check("כפתור הפאנל רק אצל שוטר", ui(admin, "PoliceButton").Visible and ui(guest, "PoliceButton").Visible == false)
+	snap(admin, "police_alert")
+	guest.Character:PivotTo(roblox.CFrame.new(120, 3, 14))
+	admin.Character:PivotTo(roblox.CFrame.new(90, 3, 14))
+	check("אזרח לא רואה קריאות ולא מטפל בהן", not ask(guest, "policeData").ok and not ask(guest, "call", { id = callId, act = "take" }).ok)
+	local function find()
+		for _, call in ask(admin, "policeData").calls do
+			if call.id == callId then return call end
+		end
+		return nil
+	end
+	press(admin, "CallAlert", "אני בדרך")
+	check("שוטר לוקח קריאה ומקבל ניווט", workspace:FindFirstChild("RouteMark") ~= nil and ui(admin, "CallAlert") == nil and #find().units == 1)
+	local called = ask(admin, "backup")
+	check("תגבורת פותחת קריאה, ולא פעמיים ברצף", called.ok and ask(admin, "policeData").calls[#ask(admin, "policeData").calls].text == Config.Calls.Backup and not ask(admin, "backup").ok)
+	press(admin, "Status", "משטרה (K)")
+	check("הפאנל נפתח", ui(admin, "Police").Visible)
+	services.RunService.Heartbeat:Fire(0.6)
+	check("טבלת השחקנים מוסתרת כשחלון פתוח", coreShown == false)
+	snap(admin, "police_calls")
+	press(admin, "Call_" .. callId, "טופל")
+	check("קריאה שטופלה נעלמת והניווט נגמר", ui(admin, "Call_" .. callId) == nil and workspace:FindFirstChild("RouteMark") == nil and find() == nil)
+	-- דוח
+	ui(admin, "Police_fines").Activated:Fire()
+	services.RunService.Heartbeat:Fire(0.6)
+	ui(admin, "Near_2").Activated:Fire()
+	local had = guest:GetAttribute("Money")
+	ui(admin, "Fine_2").Activated:Fire()
+	local cost = Config.Fines[2].Amount
+	check("דוח בלחיצה: הכסף יורד והאזרח רואה את הדוח", guest:GetAttribute("Money") == had - cost and ui(guest, "Ticket").Visible)
+	snap(admin, "police_fines")
+	snap(guest, "ticket")
+	check("לא נותנים שני דוחות ברצף", not ask(admin, "fine", { userId = 2, fine = 1 }).ok)
+	advance(21)
+	check("אזרח, דוח לא קיים ודוח לעצמי נדחים", not ask(guest, "fine", { userId = 1, fine = 1 }).ok and not ask(admin, "fine", { userId = 2, fine = 99 }).ok
+		and not ask(admin, "fine", { userId = 2 }).ok and not ask(admin, "fine", { userId = 1, fine = 1 }).ok and not ask(guest, "record", { userId = 1 }).ok)
+	guest.Character:PivotTo(roblox.CFrame.new(190, 3, 14))
+	check("אי אפשר לתת דוח מרחוק", not ask(admin, "fine", { userId = 2, fine = 1 }).ok)
+	guest.Character:PivotTo(roblox.CFrame.new(92, 3, 14))
+	local left = guest:GetAttribute("Money")
+	shared.Request.OnServerInvoke(admin, "manage", { act = "takeMoney", userId = 2, amount = left })
+	check("הכסף לא יורד מתחת לאפס", ask(admin, "fine", { userId = 2, fine = 8 }).ok and guest:GetAttribute("Money") >= 0 and guest:GetAttribute("Money") < 600)
+	shared.Request.OnServerInvoke(admin, "giveMoney", { userId = 2, amount = left })
+	check("התיק נשמר", #ask(admin, "record", { userId = 2 }).record >= 2)
+	-- ירי של אזרח פותח קריאה, ירי של שוטר לא
+	local count = #ask(admin, "policeData").calls
+	local gun = equip(guest, "אקדח")
+	shared.Shoot.OnServerEvent:Fire(guest, roblox.Vector3.new(300, 5, 200))
+	advance(1.1)
+	shared.Shoot.OnServerEvent:Fire(guest, roblox.Vector3.new(300, 5, 200))
+	check("ירי פותח קריאה אחת בלבד", gun ~= nil and #ask(admin, "policeData").calls == count + 1)
+	shared.Request.OnServerInvoke(admin, "setPolice", { userId = 1, value = false })
+	check("מי שהפסיק להיות שוטר מאבד את הפאנל", not ui(admin, "PoliceButton").Visible and not ui(admin, "Police").Visible and not ask(admin, "policeData").ok)
+	shared.Request.OnServerInvoke(admin, "setPolice", { userId = 1, value = true })
+	advance(Config.Calls.Seconds + 5)
+	check("קריאות ישנות נעלמות", #ask(admin, "policeData").calls == 0)
+	shared.Shoot.OnServerEvent:Fire(guest, "reload")
+	advance(4)
+	equip(guest, "טלפון")
+	ui(guest, "Ticket").Visible, ui(admin, "Police").Visible = false, false
+	services.RunService.Heartbeat:Fire(0.6)
+	check("והטבלה חוזרת כשסוגרים", coreShown == true)
+end
 r = shared.Request.OnServerInvoke(guest, "torch", { value = true })
 check("הפנס נדלק", r.ok and guest.Character:FindFirstChild("טלפון").Handle.Torch.Enabled == true)
 shared.Request.OnServerInvoke(guest, "setWallpaper", { index = 3 })
