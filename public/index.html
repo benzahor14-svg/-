@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>קישור להורדה ישירה</title>
+  <meta name="description" content="מעלים קובץ ומקבלים קישור קצר. מי שמקליד אותו, הקובץ יורד אליו למחשב.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23143a5a'/><path d='M16 6v13m-6-6 6 6 6-6M8 25h16' stroke='%23ffd84a' stroke-width='3.5' fill='none'/></svg>">
+  <link rel="stylesheet" href="/build/style.css">
+</head>
+<body>
+  <main>
+    <h1>מקלידים את הכתובת, והקובץ יורד למחשב</h1>
+    <p class="lead">העלו קובץ וקבלו קישור קצר. אפשר להקליד אותו בכל דפדפן, וההורדה מתחילה מיד.</p>
+
+    <div id="bar" class="bar" data-state="idle">
+      <div id="fill" class="fill"></div>
+      <input id="file" type="file" class="sr" aria-describedby="limits">
+      <label id="pick" for="file"><strong>בחירת קובץ</strong><span class="drag">או גרירה לכאן</span></label>
+      <p id="progress" class="progress" hidden></p>
+      <a id="link" class="link" dir="ltr" hidden><span id="host"></span><mark id="code"></mark></a>
+    </div>
+
+    <div id="actions" class="actions" hidden>
+      <button id="copy" class="button" type="button">העתקת הקישור</button>
+      <button id="again" class="plain" type="button">העלאת קובץ נוסף</button>
+    </div>
+    <button id="cancel" class="plain" type="button" hidden>ביטול ההעלאה</button>
+    <p id="message" class="message" role="status"></p>
+    <p id="limits" class="limits">עד 500MB לקובץ. הקובץ נמחק אחרי 7 ימים. כל מי שיש לו את הקישור יכול להוריד.</p>
+  </main>
+  <script type="module" src="/build/app.js"></script>
+</body>
+</html>
