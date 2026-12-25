@@ -25,6 +25,15 @@ Config.Vehicles = {
 	policecar = { Name = "ניידת משטרה", Price = 0, Speed = 125, Accel = 60, Turn = 1.7, PoliceOnly = true, NoLean = true, Order = 6 },
 }
 
+-- קסדה: עולה לבד על הראש כשרוכבים (לא בניידת) ויורדת כשיורדים. הצבע לפי הצבע שקנית לרכב, ואם אין, לפי הרשימה
+Config.Helmet = {
+	Auto = true,
+	Colors = { -- { קסדה, פס }
+		default = { 0x15171b, 0xd8dce0 }, inoko = { 0x15171b, 0xd4e62a }, nami = { 0x1a1b1f, 0x9aa1aa }, soron = { 0x15171b, 0xf0702a },
+		tmaxa = { 0x98a1a7, 0x131417 }, police = { 0xeef1f4, 0x1f55c8 },
+	},
+}
+
 -- שדרוגים לרכבים שקנית (לא לרכבי משטרה). Step = כמה כל רמה מוסיפה, למשל 0.07 = 7%
 Config.Upgrades = {
 	Order = { "engine", "accel", "brakes", "tires" },

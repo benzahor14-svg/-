@@ -643,6 +643,28 @@ do -- קפיצים
 	frames(20)
 	check("מד המהירות מציג את המהירות", ui(guest, "Dash").Visible and ui(guest, "Speed").Text == tostring(math.floor(cruise.Magnitude + 0.5)))
 end
+do -- קסדה
+	local c = guest.Character
+	local function toggle() return shared.Request.OnServerInvoke(guest, "helmet").ok end
+	local shell = c:FindFirstChild("Helmet")
+	check("בעלייה על הרכב הקסדה עולה לבד", shell ~= nil and guest:GetAttribute("Helmet") == true and shell.Paint.Weld.Part0 == c.Head)
+	local cap = new("Accessory")
+	local handle, spot = new("Part"), new("Attachment")
+	handle.Name, handle.Transparency, spot.Name = "Handle", 0, "HairAttachment"
+	spot.Parent, handle.Parent, cap.Parent = handle, cap, c
+	toggle()
+	check("אפשר להוריד בכפתור", c:FindFirstChild("Helmet") == nil and handle.Transparency == 0)
+	toggle()
+	check("הקסדה מסתירה את השיער", c:FindFirstChild("Helmet") ~= nil and handle.Transparency == 1)
+	toggle() toggle()
+	local count = 0
+	for _, d in c:GetChildren() do if d.Name == "Helmet" then count += 1 end end
+	check("אין שתי קסדות", count == 1)
+	press(guest, "Status", "להוריד קסדה")
+	check("השיער חוזר", handle.Transparency == 0 and guest:GetAttribute("Helmet") == false)
+	toggle()
+	advance(1.1)
+end
 do -- שדרוגים בכסף. הרכב של האורח בחוץ
 	local id, shop = vehicle.Name, Config.Upgrades
 	local function up(p, kind, color) return shared.Request.OnServerInvoke(p, "upgrade", { id = id, kind = kind, color = color }).ok end
@@ -873,6 +895,7 @@ do -- קולות וסירנה
 	drive(0, 2)
 	admin.Character.Humanoid.Sit, guest.Character.Humanoid.Sit = false, false
 	drive(0, 2)
+	check("בניידת נוסעים בלי קסדה", admin.Character:FindFirstChild("Helmet") == nil)
 	check("יורדים מהניידת: המנוע והסירנה נכבים", not siren.IsPlaying and not idle.IsPlaying and not run.IsPlaying and not ui(admin, "SirenPanel").Visible)
 end
 advance(1)

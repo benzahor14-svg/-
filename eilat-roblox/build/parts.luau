@@ -2036,6 +2036,55 @@ function B.driveVehicle(parent, id)
 	return model
 end
 
+------------------------------------------------------------------ קסדה
+-- קסדה מלאה סביב הראשית (מרכז הראש), הפנים ל--Z. השרת מרתך אותה לראש וצובע את Paint ואת Accent
+function B.helmet(parent)
+	local model = B.folder(parent, "Helmet", "Model")
+	local function add(name, size, cf, color, material, shape)
+		local p = B.part(model, name, size, cf, color, material, { shape = shape, collide = false })
+		p.Anchored, p.Massless, p.CanQuery, p.CanTouch = false, true, false, false
+		p.CastShadow = shape == "Ball" -- הצל של הכיפה מספיק
+		p.Reflectance = (name == "Paint" or name == "Accent") and 0.12 or name == "Visor" and 0.3 or 0
+		return p
+	end
+	-- קשת אופקית של מקטעים סביב הפנים
+	local function band(name, y, r, from, to, n, h, thick, color, material, tilt)
+		local step = (to - from) / n
+		for i = 0, n - 1 do
+			local a = from + (i + 0.5) * step
+			add(name, V(2 * r * math.tan(math.rad(step / 2)) + 0.03, h, thick), C(0, y, 0) * R(0, a) * C(0, 0, -r) * R(tilt or 0), color, material)
+		end
+	end
+	-- קשת מלפנים לאחור מעל הראש
+	local function arch(name, x, r, from, to, n, w, thick, color)
+		local step = (to - from) / n
+		for i = 0, n - 1 do
+			local a = from + (i + 0.5) * step
+			add(name, V(w, thick, 2 * r * math.tan(math.rad(step / 2)) + 0.02), C(x, 0.12, 0) * R(-a) * C(0, r, 0), color)
+		end
+	end
+	add("Paint", V(1.66, 1.66, 1.66), C(0, 0.12, 0), 0x15171b, nil, "Ball")
+	add("Paint", V(1.5, 1.5, 1.5), C(0, 0.06, 0.12), 0x15171b, nil, "Ball")
+	-- מגן פנים כהה ומבריק, עם מסגרת גומי
+	band("Rubber", 0.14, 0.785, -74, 74, 12, 0.62, 0.05, 0x0a0b0d, M.Rubber)
+	band("Visor", 0.15, 0.815, -68, 68, 12, 0.5, 0.05, 0x1a2430, nil, -4)
+	-- סנטר בולט עם פתחי אוויר
+	band("Paint", -0.34, 0.82, -78, 78, 12, 0.42, 0.16, 0x15171b)
+	band("Paint", -0.56, 0.78, -66, 66, 10, 0.12, 0.2, 0x15171b)
+	band("Accent", -0.17, 0.9, -46, 46, 8, 0.05, 0.03, 0xd8dce0)
+	for _, s in { -1, 1 } do
+		add("Vent", V(0.22, 0.08, 0.04), C(0, -0.36, 0) * R(0, s * 14) * C(0, 0, -0.905) * R(0, 0, s * 12), 0x08090a)
+		add("Vent", V(0.16, 0.05, 0.2), C(s * 0.24, 0.87, -0.32) * R(-24), 0x08090a)
+		add("Hinge", V(0.07, 0.3, 0.3), C(s * 0.815, 0.15, -0.08), 0x2b2e33, M.Metal, "Cylinder")
+		add("HingeCap", V(0.09, 0.14, 0.14), C(s * 0.815, 0.15, -0.08), 0xb7bcc4, M.Metal, "Cylinder")
+		arch("Accent", s * 0.2, 0.815, -30, 104, 11, 0.07, 0.03, 0xd8dce0)
+		add("Strap", V(0.05, 0.4, 0.16), C(s * 0.5, -0.66, 0.02) * R(0, 0, s * 22), 0x111215, M.Fabric)
+	end
+	add("Spoiler", V(0.62, 0.05, 0.3), C(0, 0.62, 0.68) * R(-22), 0x0f1013)
+	band("Rubber", -0.56, 0.62, 90, 270, 10, 0.1, 0.1, 0x0a0b0d, M.Rubber)
+	return model
+end
+
 ------------------------------------------------------------------ כלים
 function B.tool(parent, name, kind, draw)
 	local tool = Instance.new("Tool")

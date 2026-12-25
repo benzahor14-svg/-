@@ -91,6 +91,7 @@ local details = B.folder(storage, "VehicleDetails")
 for id in B.vehicles do
 	B.vehicleDetails(details, id, B.driveVehicle(vehicles, id))
 end
+local helmet = B.helmet(serverStorage)
 local tools = B.folder(serverStorage, "Tools")
 local C, V = CFrame.new, Vector3.new
 for id, draw in B.weapons do
@@ -205,6 +206,14 @@ if process.args[1] then
 		end
 	end
 	fs.writeFile(process.args[1] .. ".rigs", serde.encode("json", rigs))
+	local shell = {}
+	for _, p in helmet:GetChildren() do
+		table.insert(shell, {
+			n = p.Name, s = { p.Size.X, p.Size.Y, p.Size.Z }, c = { p.CFrame:GetComponents() }, t = 0, k = p.Shape.Name,
+			col = { p.Color.R, p.Color.G, p.Color.B }, m = p.Material.Name, r = p.Reflectance,
+		})
+	end
+	fs.writeFile(process.args[1] .. ".helmet", serde.encode("json", shell))
 	print("parts:", #out)
 end
 print("built Eilat.rbxl")

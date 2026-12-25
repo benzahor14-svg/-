@@ -537,7 +537,7 @@ end
 ------------------------------------------------------------------ תצוגה קבועה
 local status = scaled(make("Frame", {
 	Name = "Status", Parent = gui, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.42, 0),
-	Size = UDim2.fromOffset(170, 212), BackgroundTransparency = 1, Visible = false,
+	Size = UDim2.fromOffset(170, 264), BackgroundTransparency = 1, Visible = false,
 }))
 local moneyLabel = text(frame(status, 0, 0, 170, 44, INK, 12), 0, 0, 170, 44, "", 22, hex(0xffd35c), "Center")
 button(status, 0, 52, 170, 44, "הרכבים שלי", SEA, function()
@@ -549,7 +549,10 @@ local phone: any
 local phoneButton = button(status, 0, 104, 170, 44, "טלפון (P)", hex(0x2b2f38), function()
 	phone.toggle()
 end)
-local adminButton = button(status, 0, 156, 170, 44, "פאנל אדמין", NAVY, function()
+local helmetButton = button(status, 0, 156, 170, 44, "לשים קסדה (G)", SEA_DARK, function()
+	ask("helmet")
+end)
+local adminButton = button(status, 0, 208, 170, 44, "פאנל אדמין", NAVY, function()
 	adminWindow.Visible = not adminWindow.Visible
 	refreshAdmin()
 end)
@@ -619,6 +622,7 @@ local function refreshStatus()
 	status.Visible = player:GetAttribute("IdNumber") ~= nil
 	moneyLabel.Text = "₪" .. tostring(player:GetAttribute("Money") or 0)
 	adminButton.Visible = player:GetAttribute("IsAdmin") == true
+	helmetButton.Text = player:GetAttribute("Helmet") and "להוריד קסדה (G)" or "לשים קסדה (G)"
 	local jail = player:GetAttribute("Jail") or 0
 	banner.Visible = not documentWindow.Visible and (jail > 0 or player:GetAttribute("Cuffed") == true)
 	banner.Text = jail > 0 and string.format("בתא מעצר · נשארו %d:%02d", jail // 60, jail % 60) or "אתה אזוק, השוטר מטפל בך"
@@ -785,6 +789,8 @@ UserInputService.InputBegan:Connect(function(input, typing)
 		Shoot:FireServer("reload")
 	elseif not typing and input.KeyCode == Enum.KeyCode.P and status.Visible then
 		phone.toggle()
+	elseif not typing and input.KeyCode == Enum.KeyCode.G and status.Visible then
+		ask("helmet")
 	elseif not typing and sirenPanel.Visible and input.KeyCode == Enum.KeyCode.H then
 		toggleSiren()
 	elseif not typing and sirenPanel.Visible and input.KeyCode == Enum.KeyCode.J then

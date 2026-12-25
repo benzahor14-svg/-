@@ -361,6 +361,78 @@ local function weldTo(part, target, offset)
 	weld.Parent = part
 end
 
+---- קסדה
+-- כשיש קסדה מסתירים כובע, שיער ואביזרי פנים כדי שלא יבלטו החוצה, ומחזירים כשמורידים
+local function hideHeadwear(character, hidden)
+	local parts = {}
+	for _, item in character:GetChildren() do
+		if item:IsA("Accessory") then
+			local handle = item:FindFirstChild("Handle")
+			if handle then
+				for _, spot in { "HatAttachment", "HairAttachment", "FaceFrontAttachment", "FaceCenterAttachment" } do
+					if handle:FindFirstChild(spot) then
+						table.insert(parts, handle)
+						break
+					end
+				end
+			end
+		end
+	end
+	local gear = character:FindFirstChild("RoleGear")
+	for _, name in { "Cap", "Brim" } do
+		table.insert(parts, gear and gear:FindFirstChild(name))
+	end
+	for _, part in parts do
+		if hidden and part:GetAttribute("Shown") == nil then
+			part:SetAttribute("Shown", part.Transparency)
+			part.Transparency = 1
+		elseif not hidden and part:GetAttribute("Shown") ~= nil then
+			part.Transparency = part:GetAttribute("Shown")
+			part:SetAttribute("Shown", nil)
+		end
+	end
+end
+
+local function rgb(hex)
+	return Color3.fromRGB(hex // 65536, hex // 256 % 256, hex % 256)
+end
+
+-- model: הרכב שרוכבים עליו (קובע את הצבע), או nil
+local function setHelmet(player, on, model)
+	local character = player.Character
+	local head = character and character:FindFirstChild("Head")
+	if not head then
+		return false
+	end
+	local old = character:FindFirstChild("Helmet")
+	if old then
+		old:Destroy()
+	end
+	player:SetAttribute("Helmet", on)
+	if on then
+		local colors = Config.Helmet.Colors
+		local pair = model and colors[model.Name] or profiles[player] and profiles[player].police and colors.police or colors.default
+		local tune = string.split(model and model:GetAttribute("Tune") or "", ",")
+		local paint = Config.Upgrades.Colors[tonumber(tune[5]) or 0]
+		local helmet = ServerStorage.Helmet:Clone()
+		local scale = math.clamp(math.max(head.Size.X, head.Size.Y, head.Size.Z) / 1.2, 0.8, 1.6)
+		for _, part in helmet:GetChildren() do
+			local offset = part.CFrame
+			part.Size *= scale
+			weldTo(part, head, offset - offset.Position + offset.Position * scale)
+			part.CanTouch = false
+			if part.Name == "Paint" then
+				part.Color = rgb(paint and paint.Hex or pair[1])
+			elseif part.Name == "Accent" then
+				part.Color = rgb(pair[2])
+			end
+		end
+		helmet.Parent = character
+	end
+	hideHeadwear(character, on)
+	return true
+end
+
 local function dress(player)
 	local character = player.Character
 	local head = character and character:FindFirstChild("Head")
@@ -417,6 +489,9 @@ local function dress(player)
 		end
 	end
 	gear.Parent = character
+	if character:FindFirstChild("Helmet") then
+		hideHeadwear(character, true)
+	end
 end
 
 local function jailPoint(player): BasePart
@@ -474,6 +549,7 @@ local function onCharacter(player, character)
 	character:WaitForChild("HumanoidRootPart")
 	character:WaitForChild("Head")
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	player:SetAttribute("Helmet", false)
 	humanoid.Died:Once(function()
 		local data = profiles[player]
 		if data then
@@ -555,6 +631,10 @@ local function watchSeat(model, seat)
 		if humanoid then
 			rider = humanoid.Parent
 			setRider(rider, true)
+			local owner = Players:GetPlayerFromCharacter(rider)
+			if owner and Config.Helmet.Auto and not model:GetAttribute("Car") then
+				setHelmet(owner, true, model)
+			end
 			return
 		end
 		local left = rider
@@ -581,6 +661,10 @@ local function watchSeat(model, seat)
 				local h = left.Parent and left:FindFirstChildOfClass("Humanoid")
 				if h and not h.SeatPart then
 					setRider(left, false)
+					local owner = Players:GetPlayerFromCharacter(left)
+					if owner and owner:GetAttribute("Helmet") and not model:GetAttribute("Car") then
+						setHelmet(owner, false)
+					end
 				end
 			end)
 		end
@@ -862,6 +946,18 @@ function actions.siren(player, payload)
 		model:SetAttribute("Siren", Config.Sirens[1].Id)
 	end
 	return { ok = true }
+end
+
+-- לשים ולהוריד קסדה בכפתור
+function actions.helmet(player)
+	local humanoid = humanoidOf(player)
+	if not humanoid or humanoid.Health <= 0 then
+		return { ok = false }
+	end
+	local seat = humanoid.SeatPart
+	local model = seat and seat.Parent
+	local on = not player:GetAttribute("Helmet")
+	return { ok = setHelmet(player, on, model and model.Parent == ActiveVehicles and model or vehicles[player]), message = on and "שמת קסדה" or "הורדת את הקסדה" }
 end
 
 -- שדרוג לרכב שקנית. kind: engine/accel/brakes/tires, או paint/glow עם color (0 = להחזיר למקור, בחינם)
