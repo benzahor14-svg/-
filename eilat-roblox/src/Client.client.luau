@@ -6,6 +6,7 @@ local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local PromptService = game:GetService("ProximityPromptService")
 local Debris = game:GetService("Debris")
+local Lighting = game:GetService("Lighting")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -418,9 +419,16 @@ local function refreshGarage()
 	end
 end
 
-local adminWindow, adminList = listWindow("Admin", "פאנל אדמין · שוטרים", 480, 460)
-local function refreshAdmin()
+local adminWindow, adminList = listWindow("Admin", "פאנל אדמין", 480, 460)
+local refreshAdmin
+function refreshAdmin()
 	clear(adminList)
+	local raining = workspace:GetAttribute("Rain") == true
+	button(adminList, 0, 0, 430, 46, raining and "להפסיק את הגשם" or "להוריד גשם", SEA, function()
+		ask("setRain", { value = not raining })
+		task.wait(0.2)
+		refreshAdmin()
+	end)
 	for _, other in Players:GetPlayers() do
 		local row = frame(adminList, 0, 0, 430, 58, WHITE, 10)
 		local isPolice = other:GetAttribute("IsPolice") == true
@@ -690,6 +698,136 @@ RunService.Heartbeat:Connect(function(dt)
 	d.chassis.Drive.PlaneVelocity = Vector2.new(look.X * d.speed, look.Z * d.speed)
 	d.chassis.Align.CFrame = CFrame.Angles(0, d.yaw, 0) * CFrame.Angles(0, 0, d.lean)
 end)
+
+------------------------------------------------------------------ גשם
+-- כל שחקן מצייר גשם רק סביב המצלמה שלו. כל טיפה נעצרת בגג או ברצפה, ולכן בתוך מבנים יבש.
+do
+	local FALL = Vector3.new(-0.26, -1, 0.08).Unit -- כיוון הנפילה, קצת באלכסון
+	local count = UserInputService.TouchEnabled and Config.Rain.DropsMobile or Config.Rain.Drops
+	local folder = make("Folder", { Name = "LocalRain", Parent = workspace })
+	local HIDDEN = CFrame.new(0, -5000, 0)
+	local drops, parts, frames = {}, {}, {}
+	local strength = 0 -- 0 בהיר, 1 גשם מלא
+	local alive = false -- יש עוד טיפות באוויר
+
+	local function rainPart(size, transparency)
+		return make("Part", {
+			Parent = folder, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
+			Material = Enum.Material.Neon, Color = hex(0xc4d8f2), Size = size, Transparency = transparency, CFrame = HIDDEN,
+		})
+	end
+	for i = 1, count do
+		-- רוב הפסים דקים, וכמה עבים ורכים כדי לתת עומק
+		local thick = i % 9 == 0
+		local width = thick and 0.12 or 0.035
+		local length = thick and 13 or 5 + math.random() * 5
+		local splash = rainPart(Vector3.new(0.5, 0.03, 0.5), 0.6)
+		drops[i] = {
+			length = length, speed = thick and 75 or 90 + math.random() * 35, travelled = 0, reach = 0,
+			delay = math.random() * 0.8, splashFor = 0, ground = Vector3.zero, active = false,
+		}
+		parts[i] = rainPart(Vector3.new(width, width, length), thick and 0.72 or 0.5)
+		parts[count + i] = splash
+	end
+
+	local params = RaycastParams.new()
+	local function restart(drop)
+		local camera = workspace.CurrentCamera.CFrame
+		-- יותר טיפות לפני המצלמה מאשר מאחוריה
+		local center = camera.Position + camera.LookVector * 18
+		local angle, radius = math.random() * math.pi * 2, 3 + math.sqrt(math.random()) * 38
+		local target = Vector3.new(center.X + math.cos(angle) * radius, camera.Position.Y, center.Z + math.sin(angle) * radius)
+		drop.from = target - FALL * (45 + math.random() * 10)
+		params.FilterDescendantsInstances = { folder }
+		local hit = workspace:Raycast(drop.from, FALL * 110, params)
+		drop.reach = hit and (hit.Position - drop.from).Magnitude or 110
+		drop.ground = hit and hit.Position or nil
+		drop.travelled = 0
+		drop.active = true
+	end
+
+	local tint = make("ColorCorrectionEffect", { Name = "RainTint", Parent = Lighting })
+	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+	local clouds = make("Clouds", { Name = "RainClouds", Cover = 0.45, Density = 0.4, Parent = workspace.Terrain })
+	local roads = {}
+	for _, item in workspace:WaitForChild("Map"):WaitForChild("Ground"):GetChildren() do
+		if item.Name == "Road" then
+			table.insert(roads, item)
+		end
+	end
+	local function refreshWeather(instant)
+		local rain = workspace:GetAttribute("Rain") == true
+		local info = TweenInfo.new(instant and 0.1 or 6)
+		local function go(item, goal)
+			if item then
+				TweenService:Create(item, info, goal):Play()
+			end
+		end
+		go(Lighting, {
+			ClockTime = rain and 17.75 or 16.2, Brightness = rain and 1.1 or 2.6,
+			OutdoorAmbient = rain and hex(0x5f6d8c) or hex(0x8c8282), Ambient = rain and hex(0x4d566e) or hex(0x6e6464),
+		})
+		go(tint, {
+			TintColor = rain and hex(0xc8d6ff) or WHITE, Saturation = rain and -0.2 or 0, Contrast = rain and 0.08 or 0,
+		})
+		go(atmosphere, {
+			Color = rain and hex(0x7f90b8) or hex(0xe1cdbe), Decay = rain and hex(0x2c3a63) or hex(0xe6a078),
+			Density = rain and 0.36 or 0.27, Haze = rain and 2.2 or 1.4,
+		})
+		go(clouds, { Cover = rain and 0.92 or 0.45, Density = rain and 0.85 or 0.4, Color = rain and hex(0x59658a) or WHITE })
+		for _, road in roads do
+			go(road, { Reflectance = rain and 0.14 or 0 }) -- כביש רטוב
+		end
+	end
+	workspace:GetAttributeChangedSignal("Rain"):Connect(function()
+		refreshWeather(false)
+	end)
+	refreshWeather(true)
+
+	RunService.RenderStepped:Connect(function(dt)
+		dt = math.min(dt, 0.1)
+		local goal = workspace:GetAttribute("Rain") and 1 or 0
+		if goal == 0 and strength == 0 and not alive then
+			return
+		end
+		strength = math.clamp(strength + (goal > strength and dt or -dt) / 4, 0, 1)
+		alive = false
+		for i, drop in drops do
+			local splash = parts[count + i]
+			if drop.active then
+				drop.travelled += drop.speed * dt
+				if drop.travelled >= drop.reach then
+					drop.active = false
+					drop.delay = 0.1 + math.random() * 0.25
+					drop.splashFor = drop.ground and 0.2 or 0
+				end
+			else
+				drop.delay -= dt
+				if drop.delay <= 0 and strength > 0 and i <= strength * count then
+					restart(drop)
+				end
+			end
+			alive = alive or drop.active or drop.splashFor > 0
+			if drop.active then
+				-- קצה הפס לא חודר דרך גג או רצפה
+				local at = drop.from + FALL * math.min(drop.travelled, drop.reach - drop.length / 2)
+				frames[i] = CFrame.lookAt(at, at + FALL)
+			else
+				frames[i] = HIDDEN
+			end
+			if drop.splashFor > 0 then
+				drop.splashFor -= dt
+				local grow = 1 - math.max(drop.splashFor, 0) / 0.2
+				splash.Size = Vector3.new(0.15 + grow * 0.7, 0.03, 0.15 + grow * 0.7)
+				splash.Transparency = 0.45 + grow * 0.5
+				frames[count + i] = CFrame.new(drop.ground + Vector3.new(0, 0.06, 0))
+			else
+				frames[count + i] = HIDDEN
+			end
+		end
+		workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	end)
+end
 
 ------------------------------------------------------------------ דמות
 local function onCharacter(character)

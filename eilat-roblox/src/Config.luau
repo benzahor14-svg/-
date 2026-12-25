@@ -39,6 +39,15 @@ Config.Charges = {
 	{ Text = "רצח", Minutes = 5 },
 }
 
+-- מזג אוויר: המשחק מתחיל בגשם, ואז מתחלף לבד. אדמין יכול להחליף בפאנל.
+Config.Rain = {
+	StartWithRain = true,
+	RainSeconds = 180,
+	ClearSeconds = 300,
+	Drops = 110, -- כמה פסי גשם במחשב
+	DropsMobile = 60, -- כמה בטלפון
+}
+
 Config.CuffRange = 12
 Config.CardRange = 15
 Config.SignSeconds = 60 -- כמה זמן יש לחתום לפני שהמעצר מתבצע לבד

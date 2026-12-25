@@ -206,12 +206,14 @@ function M:SetAttribute(k, v)
 	if self._a[k] ~= v then
 		self._a[k] = v
 		self.AttributeChanged:Fire(k)
+		if self._changed["@" .. k] then self._changed["@" .. k]:Fire() end
 	end
 end
 function M:GetPropertyChangedSignal(k)
 	self._changed[k] = self._changed[k] or signal()
 	return self._changed[k]
 end
+function M:GetAttributeChangedSignal(k) return self:GetPropertyChangedSignal("@" .. k) end
 function M:Destroy()
 	if self._p.Destroyed then return end
 	self._p.Destroyed = true
@@ -261,7 +263,7 @@ end
 
 ---------------------------------------------------------------- שירותים
 local services = {}
-for _, name in { "Workspace", "ReplicatedStorage", "ServerStorage", "Teams" } do
+for _, name in { "Lighting", "Workspace", "ReplicatedStorage", "ServerStorage", "Teams" } do
 	services[name] = convert(real:GetService(name))
 end
 for _, name in { "Players", "ProximityPromptService", "PhysicsService", "RunService", "UserInputService", "TweenService", "Debris", "TextService", "DataStoreService" } do
@@ -275,6 +277,11 @@ local terrain = workspace:FindFirstChildOfClass("Terrain") or new("Terrain")
 rawset(terrain, "FillBlock", function() end)
 workspace._p.Terrain = terrain
 local rayHit
+local moved
+rawset(workspace, "BulkMoveTo", function(_, parts, frames)
+	assert(#parts == #frames, "BulkMoveTo: mismatched lists")
+	moved = frames
+end)
 rawset(workspace, "Raycast", function() return rayHit end)
 rawset(workspace, "GetPartBoundsInBox", function() return {} end)
 rawset(workspace.CurrentCamera, "ViewportPointToRay", function()
@@ -333,7 +340,7 @@ local function environment(over)
 		typeof = function(v)
 			return getmetatable(v) == meta and "Instance" or type(v) == "userdata" and "Vector3" or type(v)
 		end,
-		Vector3 = roblox.Vector3, Vector2 = setmetatable({ zero = roblox.Vector2.new(0, 0) }, { __index = roblox.Vector2 }),
+		Vector3 = setmetatable({ zero = roblox.Vector3.new(0, 0, 0) }, { __index = roblox.Vector3 }), Vector2 = setmetatable({ zero = roblox.Vector2.new(0, 0) }, { __index = roblox.Vector2 }),
 		CFrame = roblox.CFrame, Color3 = roblox.Color3, UDim = roblox.UDim, UDim2 = roblox.UDim2, Enum = roblox.Enum,
 		RaycastParams = { new = function() return {} end }, OverlapParams = { new = function() return {} end },
 		TweenInfo = { new = function() return {} end },
@@ -539,11 +546,36 @@ check("עם נשק ביד התעודה נסגרת", ui(guest, "Card").Visible ==
 snap(guest, "gun")
 rayHit = nil
 
+-- גשם
+local r
+workspace.CurrentCamera.CFrame = roblox.CFrame.new(90, 8, 14)
+local function falling()
+	local n = 0
+	for i = 1, #moved / 2 do
+		if moved[i].Position.Y > -1000 then n += 1 end
+	end
+	return n
+end
+local function frames(n)
+	for _ = 1, n do services.RunService.RenderStepped:Fire(1 / 60) end
+end
+rayHit = { Position = roblox.Vector3.new(90, 0.3, 5) }
+frames(400)
+check("בתחילת המשחק יורד גשם", workspace:GetAttribute("Rain") == true and falling() > 40)
+r = shared.Request.OnServerInvoke(guest, "setRain", { value = false })
+check("רק אדמין משנה מזג אוויר", r.ok == false and workspace:GetAttribute("Rain") == true)
+shared.Request.OnServerInvoke(admin, "setRain", { value = false })
+frames(500)
+check("הגשם נפסק", falling() == 0)
+rayHit = nil
+advance(Config.Rain.ClearSeconds + 2)
+check("הגשם חוזר לבד", workspace:GetAttribute("Rain") == true)
+
 -- משטרה
 for id in Config.Vehicles do
 	check("יש דגם נהיגה ל-" .. id, services.ServerStorage.Vehicles:FindFirstChild(id) ~= nil)
 end
-local r = shared.Request.OnServerInvoke(guest, "setPolice", { userId = 2, value = true })
+r = shared.Request.OnServerInvoke(guest, "setPolice", { userId = 2, value = true })
 check("מי שלא אדמין לא יכול למנות שוטר", r.ok == false and guest:GetAttribute("IsPolice") == false)
 press(admin, "Status", "פאנל אדמין")
 snap(admin, "admin")

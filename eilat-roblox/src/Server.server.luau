@@ -645,6 +645,21 @@ function actions.setPolice(player, payload)
 	return { ok = true }
 end
 
+local weatherLeft = 0
+local function setRain(on)
+	workspace:SetAttribute("Rain", on)
+	weatherLeft = on and Config.Rain.RainSeconds or Config.Rain.ClearSeconds
+end
+setRain(Config.Rain.StartWithRain)
+
+function actions.setRain(player, payload)
+	if not isAdmin(player) or type(payload) ~= "table" then
+		return { ok = false, message = "אין הרשאה" }
+	end
+	setRain(payload.value == true)
+	return { ok = true }
+end
+
 function actions.cuff(player, payload)
 	local target = targetFrom(payload)
 	local character = player.Character
@@ -903,6 +918,10 @@ end)
 ------------------------------------------------------------------ שעון המשחק (פעם בשנייה)
 local function tick1(second)
 	table.clear(requestCount)
+	weatherLeft -= 1
+	if weatherLeft <= 0 then
+		setRain(not workspace:GetAttribute("Rain"))
+	end
 	for player, data in profiles do
 		if data.jail > 0 and player.Character then
 			data.jail -= 1
