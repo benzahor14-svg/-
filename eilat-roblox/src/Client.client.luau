@@ -445,14 +445,18 @@ end
 ------------------------------------------------------------------ תצוגה קבועה
 local status = scaled(make("Frame", {
 	Name = "Status", Parent = gui, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.42, 0),
-	Size = UDim2.fromOffset(170, 160), BackgroundTransparency = 1, Visible = false,
+	Size = UDim2.fromOffset(170, 212), BackgroundTransparency = 1, Visible = false,
 }))
 local moneyLabel = text(frame(status, 0, 0, 170, 44, INK, 12), 0, 0, 170, 44, "", 22, hex(0xffd35c), "Center")
 button(status, 0, 52, 170, 44, "הרכבים שלי", SEA, function()
 	garageWindow.Visible = not garageWindow.Visible
 	refreshGarage()
 end)
-local adminButton = button(status, 0, 104, 170, 44, "פאנל אדמין", NAVY, function()
+local phone: any
+local phoneButton = button(status, 0, 104, 170, 44, "טלפון (P)", hex(0x2b2f38), function()
+	phone.toggle()
+end)
+local adminButton = button(status, 0, 156, 170, 44, "פאנל אדמין", NAVY, function()
 	adminWindow.Visible = not adminWindow.Visible
 	refreshAdmin()
 end)
@@ -503,6 +507,19 @@ player.AttributeChanged:Connect(function(name)
 end)
 refreshStatus()
 refreshIntro()
+
+phone = require(ReplicatedStorage:WaitForChild("Phone"))({
+	Config = Config, player = player, gui = gui, make = make, scaled = scaled, hex = hex, ask = ask, toast = toast, showCard = showCard,
+	request = function(action, payload)
+		return Request:InvokeServer(action, payload)
+	end,
+	onBadge = function(count)
+		phoneButton.Text = count > 0 and "טלפון · " .. count .. " חדשות" or "טלפון (P)"
+	end,
+	onOpen = function()
+		cardWindow.Visible, garageWindow.Visible, adminWindow.Visible = false, false, false
+	end,
+})
 
 ------------------------------------------------------------------ כלים: תעודות, אזיקים, נשקים
 local function aimAt(): (Vector3, BasePart?)
@@ -621,12 +638,16 @@ local function setupTool(tool)
 		setupCuffs(tool)
 	elseif kind == "weapon" then
 		setupWeapon(tool)
+	elseif kind == "phone" then
+		phone.setup(tool)
 	end
 end
 
 UserInputService.InputBegan:Connect(function(input, typing)
 	if not typing and input.KeyCode == Enum.KeyCode.R and ammoLabel.Visible then
 		Shoot:FireServer("reload")
+	elseif not typing and input.KeyCode == Enum.KeyCode.P and status.Visible then
+		phone.toggle()
 	end
 end)
 
@@ -720,10 +741,10 @@ do
 	-- מרחוק רואים את הדגם הפשוט שהגיע מהשרת. לרכבים הקרובים מוסיפים כאן את כל הפרטים,
 	-- כמה חלקים בכל פריים, ורק כשהכול מוכן מסתירים את הפשוט
 	local templates = ReplicatedStorage:WaitForChild("VehicleDetails")
-	local phone = UserInputService.TouchEnabled
-	local reach = phone and Config.Detail.RangeMobile or Config.Detail.Range
-	local most = phone and Config.Detail.MaxMobile or Config.Detail.Max
-	local batch = phone and 60 or 150
+	local mobile = UserInputService.TouchEnabled
+	local reach = mobile and Config.Detail.RangeMobile or Config.Detail.Range
+	local most = mobile and Config.Detail.MaxMobile or Config.Detail.Max
+	local batch = mobile and 60 or 150
 	local details = {} -- [model] = { folder, parts, bases, built, shown }
 	local sinceCheck = math.huge
 
@@ -1110,6 +1131,56 @@ do
 	end)
 end
 
+------------------------------------------------------------------ מפה חיה: גלגל ענק ורמזורים
+do
+	local city = workspace:WaitForChild("Map"):WaitForChild("City")
+	local wheel = city:WaitForChild("Fair"):WaitForChild("Wheel")
+	local hub = CFrame.new(wheel:GetAttribute("Hub"))
+	local parts, rest = {}, {}
+	for _, part in wheel:GetChildren() do
+		table.insert(parts, part)
+		table.insert(rest, part:GetAttribute("Cabin") and part or hub:Inverse() * part.CFrame)
+	end
+	local lamps = city:WaitForChild("TrafficLights"):GetChildren()
+	local shown
+	local waited = 0
+	RunService.Heartbeat:Connect(function(dt)
+		waited += dt
+		local far = (workspace.CurrentCamera.CFrame.Position - hub.Position).Magnitude
+		if waited < (far < 200 and 0 or 0.1) then -- מרחוק מספיק לעדכן 10 פעמים בשנייה
+			return
+		end
+		waited = 0
+		local now = workspace:GetServerTimeNow()
+		local turn = hub * CFrame.Angles(0, 0, now * 0.12 % (math.pi * 2))
+		local frames = {}
+		for i, item in rest do
+			if typeof(item) == "Instance" then -- התאים נשארים ישרים
+				frames[i] = CFrame.new((turn * CFrame.Angles(0, 0, item:GetAttribute("Cabin") :: number) * CFrame.new(0, 25, 0)).Position + Vector3.new(0, item:GetAttribute("Drop") :: number, 0))
+			else
+				frames[i] = turn * item
+			end
+		end
+		workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+
+		-- מחזור של 20 שניות: ירוק 8, צהוב 2, ואז הכביש השני
+		local phase = now % 20
+		local state = phase < 8 and "ZGreen" or phase < 10 and "ZYellow" or phase < 18 and "XGreen" or "XYellow"
+		if state ~= shown then
+			shown = state
+			for _, lamp in lamps do
+				local axis = lamp:GetAttribute("Axis")
+				if axis then
+					local color = string.sub(state, 1, 1) == axis and string.sub(state, 2) or "Red"
+					local on = lamp.Name == color
+					lamp.Transparency = on and 0 or 0.75
+					lamp.Material = on and Enum.Material.Neon or Enum.Material.SmoothPlastic
+				end
+			end
+		end
+	end)
+end
+
 ------------------------------------------------------------------ דמות
 local function onCharacter(character)
 	refreshIntro()
@@ -1131,6 +1202,11 @@ local function onCharacter(character)
 			startDriving(character, humanoid, seat)
 		end
 	end)
+	local seat = humanoid.SeatPart
+	if seat and seat:IsA("VehicleSeat") then -- חזר למשחק ישר על הרכב
+		PromptService.Enabled = false
+		startDriving(character, humanoid, seat)
+	end
 	humanoid.Died:Connect(stopDriving)
 end
 player.CharacterAdded:Connect(onCharacter)
@@ -1147,6 +1223,8 @@ Push.OnClientEvent:Connect(function(kind, data)
 		if owner then
 			showCard(owner, data.card)
 		end
+	elseif kind == "phone" then
+		phone.incoming(data)
 	elseif kind == "document" then
 		cardWindow.Visible = false
 		garageWindow.Visible = false

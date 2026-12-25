@@ -32,6 +32,9 @@ local canSave = {} -- [player] = true רק אם הטעינה הצליחה
 local arrests = {} -- [player] = { officer, at, charge }
 local vehicles = {} -- [player] = model
 local lastSpawn, lastShot, requestCount = {}, {}, {}
+local lastMessage, lastReport, lastSave = {}, {}, {}
+local dirty = {} -- [player] = true כשקרה משהו חשוב שצריך לשמור בקרוב
+local restored = {} -- [player] = true אחרי שהוחזר למקום שבו עצר
 
 ------------------------------------------------------------------ עולם
 PhysicsService:RegisterCollisionGroup("Riders")
@@ -80,41 +83,116 @@ do
 end
 
 local function newProfile()
-	return { money = Config.StartMoney, vehicles = {}, weapons = {}, police = false, jail = 0 }
+	return {
+		money = Config.StartMoney, vehicles = {}, weapons = {}, police = false, jail = 0,
+		ammo = {}, inbox = {}, log = {}, wallpaper = 1,
+		-- at = המקום והבריאות, car = הרכב שהיה בחוץ
+	}
 end
+
+-- כל כניסה מקבלת מפתח משלה. רק מי שמחזיק במפתח יכול לכתוב, כך שמעבר בין שרתים לא דורס נתונים
+local serverId = game.JobId .. "-" .. math.random(1, 1e9)
+local tokens, tokenCount = {}, 0
+local LOCK_SECONDS = 300
 
 local function loadProfile(player)
 	local data = newProfile()
 	if not store then
 		return data, false
 	end
-	for attempt = 1, 3 do
+	tokenCount += 1
+	local token = serverId .. ":" .. tokenCount
+	tokens[player] = token
+	local errors, waits = 0, 0
+	while errors < 3 do
+		local blocked = false
 		local ok, saved = pcall(function()
-			return store:GetAsync("p_" .. player.UserId)
-		end)
-		if ok then
-			if type(saved) == "table" then
-				for key, value in saved do
-					data[key] = value
+			return store:UpdateAsync("p_" .. player.UserId, function(old)
+				old = type(old) == "table" and old or {}
+				local lock = old.lock
+				-- השרת הקודם עוד לא סיים לשמור: מחכים לו עד 24 שניות
+				blocked = lock ~= nil and lock.id ~= token and os.time() - lock.at < LOCK_SECONDS and waits < 8
+				if blocked then
+					return nil
 				end
+				old.lock = { id = token, at = os.time() }
+				return old
+			end)
+		end)
+		if not ok then
+			errors += 1
+			task.wait(errors)
+		elseif blocked then
+			waits += 1
+			task.wait(3)
+		else
+			for key, value in saved do
+				data[key] = value
 			end
+			data.lock = nil
 			return data, true
 		end
-		task.wait(attempt)
 	end
 	return data, false -- הטעינה נכשלה: משחקים בלי לשמור, כדי לא למחוק התקדמות
 end
 
-local function saveProfile(player)
-	local data = profiles[player]
-	if not data or not canSave[player] then
-		return
+-- final: שמירה אחרונה ביציאה, שגם משחררת את המפתח
+local function writeProfile(player, data, final): boolean
+	local token = tokens[player]
+	if not store or not token then
+		return false
 	end
-	local ok, err = pcall(function()
-		store:SetAsync("p_" .. player.UserId, data)
-	end)
-	if not ok then
+	for attempt = 1, final and 4 or 1 do
+		local stolen = false
+		local ok, err = pcall(function()
+			store:UpdateAsync("p_" .. player.UserId, function(old)
+				stolen = type(old) ~= "table" or old.lock == nil or old.lock.id ~= token
+				if stolen then
+					return nil
+				end
+				local copy = table.clone(data)
+				copy.lock = not final and { id = token, at = os.time() } or nil
+				return copy
+			end)
+		end)
+		if ok then
+			if stolen then
+				canSave[player] = nil
+				warn("[אילת] השחקן כבר נטען בשרת אחר, מפסיקים לשמור כאן:", player.Name)
+			end
+			return not stolen
+		end
 		warn("[אילת] שמירה נכשלה:", player.Name, err)
+		if final then
+			task.wait(attempt)
+		end
+	end
+	return false
+end
+
+local saving = {}
+local function saveProfile(player): boolean
+	local data = profiles[player]
+	if not data or not canSave[player] or saving[player] then
+		return false
+	end
+	saving[player], dirty[player], lastSave[player] = true, nil, os.clock()
+	local ok = writeProfile(player, data, false)
+	saving[player] = nil
+	if profiles[player] then
+		if ok then
+			player:SetAttribute("SavedAt", os.time())
+		else
+			dirty[player] = true
+		end
+	end
+	return ok
+end
+
+local function addTo(list, entry, limit)
+	table.insert(list, entry)
+	while #list > limit do
+		table.remove(list, 1)
 	end
 end
 
@@ -186,6 +264,7 @@ local function publish(player)
 	player:SetAttribute("IsPolice", data.police)
 	player:SetAttribute("Jail", data.jail)
 	player:SetAttribute("Cuffed", arrests[player] ~= nil)
+	player:SetAttribute("Wallpaper", data.wallpaper)
 	if data.first then
 		player:SetAttribute("RpName", data.first .. " " .. data.last)
 		player:SetAttribute("First", data.first)
@@ -221,6 +300,7 @@ local function giveTools(player)
 		if data.police then
 			table.insert(names, "Handcuffs")
 		end
+		table.insert(names, "Phone")
 		for _, id in data.weapons do
 			table.insert(names, id)
 		end
@@ -232,7 +312,7 @@ local function giveTools(player)
 			local weapon = Config.Weapons[name]
 			if weapon then
 				tool.Name = weapon.Name
-				tool:SetAttribute("Ammo", weapon.Mag or 0)
+				tool:SetAttribute("Ammo", weapon.Mag and (data.ammo[name] or weapon.Mag) or 0)
 			else
 				tool.Name = template:GetAttribute("Title")
 			end
@@ -325,6 +405,31 @@ local function applyState(player)
 end
 
 ------------------------------------------------------------------ דמות
+local restorePlace -- מוגדר אחרי הרכבים
+
+-- נקרא כל שנייה: איפה השחקן, מה מצבו ואיזה רכב נמצא בחוץ
+local function recordState(player)
+	local data, root, humanoid = profiles[player], rootOf(player), humanoidOf(player)
+	if not data or not root or not humanoid or humanoid.Health <= 0 or not restored[player] then
+		return
+	end
+	local model = vehicles[player]
+	data.car = nil
+	if model and model.Parent and model.PrimaryPart then
+		local pivot = model:GetPivot()
+		local _, yaw = pivot:ToOrientation()
+		data.car = { id = model.Name, x = pivot.Position.X, y = pivot.Position.Y, z = pivot.Position.Z, yaw = yaw }
+	end
+	if data.jail > 0 or arrests[player] then
+		data.at = nil
+	elseif root.Position.Y > -1 then
+		local _, yaw = root.CFrame:ToOrientation()
+		data.at = {
+			x = root.Position.X, y = root.Position.Y, z = root.Position.Z, yaw = yaw, health = humanoid.Health,
+			driving = model ~= nil and model:FindFirstChild("DriverSeat") ~= nil and model.DriverSeat.Occupant == humanoid,
+		}
+	end
+end
 local function spawnCharacter(player)
 	if player.Parent == Players then
 		player:LoadCharacterAsync()
@@ -337,6 +442,10 @@ local function onCharacter(player, character)
 	character:WaitForChild("Head")
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	humanoid.Died:Once(function()
+		local data = profiles[player]
+		if data then
+			data.at, data.ammo = nil, {}
+		end
 		task.wait(Config.RespawnSeconds)
 		if player.Character == character then
 			spawnCharacter(player)
@@ -346,6 +455,10 @@ local function onCharacter(player, character)
 	applyState(player)
 	if profiles[player] and profiles[player].jail > 0 then
 		character:PivotTo(jailPoint(player).CFrame)
+	end
+	if not restored[player] and profiles[player] then
+		restorePlace(player, character)
+		restored[player] = true
 	end
 end
 
@@ -364,6 +477,7 @@ local function sendToJail(player)
 	end
 	arrests[player] = nil
 	data.jail = arrest.charge.Minutes * 60
+	dirty[player] = true
 	local humanoid = humanoidOf(player)
 	if humanoid then
 		humanoid.Sit = false
@@ -377,6 +491,7 @@ end
 
 local function finishJail(player)
 	profiles[player].jail = 0
+	dirty[player] = true
 	applyState(player)
 	if player.Character then
 		player.Character:PivotTo(Points.Release.CFrame)
@@ -485,6 +600,53 @@ local function findSpace(player, space): CFrame?
 	return nil
 end
 
+local function mayDrive(data, id)
+	local info = Config.Vehicles[id]
+	return info ~= nil and ((info.PoliceOnly and data.police) or table.find(data.vehicles, id) ~= nil)
+end
+
+local function isClear(cframe, size, character)
+	local overlap = OverlapParams.new()
+	overlap.FilterDescendantsInstances = { character }
+	for _, part in workspace:GetPartBoundsInBox(cframe, size, overlap) do
+		if part.CanCollide then
+			return false
+		end
+	end
+	return true
+end
+
+-- חוזרים למשחק: אותו מקום, אותה בריאות ואותו רכב
+function restorePlace(player, character)
+	local data = profiles[player]
+	local at, car = data.at, data.car
+	local model
+	if car and data.jail <= 0 and mayDrive(data, car.id) then
+		local spot = CFrame.new(car.x, car.y, car.z) * CFrame.Angles(0, car.yaw, 0)
+		if isClear(spot * CFrame.new(0, 3.4, 0), VehicleFolder[car.id]:GetAttribute("Space"), character) then
+			model = spawnVehicle(player, car.id, spot)
+		end
+	end
+	if not at or data.jail > 0 then
+		return
+	end
+	local humanoid = humanoidOf(player)
+	if humanoid then
+		humanoid.Health = math.clamp(at.health, 1, humanoid.MaxHealth or 100)
+	end
+	if at.driving then
+		if model then
+			character:PivotTo(model:GetPivot() * CFrame.new(-5, 3.2, 0))
+			seatPlayer(player, model.DriverSeat)
+		end
+		return
+	end
+	local spot = CFrame.new(at.x, at.y + 0.2, at.z) * CFrame.Angles(0, at.yaw, 0)
+	if isClear(spot, Vector3.new(2, 3.4, 2), character) then
+		character:PivotTo(spot)
+	end
+end
+
 ------------------------------------------------------------------ קניות וכפתורים בעולם
 local function buy(player, listName, catalog, id)
 	local data, info = profiles[player], catalog[id]
@@ -500,6 +662,8 @@ local function buy(player, listName, catalog, id)
 		return false
 	end
 	data.money -= info.Price
+	addTo(data.log, { text = info.Name, amount = -info.Price, at = os.time() }, 20)
+	dirty[player] = true
 	table.insert(data[listName], id)
 	publish(player)
 	notify(player, "קנית: " .. info.Name)
@@ -610,8 +774,7 @@ function actions.spawnVehicle(player, payload)
 	if not info or not isFree(player) then
 		return { ok = false, message = "אי אפשר עכשיו" }
 	end
-	local allowed = info.PoliceOnly and data.police or table.find(data.vehicles, id) ~= nil
-	if not allowed then
+	if not mayDrive(data, id) then
 		return { ok = false, message = "אין לך את הרכב הזה" }
 	end
 	if os.clock() - (lastSpawn[player] or -10) < 3 then
@@ -636,6 +799,7 @@ function actions.setPolice(player, payload)
 		return { ok = false, message = "אין הרשאה" }
 	end
 	profiles[target].police = payload.value == true
+	dirty[target] = true
 	if not profiles[target].police and vehicles[target] and Config.Vehicles[vehicles[target].Name].PoliceOnly then
 		vehicles[target]:Destroy()
 		vehicles[target] = nil
@@ -739,6 +903,127 @@ function actions.sign(player)
 	return { ok = true }
 end
 
+------------------------------------------------------------------ טלפון
+local function deliver(player, entry)
+	addTo(profiles[player].inbox, entry, 30)
+	dirty[player] = true
+	Push:FireClient(player, "phone", entry)
+end
+
+function actions.phoneData(player)
+	local data = profiles[player]
+	return { ok = true, inbox = data.inbox, log = data.log }
+end
+
+function actions.setWallpaper(player, payload)
+	local index = type(payload) == "table" and payload.index
+	if type(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > 6 then
+		return { ok = false }
+	end
+	profiles[player].wallpaper = index
+	dirty[player] = true
+	publish(player)
+	return { ok = true }
+end
+
+function actions.saveNow(player)
+	if not canSave[player] then
+		return { ok = false, message = "השמירה לא זמינה כרגע" }
+	end
+	if os.clock() - (lastSave[player] or -100) < 10 then
+		return { ok = true, message = "כבר נשמר ממש עכשיו" }
+	end
+	recordState(player)
+	local ok = saveProfile(player)
+	return { ok = ok, message = ok and "הכול נשמר" or "השמירה נכשלה, ננסה שוב לבד" }
+end
+
+function actions.transfer(player, payload)
+	local target = targetFrom(payload)
+	local amount = type(payload) == "table" and payload.amount
+	local data = profiles[player]
+	if not isFree(player) or not target or target == player or not profiles[target] or not profiles[target].first then
+		return { ok = false, message = "אי אפשר להעביר עכשיו" }
+	end
+	if not table.find(Config.Phone.Transfers, amount) then
+		return { ok = false }
+	end
+	if data.money < amount then
+		return { ok = false, message = "אין מספיק כסף בחשבון" }
+	end
+	local other = profiles[target]
+	data.money -= amount
+	other.money += amount
+	addTo(data.log, { text = "העברה ל" .. fullName(target), amount = -amount, at = os.time() }, 20)
+	addTo(other.log, { text = "העברה מ" .. fullName(player), amount = amount, at = os.time() }, 20)
+	dirty[player], dirty[target] = true, true
+	publish(player)
+	publish(target)
+	notify(target, fullName(player) .. " העביר לך ₪" .. amount)
+	Push:FireClient(target, "phone")
+	return { ok = true, message = "העברת ₪" .. amount .. " ל" .. fullName(target) }
+end
+
+function actions.message(player, payload)
+	local target = targetFrom(payload)
+	local text = type(payload) == "table" and Config.Phone.Messages[payload.index]
+	local root = rootOf(player)
+	if not isFree(player) or not target or target == player or not profiles[target] or not root then
+		return { ok = false, message = "אי אפשר לשלוח עכשיו" }
+	end
+	local place = payload.location == true
+	if not text and not place then
+		return { ok = false }
+	end
+	if os.clock() - (lastMessage[player] or -10) < 1.5 then
+		return { ok = false, message = "לאט לאט" }
+	end
+	lastMessage[player] = os.clock()
+	text = place and "📍 המיקום שלי" or text
+	local x, z = place and root.Position.X or nil, place and root.Position.Z or nil
+	deliver(target, { id = player.UserId, name = fullName(player), text = text, at = os.time(), x = x, z = z })
+	addTo(profiles[player].inbox, { id = target.UserId, name = fullName(target), mine = true, text = text, at = os.time(), x = x, z = z }, 30)
+	dirty[player] = true
+	return { ok = true }
+end
+
+function actions.report(player, payload)
+	local text = type(payload) == "table" and Config.Phone.Reports[payload.index]
+	local root = rootOf(player)
+	if not text or not root or not isFree(player) then
+		return { ok = false, message = "אי אפשר עכשיו" }
+	end
+	if os.clock() - (lastReport[player] or -1000) < Config.Phone.ReportEvery then
+		return { ok = false, message = "כבר פנית למוקד, חכה קצת" }
+	end
+	local officers = 0
+	for other, data in profiles do
+		if data.police and other ~= player then
+			officers += 1
+			deliver(other, { id = 0, name = "מוקד 100", text = text .. " · דיווח של " .. fullName(player), at = os.time(), x = root.Position.X, z = root.Position.Z })
+		end
+	end
+	if officers == 0 then
+		return { ok = false, message = "אין כרגע שוטרים פנויים" }
+	end
+	lastReport[player] = os.clock()
+	return { ok = true, message = "הדיווח נשלח לשוטרים עם המיקום שלך" }
+end
+
+function actions.torch(player, payload)
+	local character = player.Character
+	local tool = character and character:FindFirstChildOfClass("Tool")
+	if not tool or tool:GetAttribute("Kind") ~= "phone" or type(payload) ~= "table" then
+		return { ok = false, message = "קודם מוציאים את הטלפון" }
+	end
+	local light = tool.Handle:FindFirstChild("Torch")
+	if light then
+		light.Enabled = payload.value == true
+	end
+	tool:SetAttribute("Torch", payload.value == true)
+	return { ok = true }
+end
+
 Request.OnServerInvoke = function(player, action, payload)
 	local handler = type(action) == "string" and actions[action]
 	if not handler or not profiles[player] then
@@ -766,13 +1051,16 @@ local function humanoidFromPart(part): Humanoid?
 	return nil
 end
 
-local function reload(tool, weapon)
+local function reload(player, tool, weapon)
 	if weapon.Melee or tool:GetAttribute("Reloading") or tool:GetAttribute("Ammo") == weapon.Mag then
 		return
 	end
 	tool:SetAttribute("Reloading", true)
 	task.delay(weapon.Reload, function()
 		tool:SetAttribute("Ammo", weapon.Mag)
+		if tool.Parent and profiles[player] then
+			profiles[player].ammo[tool:GetAttribute("Weapon")] = weapon.Mag
+		end
 		tool:SetAttribute("Reloading", false)
 	end)
 end
@@ -787,7 +1075,7 @@ Shoot.OnServerEvent:Connect(function(player, aim)
 		return
 	end
 	if aim == "reload" then
-		reload(tool, weapon)
+		reload(player, tool, weapon)
 		return
 	end
 	if typeof(aim) ~= "Vector3" or aim ~= aim or aim.Magnitude > 1e5 then
@@ -804,10 +1092,11 @@ Shoot.OnServerEvent:Connect(function(player, aim)
 	if not weapon.Melee then
 		local ammo = tool:GetAttribute("Ammo") or 0
 		if ammo <= 0 then
-			reload(tool, weapon)
+			reload(player, tool, weapon)
 			return
 		end
 		tool:SetAttribute("Ammo", ammo - 1)
+		profiles[player].ammo[id] = ammo - 1
 	end
 	lastShot[player] = now
 
@@ -866,6 +1155,10 @@ local function onPlayer(player)
 	end)
 	local data, loaded = loadProfile(player)
 	if player.Parent ~= Players then
+		if loaded then
+			writeProfile(player, data, true) -- יצא בזמן הטעינה: משחררים את המפתח
+		end
+		tokens[player] = nil
 		return
 	end
 	player:SetAttribute("IsAdmin", computeAdmin(player))
@@ -886,31 +1179,39 @@ for _, player in Players:GetPlayers() do
 	task.spawn(onPlayer, player)
 end
 
-Players.PlayerRemoving:Connect(function(player)
+local pending = 0
+local function closeProfile(player)
 	local arrest, data = arrests[player], profiles[player]
-	if arrest and arrest.charge and data then
+	if not data then
+		return
+	end
+	recordState(player)
+	if arrest and arrest.charge then
 		data.jail = arrest.charge.Minutes * 60 -- יציאה באמצע מעצר לא עוזרת
 	end
 	if vehicles[player] then
 		vehicles[player]:Destroy()
 	end
-	saveProfile(player)
-	for _, map in { profiles, canSave, arrests, vehicles, lastSpawn, lastShot, requestCount } do
+	local save = canSave[player]
+	for _, map in { profiles, arrests, vehicles, lastSpawn, lastShot, requestCount, lastMessage, lastReport, lastSave, dirty, restored } do
 		map[player] = nil
 	end
-end)
+	if save then
+		pending += 1
+		writeProfile(player, data, true)
+		pending -= 1
+	end
+	canSave[player], tokens[player] = nil, nil
+end
+
+Players.PlayerRemoving:Connect(closeProfile)
 
 game:BindToClose(function()
-	local waiting = 0
-	for player in profiles do
-		waiting += 1
-		task.spawn(function()
-			saveProfile(player)
-			waiting -= 1
-		end)
+	for player in table.clone(profiles) do
+		task.spawn(closeProfile, player)
 	end
 	local start = os.clock()
-	while waiting > 0 and os.clock() - start < 20 do
+	while pending > 0 and os.clock() - start < 25 do
 		task.wait(0.1)
 	end
 end)
@@ -955,8 +1256,11 @@ local function tick1(second)
 			vehicles[player] = nil
 		end
 	end
-	if second % 120 == 0 then
-		for player in table.clone(profiles) do
+	for player in table.clone(profiles) do
+		recordState(player)
+		-- אחרי קנייה, העברה או מעצר שומרים תוך שניות. חוץ מזה פעם בדקה וחצי
+		local since = os.clock() - (lastSave[player] or -1000)
+		if (dirty[player] and since > 15) or since > 90 then
 			task.spawn(saveProfile, player)
 		end
 	end

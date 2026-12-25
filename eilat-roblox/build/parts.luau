@@ -227,6 +227,12 @@ local function triangle(add, name, a, b, c, thick, color, material)
 	half((a + c) / 2, -right, -back, math.abs(ac:Dot(back)))
 end
 
+-- עמוד אלכסוני בין שתי נקודות, למפה
+function B.legs(parent, a, b, d, color)
+	return B.part(parent, "Leg", V(d, d, (b - a).Magnitude), B.lookAt((a + b) / 2, b), color, M.Metal)
+end
+B.triangle = triangle
+
 -- משולש ישר זווית מטריז אחד, בלי תפר באמצע (לחלונות)
 local function gore(add, name, corner, q, r, thick, color, material)
 	local up, back = (q - corner).Unit, (corner - r).Unit

@@ -75,6 +75,7 @@ local function scriptFile(class, name, path, parent)
 	s.Parent = parent
 end
 scriptFile("ModuleScript", "Config", "src/Config.luau", storage)
+scriptFile("ModuleScript", "Phone", "src/Phone.luau", storage)
 local remotes = B.folder(storage, "Remotes")
 B.folder(remotes, "Request", "RemoteFunction")
 for _, name in { "Push", "Shoot", "Effect" } do
@@ -108,6 +109,28 @@ local function cardTool(name, title, card, color)
 end
 cardTool("IdCard", "תעודת זהות", "id", 0x14788c)
 cardTool("License", "רישיון נהיגה", "license", 0xe0683c)
+local phone = B.tool(tools, "Phone", "phone", function(add)
+	-- המסך פונה לשחקן (+Z), המצלמות החוצה (-Z)
+	local body, frame, glass = 0x2f3b45, 0x8f9aa3, 0x101216
+	add("Handle", V(0.7, 1.46, 0.09), C(0, 0.35, 0), body)
+	for _, s in { -1, 1 } do
+		add("Side", V(1.4, 0.1, 0.1), C(s * 0.35, 0.35, 0) * CFrame.Angles(0, 0, math.pi / 2), frame, Enum.Material.Metal, "Cylinder")
+		add("Edge", V(0.7, 0.1, 0.1), C(0, 0.35 + s * 0.71, 0), frame, Enum.Material.Metal, "Cylinder")
+	end
+	add("Glass", V(0.68, 1.4, 0.02), C(0, 0.35, 0.045), glass, Enum.Material.Glass)
+	add("Screen", V(0.62, 1.34, 0.02), C(0, 0.35, 0.052), 0x2fb3c9, Enum.Material.Neon)
+	add("Pill", V(0.16, 0.05, 0.02), C(0, 0.93, 0.06), glass)
+	add("CameraBar", V(0.6, 0.3, 0.05), C(0, 0.84, -0.06), 0x3a4854)
+	for i = -1, 1 do
+		add("LensRing", V(0.05, 0.19, 0.19), C(i * 0.18, 0.84, -0.1) * CFrame.Angles(0, math.pi / 2, 0), frame, Enum.Material.Metal, "Cylinder")
+		add("Lens", V(0.05, 0.14, 0.14), C(i * 0.18, 0.84, -0.11) * CFrame.Angles(0, math.pi / 2, 0), glass, Enum.Material.Glass, "Cylinder")
+	end
+end)
+phone:SetAttribute("Title", "טלפון")
+local torch = Instance.new("SpotLight")
+torch.Name, torch.Enabled, torch.Range, torch.Angle, torch.Brightness = "Torch", false, 45, 60, 3
+torch.Face = Enum.NormalId.Front
+torch.Parent = phone.Handle
 B.tool(tools, "Handcuffs", "cuffs", function(add)
 	add("Handle", V(0.5, 0.12, 0.12), C(0, 0, 0), 0x8b9096, Enum.Material.Metal)
 	for _, x in { -0.55, 0.55 } do

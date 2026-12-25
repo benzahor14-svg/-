@@ -248,6 +248,15 @@ function M:Sit(humanoid) -- Seat:Sit
 	humanoid.Seated:Fire(true, self)
 end
 function M:Play() end
+function M:EquipTool(tool) -- Humanoid
+	self:UnequipTools()
+	tool.Parent = self.Parent
+end
+function M:UnequipTools()
+	for _, t in self.Parent:GetChildren() do
+		if t:IsA("Tool") then t.Parent = self._p.Bag end
+	end
+end
 
 local function convert(r)
 	local o = new(r.ClassName, r)
@@ -276,15 +285,17 @@ local workspace, players = services.Workspace, services.Players
 workspace.CurrentCamera = new("Camera")
 workspace.CurrentCamera.ViewportSize = roblox.Vector2.new(1280, 720)
 workspace.CurrentCamera.CameraType = roblox.Enum.CameraType.Custom
+workspace.CurrentCamera.CFrame = roblox.CFrame.new(90, 8, 14)
 local terrain = workspace:FindFirstChildOfClass("Terrain") or new("Terrain")
 rawset(terrain, "FillBlock", function() end)
 workspace._p.Terrain = terrain
 local rayHit
-local moved
+local moved, spun
 rawset(workspace, "BulkMoveTo", function(_, parts, frames)
 	assert(#parts == #frames, "BulkMoveTo: mismatched lists")
-	moved = frames
+	if #parts > 0 and parts[1].Name == "Rim" then spun = frames else moved = frames end
 end)
+rawset(workspace, "GetServerTimeNow", function() return now end)
 rawset(workspace, "Raycast", function() return rayHit end)
 rawset(workspace, "GetPartBoundsInBox", function() return {} end)
 rawset(workspace.CurrentCamera, "ViewportPointToRay", function()
@@ -293,7 +304,11 @@ end)
 rawset(services.PhysicsService, "RegisterCollisionGroup", function() end)
 rawset(services.PhysicsService, "CollisionGroupSetCollidable", function() end)
 rawset(services.UserInputService, "GetMouseLocation", function() return roblox.Vector2.new(10, 10) end)
-rawset(services.TweenService, "Create", function() return { Play = function() end } end)
+rawset(services.TweenService, "Create", function(_, item, _, goal)
+	return { Play = function()
+		for k, v in goal do item[k] = v end
+	end }
+end)
 rawset(services.Debris, "AddItem", function(_, item, t) task.delay(t, function() item:Destroy() end) end)
 rawset(services.RunService, "IsStudio", function() return false end)
 rawset(services.TextService, "FilterStringAsync", function(_, text)
@@ -305,7 +320,12 @@ local saved, storeDown = {}, false
 rawset(services.DataStoreService, "GetDataStore", function()
 	return {
 		GetAsync = function(_, k) assert(not storeDown, "down"); return saved[k] and serde.decode("json", saved[k]) end,
-		SetAsync = function(_, k, v) saved[k] = serde.encode("json", v) end, -- גם מוודא שהנתונים ניתנים לשמירה
+		UpdateAsync = function(_, k, change)
+			assert(not storeDown, "down")
+			local new = change(saved[k] and serde.decode("json", saved[k]) or nil)
+			if new ~= nil then saved[k] = serde.encode("json", new) end -- גם מוודא שהנתונים ניתנים לשמירה
+			return new and serde.decode("json", saved[k])
+		end,
 	}
 end)
 local all = {}
@@ -332,24 +352,28 @@ end
 
 local bound
 local function environment(over)
-	local game = { CreatorType = roblox.Enum.CreatorType.User, CreatorId = 1 }
+	local game = { JobId = "test", CreatorType = roblox.Enum.CreatorType.User, CreatorId = 1 }
 	function game:GetService(name) return (over and over[name]) or services[name] end
 	function game:BindToClose(f) bound = f end
-	return {
+	local env
+	env = {
 		game = game, workspace = workspace, task = task, warn = function(...) print("  warn:", ...) end,
 		Instance = { new = function(c) return new(c) end },
-		require = function() return Config end,
-		os = { clock = function() return now end, date = os.date },
+		require = function(module)
+			return module.Name == "Phone" and luau.load(services.ReplicatedStorage.Phone._r.Source, { debugName = "Phone", environment = env })() or Config
+		end,
+		os = { clock = function() return now end, date = os.date, time = function() return 1e9 + math.floor(now) end },
 		typeof = function(v)
 			return getmetatable(v) == meta and "Instance" or type(v) == "userdata" and "Vector3" or type(v)
 		end,
 		Vector3 = setmetatable({ zero = roblox.Vector3.new(0, 0, 0) }, { __index = roblox.Vector3 }), Vector2 = setmetatable({ zero = roblox.Vector2.new(0, 0) }, { __index = roblox.Vector2 }),
 		CFrame = roblox.CFrame, Color3 = roblox.Color3, UDim = roblox.UDim, UDim2 = roblox.UDim2, Enum = roblox.Enum,
 		RaycastParams = { new = function() return {} end }, OverlapParams = { new = function() return {} end },
-		ColorSequence = roblox.ColorSequence, NumberSequence = roblox.NumberSequence, NumberRange = roblox.NumberRange,
+		ColorSequence = { new = function(a, b) return { Keypoints = { { Value = a }, { Value = b or a } } } end }, -- ב-Lune הצבע השני הולך לאיבוד NumberSequence = roblox.NumberSequence, NumberRange = roblox.NumberRange,
 		NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
 		TweenInfo = { new = function() return {} end },
 	}
+	return env
 end
 local function run(sourceText, name, env)
 	task.spawn(luau.load(sourceText, { debugName = name, environment = env }))
@@ -374,6 +398,7 @@ local function join(id, name)
 			x.Parent = c
 		end
 		new("Humanoid").Parent = c
+		c.Humanoid.Bag, c.Humanoid.MaxHealth = p.Backpack, 100
 		c.Parent = workspace
 		p.Character = c
 		c:PivotTo(roblox.CFrame.new(90 + id, 3, 14))
@@ -383,6 +408,8 @@ local function join(id, name)
 	local rs, folder = new("ReplicatedStorage"), new("Folder")
 	new("ModuleScript").Parent = rs
 	rs._c[1].Name = "Config"
+	new("ModuleScript").Parent = rs
+	rs._c[2].Name = "Phone"
 	folder.Name = "Remotes"
 	folder.Parent = rs
 	for _, r in { "Request", "Push", "Shoot", "Effect" } do
@@ -466,7 +493,9 @@ local function snap(p, name)
 			if c:IsA("GuiObject") and c.Visible ~= false then table.insert(out.kids, dump(c))
 			elseif c.ClassName == "UICorner" then out.radius = c.CornerRadius.Offset
 			elseif c.ClassName == "UIListLayout" then out.gap = c.Padding.Offset
-			elseif c.ClassName == "UIScale" then out.scale = c.Scale end
+			elseif c.ClassName == "UIScale" then out.scale = c.Scale
+			elseif c.ClassName == "UIGradient" and c.Color then
+				out.grad = { c.Rotation, col(c.Color.Keypoints[1].Value), col(c.Color.Keypoints[#c.Color.Keypoints].Value) } end
 		end
 		return out
 	end
@@ -476,6 +505,12 @@ local function snap(p, name)
 	end
 	table.insert(shots, { name = name, kids = kids })
 end
+
+local function app(p, name)
+	ui(p, "App_" .. name).Activated:Fire()
+	advance(0.3)
+end
+local function stored(id) return serde.decode("json", saved["p_" .. id]) end
 
 ---------------------------------------------------------------- הבדיקות
 run(real:GetService("ServerScriptService").Server.Source, "Server", environment())
@@ -730,6 +765,117 @@ check("הצגת רישיון נפתחת אצל השני", ui(admin, "Card").Visi
 advance(5)
 snap(admin, "license")
 
+-- טלפון
+local before2 = guest:GetAttribute("Money")
+press(guest, "Status", "טלפון")
+check("הכפתור מוציא את הטלפון ופותח מסך נעילה", ui(guest, "Phone").Visible and guest.Character:FindFirstChild("טלפון") and ui(guest, "Unlock"))
+snap(guest, "phone_lock")
+ui(guest, "Unlock").Activated:Fire()
+snap(guest, "phone_home")
+for _, name in { "מפה", "ארנק", "מוקד 100", "מזג אוויר", "מצלמה", "הגדרות", "בנק", "הודעות", "הרכבים" } do
+	app(guest, name)
+	check("אפליקציה נפתחת: " .. name, ui(guest, "Page") ~= nil)
+	snap(guest, "phone_" .. name)
+	ui(guest, "Home").Activated:Fire()
+	advance(0.1)
+end
+app(guest, "בנק")
+press(guest, "Phone", "להעביר כסף")
+press(guest, "Phone", "דני ים")
+local adminMoney = admin:GetAttribute("Money")
+press(guest, "Phone", "₪500")
+check("העברת כסף יורדת מאחד ועולה לשני", guest:GetAttribute("Money") == before2 - 500 and admin:GetAttribute("Money") == adminMoney + 500)
+snap(guest, "phone_bank2")
+for _, bad in { -500, 501, 1e9, "500" } do
+	shared.Request.OnServerInvoke(guest, "transfer", { userId = 1, amount = bad })
+end
+check("סכום מזויף נדחה", guest:GetAttribute("Money") == before2 - 500)
+shared.Request.OnServerInvoke(guest, "transfer", { userId = 2, amount = 100 })
+check("אי אפשר להעביר לעצמך", guest:GetAttribute("Money") == before2 - 500)
+advance(1.1)
+ui(guest, "Home").Activated:Fire()
+app(guest, "הודעות")
+press(guest, "Phone", "הודעה חדשה")
+press(guest, "Phone", "דני ים")
+press(guest, "Phone", "איפה אתה")
+advance(2)
+press(guest, "Phone", "המיקום שלי")
+check("ההודעות הגיעו לשני", string.find(ui(admin, "Status"):GetChildren()[4].Text, "2 חדשות") ~= nil)
+press(admin, "Status", "טלפון")
+ui(admin, "Unlock").Activated:Fire()
+app(admin, "הודעות")
+for _, b in ui(admin, "Scroll"):GetDescendants() do
+	if b:IsA("TextButton") then b.Activated:Fire() break end
+end
+snap(admin, "phone_chat")
+press(admin, "Phone", "ניווט")
+check("ניווט למיקום שנשלח", workspace:FindFirstChild("RouteMark") ~= nil and not ui(admin, "Phone").Visible)
+for _ = 1, 30 do services.RunService.Heartbeat:Fire(1 / 60) end
+check("כשמגיעים הניווט נעלם", workspace:FindFirstChild("RouteMark") == nil)
+check("הגלגל הענק מסתובב", spun ~= nil and #spun == 96)
+advance(1.1)
+r = shared.Request.OnServerInvoke(guest, "report", { index = 1 })
+check("דיווח למוקד מגיע לשוטר", r.ok)
+r = shared.Request.OnServerInvoke(guest, "report", { index = 1 })
+check("אי אפשר להציף את המוקד", r.ok == false)
+r = shared.Request.OnServerInvoke(guest, "torch", { value = true })
+check("הפנס נדלק", r.ok and guest.Character:FindFirstChild("טלפון").Handle.Torch.Enabled == true)
+shared.Request.OnServerInvoke(guest, "setWallpaper", { index = 3 })
+
+-- שמירה של הכול
+advance(20)
+check("אחרי שינוי שומרים תוך שניות", stored(2).wallpaper == 3 and #stored(2).inbox >= 2)
+rayHit = { Position = roblox.Vector3.new(90, 0.3, 5), Material = roblox.Enum.Material.Concrete }
+r = shared.Request.OnServerInvoke(guest, "spawnVehicle", { id = "inoko" })
+rayHit = nil
+guest.Character:PivotTo(roblox.CFrame.new(-50, 3, 20))
+guest.Character.Humanoid.Health = 60
+local pistol = equip(guest, "אקדח")
+rayHit = nil
+pistol.Activated:Fire()
+advance(1.5)
+local ammo, cash = pistol:GetAttribute("Ammo"), guest:GetAttribute("Money")
+leave(guest)
+check("ביציאה המפתח משתחרר", stored(2).lock == nil and stored(2).car.id == "inoko")
+guest = join(2, "GuestDemo")
+advance(1)
+local root = guest.Character.HumanoidRootPart
+check("חוזרים לאותו מקום ואותה בריאות", math.abs(root.Position.X + 50) < 0.1 and math.abs(root.Position.Z - 20) < 0.1 and guest.Character.Humanoid.Health == 60)
+check("הרכב, הכדורים, הכסף והרקע חזרו", workspace.ActiveVehicles:FindFirstChild("inoko") and guest.Backpack["אקדח"]:GetAttribute("Ammo") == ammo and ammo == 11
+	and guest:GetAttribute("Money") == cash and guest:GetAttribute("Wallpaper") == 3)
+use(guest, workspace.ActiveVehicles.inoko.Chassis.ProximityPrompt)
+advance(1.5)
+leave(guest)
+guest = join(2, "GuestDemo")
+advance(1)
+check("מי שיצא תוך כדי נסיעה חוזר על הרכב", workspace.ActiveVehicles.inoko.DriverSeat.Occupant == guest.Character.Humanoid)
+guest.Character.Humanoid.Sit = false
+advance(1)
+guest.Character.Humanoid:TakeDamage(200)
+advance(7)
+check("אחרי מוות מתחילים מהכיכר", math.abs(guest.Character.HumanoidRootPart.Position.X - 92) < 1)
+-- מעבר שרת: השרת הקודם עוד מחזיק במפתח
+leave(guest)
+local held = stored(2)
+held.lock = { id = "other-server", at = 1e9 + math.floor(now) }
+saved.p_2 = serde.encode("json", held)
+guest = join(2, "GuestDemo")
+advance(4)
+check("מחכים לשרת הקודם שיסיים לשמור", guest:GetAttribute("Ready") == nil)
+held.lock, held.money = nil, 777
+saved.p_2 = serde.encode("json", held)
+advance(4)
+check("ואז נטענים הנתונים החדשים", guest:GetAttribute("Money") == 777)
+held = stored(2)
+held.lock, held.money = { id = "other-server", at = 1e9 + math.floor(now) }, 888
+saved.p_2 = serde.encode("json", held)
+leave(guest)
+check("שרת ישן לא דורס שמירה של שרת חדש", stored(2).money == 888)
+held.lock = nil
+saved.p_2 = serde.encode("json", held)
+guest = join(2, "GuestDemo")
+advance(1)
+
 -- תקלה בשמירה לא מוחקת נתונים
 local old = saved.p_2
 leave(guest)
@@ -739,7 +885,11 @@ guest = join(2, "GuestDemo")
 advance(10)
 leave(guest)
 check("תקלה בטעינה לא דורסת את השמירה", saved.p_2 == old)
-bound()
+task.spawn(bound) -- השמירה עדיין נופלת, ומתאוששת אחרי שנייה
+advance(0.5)
+storeDown = false
+advance(4)
+check("סגירת שרת שומרת את כולם ומשחררת", stored(1).lock == nil and stored(1).police == true)
 
 if process.args[1] then
 	fs.writeFile(process.args[1], serde.encode("json", shots))
