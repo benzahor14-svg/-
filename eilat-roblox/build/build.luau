@@ -29,6 +29,16 @@ lighting.Brightness = 2.6
 lighting.Ambient = Color3.fromRGB(110, 100, 100)
 lighting.OutdoorAmbient = Color3.fromRGB(140, 130, 130)
 lighting.GlobalShadows = true
+-- תאורה מציאותית: צבע ומתכת משקפים את השמיים. בטלפון חלש רובלוקס מורידה את האיכות לבד
+lighting.Technology = Enum.Technology.Future
+lighting.LightingStyle = Enum.LightingStyle.Realistic
+lighting.EnvironmentDiffuseScale = 0.6
+lighting.EnvironmentSpecularScale = 1
+lighting.ShadowSoftness = 0.15
+local rays = Instance.new("SunRaysEffect")
+rays.Intensity = 0.05
+rays.Spread = 0.7
+rays.Parent = lighting
 local sky = Instance.new("Atmosphere")
 sky.Density = 0.27
 sky.Color = Color3.fromRGB(225, 205, 190)
@@ -144,6 +154,7 @@ if process.args[1] then
 					k = p.ClassName == "Part" and p.Shape.Name or "Block", col = { p.Color.R, p.Color.G, p.Color.B }, m = p.Material.Name,
 					on = on.Name, z = on.CFrame.Position.Z, x = on.CFrame.Position.X,
 					text = gui and gui:FindFirstChildOfClass("TextLabel").Text, face = gui and gui.Face.Name,
+					tc = gui and "#" .. gui:FindFirstChildOfClass("TextLabel").TextColor3:ToHex(),
 				})
 			end
 		end

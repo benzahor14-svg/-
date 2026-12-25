@@ -43,11 +43,11 @@ function B.folder(parent, name, class)
 end
 
 -- שלט על פאה של חלק. ברירת מחדל: הפאה שפונה לים (+Z)
-function B.sign(p, text, color, face, bg)
+function B.sign(p, text, color, face, bg, pixels)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId[face or "Back"]
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 40
+	gui.PixelsPerStud = pixels or 40
 	gui.LightInfluence = 0.2
 	gui.Parent = p
 	local l = Instance.new("TextLabel")
@@ -190,6 +190,32 @@ local function ring(add, name, c, radius, count, w, h, color, material, round)
 	end
 end
 
+---- לוגואים מקוריים. at: ציר X פונה החוצה אל מי שמסתכל, ו-Y למעלה
+local function outward(x, y, z, s)
+	return C(x, y, z) * R(0, s < 0 and 180 or 0)
+end
+-- מסגרת שיושבת על קורה בצד הרכב, מקבילה לה
+local function along(front, back, s, out)
+	return B.lookAt((front + back) / 2, front) * R(0, s < 0 and 180 or 0) * C(out, 0, 0)
+end
+local function word(add, at, h, w, text, color)
+	add("LogoText", V(0.02, h, w), at, color, nil, nil, 1, { text, color, "Right" })
+end
+-- קווי הסמל: { גובה, ימינה, אורך, זווית } ביחס לקוטר
+local MARKS = {
+	gal = { { 0.12, -0.2, 0.24, 28 }, { 0.12, 0, 0.24, -28 }, { 0.12, 0.2, 0.24, 28 }, { -0.12, -0.2, 0.24, 28 }, { -0.12, 0, 0.24, -28 }, { -0.12, 0.2, 0.24, 28 } },
+	reef = { { 0.16, 0.05, 0.36, 62 }, { 0, 0, 0.3, 0 }, { -0.16, -0.05, 0.36, 62 } },
+	negev = { { -0.02, -0.2, 0.36, 50 }, { -0.02, 0.02, 0.36, -50 }, { -0.08, 0.14, 0.24, 50 }, { -0.08, 0.29, 0.24, -50 }, { 0.26, 0.16, 0.12, 0 } },
+	laguna = { { 0.16, -0.15, 0.36, 28 }, { 0.16, 0.15, 0.36, -28 }, { 0, -0.12, 0.3, 28 }, { 0, 0.12, 0.3, -28 }, { -0.16, -0.08, 0.2, 28 }, { -0.16, 0.08, 0.2, -28 } },
+}
+local function badge(add, at, d, mark, ground, accent)
+	add("Logo", V(0.03, d, d), at, ground, nil, "Cylinder")
+	add("LogoRing", V(0.022, d * 1.13, d * 1.13), at, 0xd5d9de, M.Metal, "Cylinder")
+	for _, m in MARKS[mark] do
+		add("LogoMark", V(0.045, d * 0.085, d * m[3]), at * C(0, d * m[1], -d * m[2]) * R(m[4]), accent)
+	end
+end
+
 local function roadWheel(add, z, o)
 	local r = o.d / 2
 	local c = C(0, r, z)
@@ -284,8 +310,9 @@ local function inoko(add)
 	for _, s in { -1, 1 } do
 		tube(add, "SideLight", V(s * 0.63, 1.03, -1.1), V(s * 0.63, 1.03, 1.65), 0.035, mint, M.Neon)
 		rbeam(add, "SidePanel", V(s * 0.52, 0.9, -0.9), V(s * 0.52, 0.9, 1.45), 0.05, 0.2, graphite, M.Metal)
-		for i = 0, 4 do
-			add("Bolt", V(0.03, 0.055, 0.055), C(s * 0.555, 0.9, -0.75 + i * 0.52), steel, M.Metal, "Cylinder")
+		word(add, outward(s * 0.56, 0.9, 0.29, s), 0.18, 1.2, "GAL", mint)
+		for i = 0, 1 do
+			add("Bolt", V(0.03, 0.055, 0.055), C(s * 0.555, 0.9, -0.75 + i * 2.08), steel, M.Metal, "Cylinder")
 		end
 		for i = 0, 5 do -- צלעות קירור מתחת לסיפון
 			add("Fin", V(0.05, 0.05, 0.12), C(s * 0.4, 0.74, -0.7 + i * 0.36), graphite, M.Metal)
@@ -358,6 +385,12 @@ local function inoko(add)
 	local foot, top = V(0, 2.46, -2.035), V(0, 4.62, -1.65)
 	rbeam(add, "Steer_Stem", foot, foot:Lerp(top, 0.62), 0.36, 0.5, black, M.Metal)
 	rbeam(add, "Steer_StemTop", foot:Lerp(top, 0.55), top, 0.29, 0.4, black, M.Metal)
+	local function steer(name, ...)
+		add("Steer_" .. name, ...)
+	end
+	for _, s in { -1, 1 } do
+		badge(steer, outward(s * 0.185, 0, 0, s) + foot:Lerp(top, 0.36), 0.3, "gal", graphite, mint)
+	end
 	rbeam(add, "Steer_Collar", foot:Lerp(top, 0.6), foot:Lerp(top, 0.65), 0.4, 0.55, graphite, M.Metal)
 	for _, s in { -1, 1 } do -- פסי צבע בצידי המוט
 		tube(add, "Steer_Stripe", foot:Lerp(top, 0.2) + V(s * 0.17, 0, 0), foot:Lerp(top, 0.56) + V(s * 0.17, 0, 0), 0.05, mint, M.SmoothPlastic)
@@ -527,6 +560,14 @@ local function nami(add)
 	tube(add, "StandMount", V(-0.6, 0.72, 0.5), V(-0.35, 0.72, 0.5), 0.17, graphite)
 	tube(add, "Stand", V(-0.52, 0.72, 0.5), V(-0.98, 0.1, 0.72), 0.09, steel)
 	tube(add, "StandFoot", V(-1.06, 0.06, 0.69), V(-0.9, 0.06, 0.77), 0.11, dark, M.Rubber)
+	for _, s in { -1, 1 } do
+		rbeam(add, "NamePlate", V(s * 0.71, 0.9, -0.36), V(s * 0.71, 0.9, 0.86), 0.05, 0.26, night)
+		word(add, outward(s * 0.745, 0.9, 0.25, s), 0.2, 1, "REEF", 0xf1f3f6)
+	end
+	local function steer(name, ...)
+		add("Steer_" .. name, ...)
+	end
+	badge(steer, C(foot:Lerp(head, 0.62)) * R(0, 90) * C(0.17, 0, 0), 0.3, "reef", night, ice)
 end
 
 -- גלגל שטח: צמיג עם קוביות, חישורי תיל וגלגל שיניים
@@ -702,6 +743,10 @@ local function soron(add)
 
 	tube(add, "Stand", V(-0.42, 1, 0.4), V(-0.92, 0.08, 0.72), 0.09, steel)
 	tube(add, "StandFoot", V(-1.02, 0.06, 0.68), V(-0.82, 0.06, 0.78), 0.12, dark, M.Rubber)
+	for _, s in { -1, 1 } do
+		word(add, along(V(s * 0.47, 3.26, -1.4), V(s * 0.53, 3.16, -0.47), s, 0.045), 0.17, 0.85, "NEGEV", graphite)
+		badge(add, outward(s * 0.45, 1.38, 0.05, s), 0.42, "negev", graphite, sand)
+	end
 end
 
 local function tmaxa(add)
@@ -850,6 +895,12 @@ local function tmaxa(add)
 	add("Plate", V(0.62, 0.36, 0.03), C(0, 2.08, 4.13) * R(-30), 0xf2c230)
 	tube(add, "Stand", V(-0.5, 0.88, 0.5), V(-1, 0.08, 0.78), 0.1, steel)
 	tube(add, "StandFoot", V(-1.1, 0.06, 0.74), V(-0.9, 0.06, 0.84), 0.13, dark, M.Rubber)
+	for _, s in { -1, 1 } do
+		word(add, outward(s * 0.53, 2.17, 0.88, s), 0.18, 0.9, "LAGUNA", champagne)
+	end
+	word(add, along(V(0.96, 1.1, 2), V(0.99, 1.36, 2.9), 1, 0.04), 0.18, 0.8, "LAGUNA", dark)
+	badge(add, outward(-0.76, 1.32, 0.95, -1), 0.4, "laguna", wine, champagne)
+	badge(add, C(0, 3.36, -2.62) * R(0, 90) * R(0, 0, 58), 0.36, "laguna", dark, champagne)
 end
 
 -- קורות וצינורות לאורך עקומה
@@ -1075,6 +1126,9 @@ local function patrol(add)
 	for i = 0, 2 do
 		add("Steer_Spoke", V(0.06, 0.4, 0.1), hub * R(90 + i * 90) * C(0, 0.28, 0), graphite)
 	end
+	for _, s in { -1, 1 } do
+		word(add, outward(s * 3.09, 2.9, 4.5, s), 0.3, 1.3, "סיור 07", WHITE)
+	end
 end
 
 local function policeBike(add)
@@ -1205,6 +1259,9 @@ local function policeBike(add)
 	end, { accent = TURQ, screen = 0x9fe8e4, wide = 0.08 })
 	tube(add, "Stand", V(-0.45, 0.8, 0.3), V(-0.95, 0.08, 0.6), 0.1, steel)
 	tube(add, "StandFoot", V(-1.05, 0.06, 0.56), V(-0.85, 0.06, 0.66), 0.13, dark, M.Rubber)
+	for _, s in { -1, 1 } do
+		word(add, outward(s * 1.13, 1.6, 2.65, s), 0.2, 1.4, "משטרת אילת", NAVY)
+	end
 end
 
 -- החלקים שפונים עם הכידון, וציר ההיגוי שלהם
@@ -1236,7 +1293,7 @@ B.vehicles = {
 
 -- מה נשאר בגרסה הפשוטה: אורות, גלגלים וחלקים שרואים גם מרחוק
 local SKIP = { ArchLip = true, HoodCrease = true, Cage = true, Seam = true, Check = true, Wheel_Spoke = true, Wheel_Cap = true,
-	MatRib = true, Steer_Cable = true, Steer_Mount = true, Steer_GripRib = true, Steer_Rim = true, EmblemRay = true, EmblemWave = true }
+	MatRib = true, Steer_Cable = true, LogoText = true, Steer_LogoText = true, Logo = true, LogoRing = true, LogoMark = true, Steer_Logo = true, Steer_LogoRing = true, Steer_LogoMark = true, Steer_Mount = true, Steer_GripRib = true, Steer_Rim = true, EmblemRay = true, EmblemWave = true }
 local KEEP = { Tire = true, TailLamp = true, SirenBlue = true, SirenRed = true, SirenPole = true,
 	Steer_LampGlass = true, LampStrip = true, LightBar = true, LensGlass = true, Steer_Bar = true }
 local function worthDrawing(name, size)
@@ -1258,9 +1315,14 @@ local function drawVehicle(model, id, cf, simple, each)
 		local p = B.part(model, name, size, cf * offset, color, material, { shape = shape, t = t, collide = false })
 		p.CanTouch = false -- לתצוגה בלבד; ההתנגשות והירי עובדים מול ה-Chassis
 		p.CanQuery = false
+		if p.Material == M.SmoothPlastic then -- צבע מבריק עם לכה; משטחים כהים מבריקים פחות
+			p.Reflectance = math.max(p.Color.R, p.Color.G, p.Color.B) > 0.2 and 0.12 or 0.05
+		elseif p.Material == M.Glass then
+			p.Reflectance = 0.2
+		end
 		p.CastShadow = math.max(size.X, size.Y, size.Z) > 0.5
 		if label then
-			B.sign(p, label[1], label[2], label[3])
+			B.sign(p, label[1], label[2], label[3], nil, size.Y < 0.5 and 200 or 120) -- חד גם מקרוב
 		end
 		if each then
 			each(p)
