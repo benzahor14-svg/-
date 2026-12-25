@@ -349,24 +349,42 @@ local function patrol(add)
 	end
 	add("BackSeat", V(4.6, 0.5, 1.6), C(0, 1.8, 2.7), dark, M.Fabric)
 	add("Dashboard", V(5, 0.7, 0.8), C(0, 3, -2.7), dark)
-	add("SteeringWheel", V(0.12, 1.1, 1.1), C(-1.35, 3.2, -2) * R(0, 90, 0) * R(0, 0, 25), 0x17181b, M.Rubber, "Cylinder")
+	add("SteeringWheel", V(0.12, 1.1, 1.1), C(-1.35, 3.2, -2) * R(0, 90, 0) * R(0, 0, -25), 0x17181b, M.Rubber, "Cylinder")
+	add("SteeringSpoke", V(1, 0.1, 0.16), C(-1.35, 3.2, -2) * R(65), 0x3a3e46, M.Metal)
 end
 
+-- החלקים שפונים עם הכידון, וציר ההיגוי שלהם
+local function steering(pivot, handY, handZ, half, names)
+	local set = {}
+	for _, name in names do
+		set[name] = true
+	end
+	return { pivot = pivot, names = set, hands = { V(-half, handY, handZ), V(half, handY, handZ) } }
+end
+local kickSteer = steering(C(0, 2, -2.1) * R(10), 4.8, -1.55, 1,
+	{ "ArmFront", "StemBase", "Stem", "Clamp", "Bar", "Grip", "Lever", "Screen", "Lamp", "GuardF" })
+local dirtSteer = steering(C(0, 2.4, -2.26) * R(25), 4.2, -1.45, 1.05,
+	{ "Fork", "ForkLow", "FrontGuard", "Yoke", "Lamp", "Riser", "Bar", "Grip", "Lever" })
+local maxiSteer = steering(C(0, 2, -2.6) * R(25), 3.65, -1.28, 0.95, { "Fork", "Fender", "Bar", "Grip", "Lever" })
+local carSteer = steering(C(-1.35, 3.2, -2) * R(65), 3.3, -1.95, 0.45, { "SteeringWheel", "SteeringSpoke" })
+carSteer.hands = { V(-1.85, 3.3, -1.95), V(-0.85, 3.3, -1.95) }
+local WHEEL = { RimEdge = true, RimWell = true, Spoke = true, Disc = true, Hub = true, Knob = true }
+
 B.vehicles = {
-	inoko = { seat = 2.75, draw = function(add)
+	inoko = { steer = kickSteer, seat = 2.75, draw = function(add)
 		kick(add, { wheel = 1.6, tire = 0.5, width = 1.15, body = 0x24262b, accent = 0x3fe08f, arm = 0x3fe08f, glow = 0x3fe08f, rim = 0xc3c8ce, stemWidth = 0.4 })
 	end },
-	nami = { seat = 2.75, draw = function(add)
+	nami = { steer = kickSteer, seat = 2.75, draw = function(add)
 		kick(add, { wheel = 1.8, tire = 0.65, width = 1.4, body = 0x17181b, accent = 0x22a8ff, arm = 0x2f3238, glow = 0x22a8ff, rim = 0x3a3e46, stemWidth = 0.34, roundStem = true, springs = true })
 	end },
-	soron = { seat = 3.15, draw = dirt },
-	tmaxa = { seat = 2.9, passenger = C(0, 3.2, 2.2), draw = function(add)
+	soron = { steer = dirtSteer, seat = 3.15, draw = dirt },
+	tmaxa = { steer = maxiSteer, seat = 2.9, passenger = C(0, 3.2, 2.2), draw = function(add)
 		maxi(add, { body = 0x8fa6b3, accent = 0xe0a63a })
 	end },
-	police = { seat = 2.9, passenger = C(0, 3.2, 2.2), draw = function(add)
+	police = { steer = maxiSteer, seat = 2.9, passenger = C(0, 3.2, 2.2), draw = function(add)
 		maxi(add, { body = 0xf2f4f7, accent = 0x1f4fd8, police = true })
 	end },
-	policecar = { seat = 1.95, driver = C(-1.35, 1.85, 0), passenger = C(1.35, 1.85, 0), draw = patrol,
+	policecar = { steer = carSteer, seat = 1.95, driver = C(-1.35, 1.85, 0), passenger = C(1.35, 1.85, 0), draw = patrol,
 		chassis = V(6, 2.4, 13.4), skids = { V(-2.2, 1, -5), V(2.2, 1, -5), V(-2.2, 1, 5), V(2.2, 1, 5) } },
 }
 
@@ -404,10 +422,11 @@ function B.driveVehicle(parent, id)
 	chassis.PivotOffset = C(0, -2.2, 0)
 	model.PrimaryPart = chassis
 
-	local function attach(p)
+	local function attach(p, to)
+		to = to or chassis
 		local weld = Instance.new("Weld")
-		weld.C0 = chassis.CFrame:Inverse() * p.CFrame
-		weld.Part0 = chassis
+		weld.C0 = to.CFrame:Inverse() * p.CFrame
+		weld.Part0 = to
 		weld.Part1 = p
 		weld.Parent = p
 	end
@@ -416,10 +435,59 @@ function B.driveVehicle(parent, id)
 		ball.CustomPhysicalProperties = slick
 		attach(ball)
 	end
+	-- ציר היגוי: הלקוח מסובב רק את הריתוך שלו, וכל הכידון, המזלג והגלגל פונים איתו
+	local steer = B.part(model, "Steer", V(0.2, 0.2, 0.2), spec.steer.pivot, 0xffffff, nil, { t = 1, collide = false, shadow = false })
+	steer.Massless = true
+	attach(steer)
+	for i, name in { "HandL", "HandR" } do
+		local hand = Instance.new("Attachment")
+		hand.Name = name
+		hand.CFrame = steer.CFrame:Inverse() * C(spec.steer.hands[i])
+		hand.Parent = steer
+	end
+	local tire
 	drawVehicle(model, id, C(0, 0, 0), function(p)
 		p.Massless = true
-		attach(p)
+		if p.Name == "Tire" then
+			tire = p
+			local front = p.CFrame.Position.Z < 0
+			p:SetAttribute("Radius", p.Size.Y / 2)
+			p:SetAttribute("Front", front)
+			attach(p, front and not spec.chassis and steer or chassis)
+		elseif WHEEL[p.Name] then
+			attach(p, tire) -- החישוק מסתובב יחד עם הצמיג
+		else
+			attach(p, spec.steer.names[p.Name] and steer or chassis)
+		end
 	end)
+	local beamLight = Instance.new("SpotLight")
+	beamLight.Name = "HeadLight"
+	beamLight.Face = Enum.NormalId.Front
+	beamLight.Range = 55
+	beamLight.Angle = 65
+	beamLight.Brightness = 3
+	beamLight.Color = rgb(0xfff1d0)
+	beamLight.Enabled = false
+	beamLight.Parent = chassis
+	local rear = Instance.new("Attachment")
+	rear.Name = "Rear"
+	rear.CFrame = C(0, -1.9, spec.chassis and 5.5 or 3)
+	rear.Parent = chassis
+	local spray = Instance.new("ParticleEmitter") -- מים שניתזים מהצמיג על כביש רטוב
+	spray.Name = "Spray"
+	spray.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	spray.Color = roblox.ColorSequence.new(rgb(0xcfdcf0))
+	spray.Transparency = roblox.NumberSequence.new({
+		roblox.NumberSequenceKeypoint.new(0, 0.75), roblox.NumberSequenceKeypoint.new(1, 1) })
+	spray.Size = roblox.NumberSequence.new({
+		roblox.NumberSequenceKeypoint.new(0, 0.4), roblox.NumberSequenceKeypoint.new(1, 2.6) })
+	spray.Lifetime = roblox.NumberRange.new(0.3, 0.7)
+	spray.Speed = roblox.NumberRange.new(4, 8)
+	spray.SpreadAngle = roblox.Vector2.new(25, 25)
+	spray.Acceleration = V(0, -12, 0)
+	spray.Rate = 45
+	spray.Enabled = false
+	spray.Parent = rear
 	local function seat(class, name, cf)
 		local s = Instance.new(class)
 		s.Name = name

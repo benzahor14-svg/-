@@ -654,7 +654,7 @@ local function startDriving(character, humanoid, seat)
 		return
 	end
 	local _, yaw = chassis.CFrame:ToOrientation()
-	driving = { chassis = chassis, seat = seat, info = info, speed = 0, yaw = yaw, lean = 0 }
+	driving = { chassis = chassis, seat = seat, info = info, speed = 0, yaw = yaw, lean = 0, pitch = 0 }
 	if info.Standing then
 		-- על קורקינט עומדים: מנגנים את אנימציית העמידה של הדמות במקום הישיבה
 		local animate = character:FindFirstChild("Animate")
@@ -690,19 +690,154 @@ RunService.Heartbeat:Connect(function(dt)
 	local target = throttle > 0 and info.Speed * throttle or info.Speed * 0.3 * throttle
 	local braking = throttle == 0 or target * d.speed < 0
 	local step = (braking and info.Accel * 1.4 or info.Accel) * dt
-	d.speed += math.clamp(target - d.speed, -step, step)
+	local change = math.clamp(target - d.speed, -step, step)
+	d.speed += change
+	-- האף עולה קצת בהאצה וצולל בבלימה
+	local pitch = info.NoLean and 0 or math.clamp(change / math.max(dt, 0.001) / info.Accel, -1.2, 1) * 0.035
+	d.pitch += (pitch - d.pitch) * math.min(dt * 6, 1)
 	local grip = math.clamp(math.abs(d.speed) / 12, 0, 1) * (1 - 0.45 * math.clamp(math.abs(d.speed) / info.Speed, 0, 1))
 	d.yaw -= steer * info.Turn * grip * dt * (d.speed < 0 and -1 or 1)
 	d.lean = info.NoLean and 0 or d.lean + (-steer * math.clamp(d.speed / info.Speed, 0, 1) * 0.42 - d.lean) * math.min(dt * 8, 1)
 	look = CFrame.Angles(0, d.yaw, 0).LookVector
 	d.chassis.Drive.PlaneVelocity = Vector2.new(look.X * d.speed, look.Z * d.speed)
-	d.chassis.Align.CFrame = CFrame.Angles(0, d.yaw, 0) * CFrame.Angles(0, 0, d.lean)
+	d.chassis.Align.CFrame = CFrame.Angles(0, d.yaw, 0) * CFrame.Angles(d.pitch, 0, d.lean)
 end)
+
+------------------------------------------------------------------ תנועת הרכבים
+-- כל שחקן מנפיש אצלו את כל הרכבים שקרובים אליו, לפי המהירות האמיתית שלהם
+do
+	local rigs = {} -- [model] = rig
+
+	local function buildRig(model)
+		local chassis, steer = model:FindFirstChild("Chassis"), model:FindFirstChild("Steer")
+		local seat, info = model:FindFirstChild("DriverSeat"), Config.Vehicles[model.Name]
+		local steerWeld = steer and steer:FindFirstChildOfClass("Weld")
+		if not chassis or not steerWeld or not seat or not info then
+			return nil
+		end
+		local rig = {
+			chassis = chassis, seat = seat, steer = steer, steerWeld = steerWeld, steerBase = steerWeld.C0, info = info,
+			car = model:GetAttribute("Car") == true, wheels = {}, tails = {}, blue = {}, red = {}, angle = 0, lastSpeed = 0, brake = 0,
+			light = chassis:FindFirstChild("HeadLight"), spray = chassis:FindFirstChild("Spray", true), hands = {},
+		}
+		for _, part in model:GetChildren() do
+			local weld = part:FindFirstChildOfClass("Weld")
+			if part.Name == "Tire" and weld then
+				table.insert(rig.wheels, {
+					weld = weld, base = weld.C0, radius = part:GetAttribute("Radius"), front = part:GetAttribute("Front"), spin = 0,
+				})
+			elseif part.Name == "TailLamp" then
+				table.insert(rig.tails, part)
+			elseif part.Name == "SirenBlue" then
+				table.insert(rig.blue, part)
+			elseif part.Name == "SirenRed" then
+				table.insert(rig.red, part)
+			end
+		end
+		return rig
+	end
+
+	local function dropHands(rig)
+		for _, control in rig.hands do
+			control:Destroy()
+		end
+		rig.hands, rig.rider = {}, nil
+	end
+
+	-- הידיים של הנהג אוחזות בכידון או בהגה (בדמויות R15)
+	local function holdBar(rig, humanoid)
+		rig.rider = humanoid
+		local character = humanoid.Parent
+		for _, side in { "Left", "Right" } do
+			local arm = character and character:FindFirstChild(side .. "UpperArm")
+			local hand = character and character:FindFirstChild(side .. "Hand")
+			local grip = rig.steer:FindFirstChild(side == "Left" and "HandL" or "HandR")
+			if arm and hand and grip then
+				table.insert(rig.hands, make("IKControl", {
+					Name = "Hold" .. side, Type = Enum.IKControlType.Position, ChainRoot = arm, EndEffector = hand,
+					Target = grip, SmoothTime = 0.08, Weight = 1, Parent = humanoid,
+				}))
+			end
+		end
+	end
+
+	RunService.RenderStepped:Connect(function(dt)
+		local folder = workspace:FindFirstChild("ActiveVehicles")
+		if not folder then
+			return
+		end
+		for model, rig in rigs do
+			if model.Parent ~= folder then
+				dropHands(rig)
+				rigs[model] = nil
+			end
+		end
+		local eye = workspace.CurrentCamera.CFrame.Position
+		local raining = workspace:GetAttribute("Rain") == true
+		for _, model in folder:GetChildren() do
+			local rig = rigs[model]
+			if not rig then
+				rig = buildRig(model)
+				rigs[model] = rig
+			end
+			if not rig or (rig.chassis.Position - eye).Magnitude > 250 then
+				continue
+			end
+			local rider = rig.seat.Occupant
+			if rider ~= rig.rider then
+				dropHands(rig)
+				if rider then
+					holdBar(rig, rider)
+				end
+			end
+
+			local speed = rig.chassis.AssemblyLinearVelocity:Dot(rig.chassis.CFrame.LookVector)
+			-- זווית ההיגוי: אצל הנהג מהמקשים, אצל אחרים מחושבת מקצב הפנייה
+			local goal
+			if driving and driving.chassis == rig.chassis then
+				goal = -rig.seat.SteerFloat * 0.5 * (1 - 0.7 * math.clamp(math.abs(speed) / rig.info.Speed, 0, 1))
+			else
+				goal = math.clamp(math.atan(rig.chassis.AssemblyAngularVelocity.Y * 5 / math.max(math.abs(speed), 8)), -0.5, 0.5)
+			end
+			rig.angle += (goal - rig.angle) * math.min(dt * 10, 1)
+			rig.steerWeld.C0 = rig.steerBase * CFrame.Angles(0, rig.angle * (rig.car and 3 or 1), 0)
+			for _, wheel in rig.wheels do
+				wheel.spin = (wheel.spin - speed * dt / wheel.radius) % (math.pi * 2)
+				local turn = rig.car and wheel.front and rig.angle or 0
+				wheel.weld.C0 = wheel.base * CFrame.Angles(0, turn, 0) * CFrame.Angles(wheel.spin, 0, 0)
+			end
+
+			-- אור בלם, פנסים, צ'קלקה והתזה
+			local slowing = (math.abs(rig.lastSpeed) - math.abs(speed)) / math.max(dt, 0.001) > 12
+			rig.lastSpeed = speed
+			rig.brake = slowing and 0.2 or math.max(rig.brake - dt, 0)
+			for _, tail in rig.tails do
+				tail.Color = rig.brake > 0 and hex(0xff2020) or hex(0x7a1414)
+			end
+			if rig.light then
+				rig.light.Enabled = rider ~= nil and raining
+			end
+			if rig.spray then
+				rig.spray.Enabled = raining and math.abs(speed) > 18
+			end
+			if #rig.blue > 0 then
+				-- מתחלף בעדינות בין כחול לאדום, בערך פעם בשנייה
+				local wave = rider and 0.5 + 0.5 * math.sin(os.clock() * 6) or 0.5
+				for _, part in rig.blue do
+					part.Color = hex(0x0a1c4a):Lerp(hex(0x3d7dff), wave)
+				end
+				for _, part in rig.red do
+					part.Color = hex(0x4a0a0a):Lerp(hex(0xff3030), 1 - wave)
+				end
+			end
+		end
+	end)
+end
 
 ------------------------------------------------------------------ גשם
 -- כל שחקן מצייר גשם רק סביב המצלמה שלו. כל טיפה נעצרת בגג או ברצפה, ולכן בתוך מבנים יבש.
 do
-	local FALL = Vector3.new(-0.26, -1, 0.08).Unit -- כיוון הנפילה, קצת באלכסון
+	local FALL = Vector3.new(-0.26, -1, 0.08).Unit -- כיוון הנפילה; הרוח משנה אותו לאט
 	local count = UserInputService.TouchEnabled and Config.Rain.DropsMobile or Config.Rain.Drops
 	local folder = make("Folder", { Name = "LocalRain", Parent = workspace })
 	local HIDDEN = CFrame.new(0, -5000, 0)
@@ -713,20 +848,20 @@ do
 	local function rainPart(size, transparency)
 		return make("Part", {
 			Parent = folder, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
-			Material = Enum.Material.Neon, Color = hex(0xc4d8f2), Size = size, Transparency = transparency, CFrame = HIDDEN,
+			Material = Enum.Material.Neon, Color = hex(0xaebfd8), Size = size, Transparency = transparency, CFrame = HIDDEN,
 		})
 	end
 	for i = 1, count do
 		-- רוב הפסים דקים, וכמה עבים ורכים כדי לתת עומק
 		local thick = i % 9 == 0
-		local width = thick and 0.12 or 0.035
-		local length = thick and 13 or 5 + math.random() * 5
+		local width = thick and 0.07 or 0.02 + math.random() * 0.012
+		local length = thick and 9 or 2.5 + math.random() * 4
 		local splash = rainPart(Vector3.new(0.5, 0.03, 0.5), 0.6)
 		drops[i] = {
 			length = length, speed = thick and 75 or 90 + math.random() * 35, travelled = 0, reach = 0,
 			delay = math.random() * 0.8, splashFor = 0, ground = Vector3.zero, active = false,
 		}
-		parts[i] = rainPart(Vector3.new(width, width, length), thick and 0.72 or 0.5)
+		parts[i] = rainPart(Vector3.new(width, width, length), thick and 0.86 or 0.62 + math.random() * 0.2)
 		parts[count + i] = splash
 	end
 
@@ -737,6 +872,7 @@ do
 		local center = camera.Position + camera.LookVector * 18
 		local angle, radius = math.random() * math.pi * 2, 3 + math.sqrt(math.random()) * 38
 		local target = Vector3.new(center.X + math.cos(angle) * radius, camera.Position.Y, center.Z + math.sin(angle) * radius)
+		drop.fall = FALL
 		drop.from = target - FALL * (45 + math.random() * 10)
 		params.FilterDescendantsInstances = { folder }
 		local hit = workspace:Raycast(drop.from, FALL * 110, params)
@@ -746,6 +882,18 @@ do
 		drop.active = true
 	end
 
+	-- אד דק ליד הקרקע, שזז עם המצלמה
+	local mistPart = make("Part", {
+		Name = "Mist", Parent = folder, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
+		Transparency = 1, Size = Vector3.new(90, 1, 90), CFrame = HIDDEN,
+	})
+	local mist = make("ParticleEmitter", {
+		Name = "Mist", Parent = mistPart, Texture = "rbxasset://textures/particles/smoke_main.dds", Color = ColorSequence.new(hex(0xb4c2da)),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.4, 0.95), NumberSequenceKeypoint.new(1, 1),
+		}),
+		Size = NumberSequence.new(9), Lifetime = NumberRange.new(3, 5), Speed = NumberRange.new(0.5, 1.5), Rate = 14, Enabled = false,
+	})
 	local tint = make("ColorCorrectionEffect", { Name = "RainTint", Parent = Lighting })
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	local clouds = make("Clouds", { Name = "RainClouds", Cover = 0.45, Density = 0.4, Parent = workspace.Terrain })
@@ -790,6 +938,12 @@ do
 		if goal == 0 and strength == 0 and not alive then
 			return
 		end
+		-- משבי רוח איטיים משנים את זווית הגשם
+		local time = os.clock()
+		FALL = Vector3.new(-0.2 + math.sin(time * 0.21) * 0.12, -1, 0.06 + math.sin(time * 0.13 + 1) * 0.1).Unit
+		mist.Enabled = goal == 1
+		local eye = workspace.CurrentCamera.CFrame.Position
+		mistPart.CFrame = CFrame.new(eye.X, 1, eye.Z)
 		strength = math.clamp(strength + (goal > strength and dt or -dt) / 4, 0, 1)
 		alive = false
 		for i, drop in drops do
@@ -810,8 +964,8 @@ do
 			alive = alive or drop.active or drop.splashFor > 0
 			if drop.active then
 				-- קצה הפס לא חודר דרך גג או רצפה
-				local at = drop.from + FALL * math.min(drop.travelled, drop.reach - drop.length / 2)
-				frames[i] = CFrame.lookAt(at, at + FALL)
+				local at = drop.from + drop.fall * math.min(drop.travelled, drop.reach - drop.length / 2)
+				frames[i] = CFrame.lookAt(at, at + drop.fall)
 			else
 				frames[i] = HIDDEN
 			end

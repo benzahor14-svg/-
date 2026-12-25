@@ -44,8 +44,8 @@ Config.Rain = {
 	StartWithRain = true,
 	RainSeconds = 180,
 	ClearSeconds = 300,
-	Drops = 110, -- כמה פסי גשם במחשב
-	DropsMobile = 60, -- כמה בטלפון
+	Drops = 170, -- כמה פסי גשם במחשב
+	DropsMobile = 80, -- כמה בטלפון
 }
 
 Config.CuffRange = 12

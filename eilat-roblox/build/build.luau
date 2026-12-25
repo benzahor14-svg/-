@@ -126,6 +126,24 @@ if process.args[1] then
 		end
 	end
 	fs.writeFile(process.args[1], serde.encode("json", out))
+	local rigs = {}
+	for _, model in vehicles:GetChildren() do
+		local list = {}
+		for _, p in model:GetChildren() do
+			local weld = p:IsA("BasePart") and p:FindFirstChildOfClass("Weld")
+			if weld then
+				local gui = p:FindFirstChildOfClass("SurfaceGui")
+				table.insert(list, {
+					n = p.Name, s = { p.Size.X, p.Size.Y, p.Size.Z }, c = { p.CFrame:GetComponents() }, t = p.Transparency,
+					k = p.ClassName == "Part" and p.Shape.Name or "Block", col = { p.Color.R, p.Color.G, p.Color.B }, m = p.Material.Name,
+					on = weld.Part0.Name, z = weld.Part0.CFrame.Position.Z, x = weld.Part0.CFrame.Position.X,
+					text = gui and gui:FindFirstChildOfClass("TextLabel").Text, face = gui and gui.Face.Name,
+				})
+			end
+		end
+		rigs[model.Name] = list
+	end
+	fs.writeFile(process.args[1] .. ".rigs", serde.encode("json", rigs))
 	print("parts:", #out)
 end
 print("built Eilat.rbxl")

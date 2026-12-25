@@ -252,7 +252,10 @@ function M:Play() end
 local function convert(r)
 	local o = new(r.ClassName, r)
 	o._p.Name = r.Name
-	if r:IsA("BasePart") then o._p.Position = r.CFrame.Position end
+	if r:IsA("BasePart") then
+		o._p.Position = r.CFrame.Position
+		o._p.AssemblyLinearVelocity, o._p.AssemblyAngularVelocity = roblox.Vector3.new(0, 0, 0), roblox.Vector3.new(0, 0, 0)
+	end
 	for k, v in r:GetAttributes() do o._a[k] = v end
 	for _, c in r:GetChildren() do convert(c).Parent = o end
 	if r.ClassName == "Model" and r.PrimaryPart then
@@ -343,6 +346,8 @@ local function environment(over)
 		Vector3 = setmetatable({ zero = roblox.Vector3.new(0, 0, 0) }, { __index = roblox.Vector3 }), Vector2 = setmetatable({ zero = roblox.Vector2.new(0, 0) }, { __index = roblox.Vector2 }),
 		CFrame = roblox.CFrame, Color3 = roblox.Color3, UDim = roblox.UDim, UDim2 = roblox.UDim2, Enum = roblox.Enum,
 		RaycastParams = { new = function() return {} end }, OverlapParams = { new = function() return {} end },
+		ColorSequence = roblox.ColorSequence, NumberSequence = roblox.NumberSequence, NumberRange = roblox.NumberRange,
+		NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
 		TweenInfo = { new = function() return {} end },
 	}
 end
@@ -513,6 +518,27 @@ end
 local top = vehicle.Chassis.Drive.PlaneVelocity.Magnitude
 check("גז מאיץ עד המהירות המרבית ולא מעבר", top > 44 and top <= 45.01)
 check("נוסעים לכיוון שהרכב פונה אליו", vehicle.Chassis.CFrame.LookVector:Dot(roblox.Vector3.new(vehicle.Chassis.Drive.PlaneVelocity.X, 0, vehicle.Chassis.Drive.PlaneVelocity.Y)) > 44)
+local tires = {}
+for _, part in vehicle:GetChildren() do
+	if part.Name == "Tire" then table.insert(tires, part) end
+end
+workspace.CurrentCamera.CFrame = roblox.CFrame.new(90, 8, 14)
+vehicle.Chassis.Position = roblox.Vector3.new(90, 3, 14)
+vehicle.Chassis.AssemblyAngularVelocity = roblox.Vector3.new(0, 0, 0)
+local steerBefore, spinBefore = vehicle.Steer.Weld.C0, tires[1].Weld.C0
+vehicle.DriverSeat.SteerFloat = -1
+for _ = 1, 20 do services.RunService.RenderStepped:Fire(1 / 60) end
+local bar = steerBefore:Inverse() * vehicle.Steer.Weld.C0
+check("בפנייה שמאלה הכידון פונה שמאלה", bar.LookVector.X < -0.05)
+local rolled = spinBefore:Inverse() * tires[1].Weld.C0
+check("הגלגלים מסתובבים", #tires == 2 and math.abs(rolled.UpVector.Y) < 0.9999)
+check("ראש הגלגל נע קדימה", (function()
+	local w = tires[2].Weld
+	local a = w.C0
+	vehicle.Chassis.AssemblyLinearVelocity = vehicle.Chassis.CFrame.LookVector * 5
+	services.RunService.RenderStepped:Fire(1 / 60)
+	return (a:Inverse() * w.C0).UpVector.Z < 0
+end)())
 guest.Character.Humanoid.Sit = false
 check("אחרי ירידה הרכב עוצר", vehicle.Chassis.Drive.PlaneVelocity.Magnitude == 0)
 rayHit = { Position = roblox.Vector3.new(90, 0.3, 5), Material = roblox.Enum.Material.Concrete }
