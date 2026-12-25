@@ -532,7 +532,7 @@ local function inoko(add)
 	end
 	for _, s in { -1, 1 } do
 		badge(steer, outward(s * 0.2, 0, 0, s) + foot:Lerp(top, 0.23), 0.28, "gal", graphite, lime)
-		word(steer, along(foot:Lerp(top, 0.72) + V(s * 0.155, 0, 0), foot:Lerp(top, 0.32) + V(s * 0.185, 0, 0), s, 0.05), 0.34, 0.86, "GAL", lime)
+		word(steer, along(foot:Lerp(top, 0.32) + V(s * 0.185, 0, 0), foot:Lerp(top, 0.72) + V(s * 0.155, 0, 0), s, 0.03), 0.34, 0.86, "GAL", lime)
 		for i = 0, 13 do -- מרקם סיבי פחמן
 			local t = 0.16 + i * 0.06
 			add("Steer_Weave", V(0.012, 0.018, 0.42 - t * 0.16), outward(s * (0.2 - t * 0.056), 0, 0, s) * R(s * 45) + foot:Lerp(top, t), 0x34373d)
