@@ -275,7 +275,7 @@ end
 
 ---------------------------------------------------------------- שירותים
 local services = {}
-for _, name in { "Lighting", "Workspace", "ReplicatedStorage", "ServerStorage", "Teams" } do
+for _, name in { "Lighting", "Workspace", "ReplicatedStorage", "ServerStorage", "Teams", "ServerScriptService" } do
 	services[name] = convert(real:GetService(name))
 end
 for _, name in { "Players", "ProximityPromptService", "PhysicsService", "RunService", "UserInputService", "TweenService", "Debris", "TextService", "DataStoreService" } do
@@ -288,12 +288,31 @@ workspace.CurrentCamera.CameraType = roblox.Enum.CameraType.Custom
 workspace.CurrentCamera.CFrame = roblox.CFrame.new(90, 8, 14)
 local terrain = workspace:FindFirstChildOfClass("Terrain") or new("Terrain")
 rawset(terrain, "FillBlock", function() end)
+rawset(terrain, "SetMaterialColor", function() end)
+local voxels = { blocks = 0, solid = 0, bad = 0, city = 0 }
+rawset(terrain, "WriteVoxels", function(_, region, cell, materials, amounts)
+	voxels.blocks += 1
+	local size = (region.b - region.a) / cell
+	if #materials ~= size.X or #materials[1] ~= size.Y or #materials[1][1] ~= size.Z then voxels.bad += 1 end
+	for i, plane in amounts do
+		for j, row in plane do
+			for k, amount in row do
+				if amount > 0 then
+					voxels.solid += 1
+					local x, z = region.a.X + (i - 0.5) * cell, region.a.Z + (k - 0.5) * cell
+					if math.abs(x) < 334 and z > -304 then voxels.city += 1 end
+					if j == #plane or materials[i][j][k] == roblox.Enum.Material.Air then voxels.bad += 1 end
+				end
+			end
+		end
+	end
+end)
 workspace._p.Terrain = terrain
 local rayHit
-local moved, spun
+local moved, spun, foamed
 rawset(workspace, "BulkMoveTo", function(_, parts, frames)
 	assert(#parts == #frames, "BulkMoveTo: mismatched lists")
-	if #parts > 0 and parts[1].Name == "Rim" then spun = frames else moved = frames end
+	if #parts > 0 and parts[1].Name == "Foam" then foamed = frames elseif #parts > 0 and parts[1].Name == "Rim" then spun = frames else moved = frames end
 end)
 rawset(workspace, "GetServerTimeNow", function() return now end)
 rawset(workspace, "Raycast", function() return rayHit end)
@@ -357,9 +376,11 @@ local function environment(over)
 	function game:BindToClose(f) bound = f end
 	local env
 	env = {
+		script = { Parent = services.ServerScriptService }, Region3 = { new = function(a, b) return { a = a, b = b } end },
 		game = game, workspace = workspace, task = task, warn = function(...) print("  warn:", ...) end,
 		Instance = { new = function(c) return new(c) end },
 		require = function(module)
+			if module.Name == "Land" then return luau.load(module._r.Source, { debugName = "Land", environment = env })() end
 			return module.Name == "Phone" and luau.load(services.ReplicatedStorage.Phone._r.Source, { debugName = "Phone", environment = env })() or Config
 		end,
 		os = { clock = function() return now end, date = os.date, time = function() return 1e9 + math.floor(now) end },
@@ -813,6 +834,10 @@ check("ניווט למיקום שנשלח", workspace:FindFirstChild("RouteMark"
 for _ = 1, 30 do services.RunService.Heartbeat:Fire(1 / 60) end
 check("כשמגיעים הניווט נעלם", workspace:FindFirstChild("RouteMark") == nil)
 check("הגלגל הענק מסתובב", spun ~= nil and #spun == 96)
+check("הקצף זז על החוף", foamed ~= nil and #foamed > 20)
+check("ההרים נבנים מ-Terrain בגודל נכון", voxels.blocks > 20 and voxels.bad == 0 and voxels.solid > 2e5)
+check("ההרים לא נכנסים לעיר", voxels.city == 0)
+check("ההרים הפשוטים נמחקים אחרי הבנייה", workspace.Map:FindFirstChild("Hills") == nil)
 advance(1.1)
 r = shared.Request.OnServerInvoke(guest, "report", { index = 1 })
 check("דיווח למוקד מגיע לשוטר", r.ok)

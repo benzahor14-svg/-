@@ -1064,15 +1064,15 @@ do
 			end
 		end
 		go(Lighting, {
-			ClockTime = rain and 17.75 or 16.2, Brightness = rain and 1.1 or 2.6,
-			OutdoorAmbient = rain and hex(0x5f6d8c) or hex(0x8c8282), Ambient = rain and hex(0x4d566e) or hex(0x6e6464),
+			ClockTime = rain and 17.4 or 15.7, Brightness = rain and 1.3 or 2.9,
+			OutdoorAmbient = rain and hex(0x5f6d8c) or hex(0x7a7e86), Ambient = rain and hex(0x4d566e) or hex(0x5c5c62),
 		})
 		go(tint, {
-			TintColor = rain and hex(0xc8d6ff) or WHITE, Saturation = rain and -0.2 or 0, Contrast = rain and 0.08 or 0,
+			TintColor = rain and hex(0xc8d6ff) or WHITE, Saturation = rain and -0.2 or 0.03, Contrast = rain and 0.08 or 0.07,
 		})
 		go(atmosphere, {
-			Color = rain and hex(0x7f90b8) or hex(0xe1cdbe), Decay = rain and hex(0x2c3a63) or hex(0xe6a078),
-			Density = rain and 0.36 or 0.27, Haze = rain and 2.2 or 1.4,
+			Color = rain and hex(0x7f90b8) or hex(0xccd2da), Decay = rain and hex(0x2c3a63) or hex(0xdeb896),
+			Density = rain and 0.36 or 0.3, Haze = rain and 2.2 or 1.2,
 		})
 		go(clouds, { Cover = rain and 0.92 or 0.45, Density = rain and 0.85 or 0.4, Color = rain and hex(0x59658a) or WHITE })
 		for _, road in roads do
@@ -1146,6 +1146,11 @@ do
 		table.insert(rest, part:GetAttribute("Cabin") and part or hub:Inverse() * part.CFrame)
 	end
 	local lamps = city:WaitForChild("TrafficLights"):GetChildren()
+	local foam, foamParts, foamFrames = {}, {}, {}
+	for i, part in workspace:WaitForChild("Map"):WaitForChild("Beach"):WaitForChild("Foam"):GetChildren() do
+		foam[i] = { base = part.CFrame, phase = part:GetAttribute("Phase") }
+		foamParts[i], foamFrames[i] = part, part.CFrame
+	end
 	local shown
 	local waited = 0
 	RunService.Heartbeat:Connect(function(dt)
@@ -1166,6 +1171,15 @@ do
 			end
 		end
 		workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+
+		-- קצף שעולה ויורד על החוף
+		if math.abs(workspace.CurrentCamera.CFrame.Position.Z - 126) < 160 then
+			for i, wave in foam do
+				local swing = math.sin(now * 0.9 + wave.phase)
+				foamFrames[i] = wave.base + Vector3.new(0, -swing * 0.42, swing * 1.7)
+			end
+			workspace:BulkMoveTo(foamParts, foamFrames, Enum.BulkMoveMode.FireCFrameChanged)
+		end
 
 		-- מחזור של 20 שניות: ירוק 8, צהוב 2, ואז הכביש השני
 		local phase = now % 20

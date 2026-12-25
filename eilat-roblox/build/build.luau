@@ -23,11 +23,11 @@ camera.Parent = workspace
 workspace.CurrentCamera = camera
 
 local lighting = service("Lighting")
-lighting.ClockTime = 16.2
+lighting.ClockTime = 15.7
 lighting.GeographicLatitude = 29.5
-lighting.Brightness = 2.6
-lighting.Ambient = Color3.fromRGB(110, 100, 100)
-lighting.OutdoorAmbient = Color3.fromRGB(140, 130, 130)
+lighting.Brightness = 2.9
+lighting.Ambient = Color3.fromRGB(92, 92, 98)
+lighting.OutdoorAmbient = Color3.fromRGB(122, 126, 134)
 lighting.GlobalShadows = true
 -- תאורה מציאותית: צבע ומתכת משקפים את השמיים. בטלפון חלש רובלוקס מורידה את האיכות לבד
 lighting.Technology = Enum.Technology.Future
@@ -40,10 +40,10 @@ rays.Intensity = 0.05
 rays.Spread = 0.7
 rays.Parent = lighting
 local sky = Instance.new("Atmosphere")
-sky.Density = 0.27
-sky.Color = Color3.fromRGB(225, 205, 190)
-sky.Decay = Color3.fromRGB(230, 160, 120)
-sky.Haze = 1.4
+sky.Density = 0.3
+sky.Color = Color3.fromRGB(204, 210, 218)
+sky.Decay = Color3.fromRGB(222, 184, 150)
+sky.Haze = 1.2
 sky.Parent = lighting
 local bloom = Instance.new("BloomEffect")
 bloom.Intensity = 0.5
@@ -81,6 +81,7 @@ B.folder(remotes, "Request", "RemoteFunction")
 for _, name in { "Push", "Shoot", "Effect" } do
 	B.folder(remotes, name, "RemoteEvent")
 end
+scriptFile("ModuleScript", "Land", "src/Land.luau", service("ServerScriptService"))
 scriptFile("Script", "Server", "src/Server.server.luau", service("ServerScriptService"))
 scriptFile("LocalScript", "Client", "src/Client.client.luau", starterScripts)
 
@@ -156,12 +157,24 @@ if process.args[1] then
 				n = p.Name, s = { p.Size.X, p.Size.Y, p.Size.Z }, c = c, t = p.Transparency,
 				g = p.Parent.Parent and p.Parent.Parent.Parent == workspace_.DisplayVehicles and "Display" or p.Parent.Name, cab = p:GetAttribute("Cabin"), drop = p:GetAttribute("Drop"), axis = p:GetAttribute("Axis"),
 				k = p.ClassName == "WedgePart" and "Wedge" or p.ClassName == "Part" and p.Shape.Name or "Block",
-				col = { p.Color.R, p.Color.G, p.Color.B }, m = p.Material.Name,
+				col = { p.Color.R, p.Color.G, p.Color.B }, m = p.Material.Name, r = p.Reflectance,
+				tc = gui and "#" .. gui:FindFirstChildOfClass("TextLabel").TextColor3:ToHex(),
 				text = gui and gui:FindFirstChildOfClass("TextLabel").Text, face = gui and gui.Face.Name,
 			})
 		end
 	end
 	fs.writeFile(process.args[1], serde.encode("json", out))
+	local Land = require("../src/Land")
+	local b, land = Land.Bounds, { x = {}, h = {}, c = {} }
+	for x = b[1], b[2], 6 do
+		for z = b[3], b[4], 6 do
+			local h = Land.height(x, z)
+			table.insert(land.h, math.round(h * 100) / 100)
+			table.insert(land.c, (Land.isEast(x) and Land.Colors.East or Land.Colors.West)[Land.layer(x, h, z)])
+		end
+	end
+	land.x = b
+	fs.writeFile(process.args[1] .. ".land", serde.encode("json", land))
 	local rigs = {}
 	local function dump(list, model, parts)
 		for _, p in parts do

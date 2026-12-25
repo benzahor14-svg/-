@@ -1,6 +1,7 @@
 -- המפה של אילת. ציר X = מזרח, ציר Z = דרום (לים). הקרקע ב-y=0
 local roblox = require("@lune/roblox")
 local B = require("./parts")
+local Land = require("../src/Land")
 local Vector3, CFrame, Enum = roblox.Vector3, roblox.CFrame, roblox.Enum
 local M = Enum.Material
 local C, V, R = CFrame.new, Vector3.new, B.R
@@ -32,7 +33,7 @@ return function(workspace)
 	---------------------------------------------------------------- קרקע וכבישים
 	box(ground, "Desert", -330, 330, -4, 0, -300, 118, 0xd9b585, M.Sand)
 	for _, x in { -180, 0, 180 } do
-		box(ground, "Road", x - 12, x + 12, 0, 0.1, -232, 82, 0x3c3f45, M.Asphalt)
+		box(ground, "Road", x - 12, x + 12, 0, 0.1, -232, 82, 0x44464a, M.Asphalt)
 		for z = -205, 60, 14 do
 			if math.abs(z + 60) > 14 then
 				box(ground, "Dash", x - 0.3, x + 0.3, 0.1, 0.16, z - 3, z + 3, 0xf4f1e6, nil, { collide = false, shadow = false })
@@ -40,7 +41,7 @@ return function(workspace)
 		end
 	end
 	for _, z in { -220, -60, 70 } do
-		box(ground, "Road", -320, 320, 0, 0.12, z - 12, z + 12, 0x3c3f45, M.Asphalt)
+		box(ground, "Road", -320, 320, 0, 0.12, z - 12, z + 12, 0x44464a, M.Asphalt)
 		for x = -310, 310, 14 do
 			if math.abs(x) > 16 and math.abs(math.abs(x) - 180) > 16 then
 				box(ground, "Dash", x - 3, x + 3, 0.12, 0.18, z - 0.3, z + 0.3, 0xf4f1e6, nil, { collide = false, shadow = false })
@@ -59,42 +60,99 @@ return function(workspace)
 			box(ground, "StopLine", x0, x0 + 10, 0.1, 0.17, z[1] - 0.4, z[1] + 0.4, 0xffffff, nil, paint)
 		end
 	end
+	-- שחיקה: פסי צמיגים כהים, טלאים, מכסי ביוב וקווי שוליים
+	for _, x in { -180, 0, 180 } do
+		for _, z in { { -200, -82 }, { -38, 48 } } do
+			for _, dx in { -7.6, -4.2, 4.2, 7.6 } do
+				box(ground, "Track", x + dx - 0.7, x + dx + 0.7, 0.1, 0.13, z[1], z[2], 0x303236, M.Asphalt, { collide = false, shadow = false, t = 0.78 })
+			end
+			for _, dx in { -10.8, 10.8 } do
+				box(ground, "EdgeLine", x + dx - 0.15, x + dx + 0.15, 0.1, 0.15, z[1], z[2], 0xd9d6cc, M.Asphalt, paint)
+			end
+		end
+	end
+	for _, z in { -60, 70 } do
+		for _, x in { { -320, -196 }, { -164, -16 }, { 16, 164 }, { 196, 320 } } do
+			for _, dz in { -7.6, -4.2, 4.2, 7.6 } do
+				box(ground, "Track", x[1], x[2], 0.12, 0.15, z + dz - 0.7, z + dz + 0.7, 0x303236, M.Asphalt, { collide = false, shadow = false, t = 0.78 })
+			end
+			for _, dz in { -10.8, 10.8 } do
+				box(ground, "EdgeLine", x[1], x[2], 0.12, 0.17, z + dz - 0.15, z + dz + 0.15, 0xd9d6cc, M.Asphalt, paint)
+			end
+		end
+	end
+	for i = 1, 34 do
+		local along, across = rnd(-190, 45), rnd(-8, 8)
+		local road = ({ -180, 0, 180 })[i % 3 + 1]
+		if math.abs(along + 60) > 26 then
+			if i % 3 == 0 then
+				part(ground, "Manhole", V(0.06, 2.4, 2.4), C(road + across, 0.13, along) * R(0, 0, 90), 0x54565a, M.DiamondPlate, { shape = "Cylinder", collide = false, shadow = false })
+			else
+				part(ground, "Patch", V(rnd(2, 5), 0.05, rnd(3, 9)), C(road + across, 0.115, along) * R(0, rnd(-4, 4)), i % 2 == 0 and 0x36383c or 0x525458, M.Asphalt, paint)
+			end
+		end
+	end
 	local blocks = { { -300, -192 }, { -168, -12 }, { 12, 168 }, { 192, 300 } }
 	for _, x in blocks do
 		for _, z in { { -208, -72 }, { -48, 58 } } do
-			box(ground, "Sidewalk", x[1], x[2], 0, 0.3, z[1], z[2], 0xcfc6b4, M.Concrete)
-			box(ground, "Paving", x[1] + 5, x[2] - 5, 0.3, 0.36, z[1] + 5, z[2] - 5, 0xe2d6bd, M.Limestone)
-			-- אבני שפה צבועות: כחול-לבן לאורך הרחוב, אדום-לבן ליד הצומת
+			box(ground, "Sidewalk", x[1], x[2], 0, 0.3, z[1], z[2], 0xb8b0a2, M.Pavement)
+			box(ground, "Paving", x[1] + 6, x[2] - 6, 0.3, 0.36, z[1] + 6, z[2] - 6, 0xcbbd9f, M.Pavement)
 			for _, side in { x[1], x[2] } do
+				-- אבן שפה מבטון. צבועה רק ליד הצומת (אדום-לבן) ולאורך הרחוב הראשי (כחול-לבן)
+				box(ground, "Curb", side - 0.3, side + 0.3, 0, 0.37, z[1], z[2], 0xa9a59c, M.Concrete, paint)
 				local n = 0
 				for zz = z[1], z[2] - 4, 8 do
 					n += 1
 					local corner = zz < z[1] + 16 or zz > z[2] - 20
-					if math.abs(side) < 290 then
-						box(ground, "Curb", side - 0.25, side + 0.25, 0, 0.36, zz, math.min(zz + 4, z[2]), corner and 0xd23b2f or 0x2f6fc4, nil, paint)
+					if math.abs(side) < 290 and (corner or math.abs(side) == 12) then
+						box(ground, "Curb", side - 0.32, side + 0.32, 0, 0.39, zz, math.min(zz + 4, z[2]), corner and 0xb03a30 or 0x3b679c, M.Concrete, paint)
 					end
 				end
+			end
+			for _, side in { z[1], z[2] } do
+				box(ground, "Curb", x[1], x[2], 0, 0.37, side - 0.3, side + 0.3, 0xa9a59c, M.Concrete, paint)
 			end
 		end
 	end
 
 	---------------------------------------------------------------- חוף וים
-	box(beach, "Promenade", -330, 330, 0, 0.4, 82, 97, 0xe9dcc3, M.Limestone)
+	box(beach, "Promenade", -330, 330, 0, 0.4, 82, 97, 0xcfc2a6, M.Pavement)
 	for x = -324, 324, 24 do
-		box(beach, "Wave", x, x + 12, 0.4, 0.46, 88, 91, 0x2aa7b8, nil, { shadow = false })
+		box(beach, "Wave", x, x + 12, 0.4, 0.46, 88, 91, 0x4f8f98, M.Pavement, { shadow = false })
 	end
 	-- שיפוע החול לתוך המים. הצד הגבוה של טריז הוא +Z ולכן מסובבים
-	part(beach, "Slope", V(660, 14, 56), C(0, -7, 146) * R(0, 180), 0xecd2a0, M.Sand, { wedge = true })
+	part(beach, "Slope", V(660, 14, 56), C(0, -7, 146) * R(0, 180), 0xd6b382, M.Sand, { wedge = true })
+	-- חול רטוב בקו המים, וקצף גלים שהלקוח מזיז
+	part(beach, "WetSand", V(660, 0.1, 10), C(0, -1.05, 122.4) * R(14.04), 0xa98d63, M.Sand, { collide = false, shadow = false })
+	local foam = folder(beach, "Foam")
+	for i = 0, 27 do
+		local x = -318 + i * 23.6
+		if math.abs(x + 230) > 10 and math.abs(x - 184) > 10 then
+			local p = part(foam, "Foam", V(24.5, 0.08, rnd(0.7, 1.7)), C(x, -1.9, 126 + rnd(-0.8, 0.8)) * R(6, rnd(-2.5, 2.5)), 0xf4f8f8, M.Sand, { collide = false, shadow = false, t = 0.25 })
+			p:SetAttribute("Phase", rnd(0, 6.28))
+		end
+	end
+	for i = 1, 26 do -- אבנים וצדפים על החול
+		local x, s = rnd(-320, 320), rnd(0.5, 1.6)
+		part(beach, "Pebble", V(s * 1.4, s * 0.7, s), C(x, 0.1, rnd(99, 116)) * R(0, rnd(0, 360)), i % 3 == 0 and 0x8d7a66 or 0xb7a184, M.Rock, { shape = "Ball", collide = false, shadow = false })
+	end
 	box(beach, "SeaFloor", -330, 330, -20, -14, 118, 560, 0xd8c08e, M.Sand)
 	box(map, "SeaPreview", -330, 330, -2.4, -2, 118, 560, 0x1b9bb5, M.Glass, { t = 0.25, collide = false, shadow = false })
 
-	local bright = { 0xff6b4a, 0x20b5c4, 0xffc83d, 0xf2f4f7 }
+	local bright = { 0xc9573f, 0x2f8f9c, 0xd9a83a, 0xe6e3da }
 	for i, x in { -290, -262, -120, -92, -64, -36, 30, 58, 114, 142, 260, 288 } do
 		local color = bright[i % #bright + 1]
 		local z = 106 + (i % 3) * 3
-		part(beach, "Pole", V(6.5, 0.25, 0.25), C(x, 3.2, z) * R(0, 0, 90), 0xf2f4f7, nil, { shape = "Cylinder" })
-		part(beach, "Umbrella", V(0.35, 9, 9), C(x, 6.4, z) * R(0, 0, 90), color, M.Fabric, { shape = "Cylinder" })
-		part(beach, "UmbrellaTop", V(0.4, 5, 5), C(x, 6.75, z) * R(0, 0, 90), 0xffffff, M.Fabric, { shape = "Cylinder" })
+		part(beach, "Pole", V(8, 0.28, 0.28), C(x, 4, z) * R(0, 0, 90), 0x8a6a48, M.Wood, { shape = "Cylinder" })
+		-- שמשיות קש ובד בצורת חרוט
+		local straw = i % 3 ~= 0
+		for k = 0, 7 do
+			local a, b = k * math.pi / 4, (k + 1) * math.pi / 4
+			B.triangle(function(name, size, cf, c, material)
+				part(beach, name, size, cf, c, material, { wedge = true, collide = false })
+			end, "Umbrella", V(x, 8, z), V(x + math.cos(a) * 4.8, 5.9, z + math.sin(a) * 4.8), V(x + math.cos(b) * 4.8, 5.9, z + math.sin(b) * 4.8),
+				straw and 0.3 or 0.08, straw and (k % 2 == 0 and 0xb1935c or 0xa58850) or (k % 2 == 0 and color or 0xf0ede4), straw and M.Grass or M.Fabric)
+		end
 		for _, dx in { -3, 3 } do
 			part(beach, "Bed", V(2.2, 0.3, 5), C(x + dx, 0.9, z), 0xffffff, M.Fabric)
 			part(beach, "BedBack", V(2.2, 0.3, 2.2), C(x + dx, 1.5, z - 3) * R(40), color, M.Fabric)
@@ -149,9 +207,7 @@ return function(workspace)
 			local at = C(184 + side * 17, -1.2, z) * R(0, side * -90)
 			local trim = bright[(i + side) % 3 + 1]
 			box(beach, "Finger", 184 + math.min(side * 4, side * 26), 184 + math.max(side * 4, side * 26), 0.2, 0.8, z + 6, z + 8, 0xb98a56, M.WoodPlanks)
-			part(beach, "Hull", V(7, 3, 15), at, 0xf7f8fa)
-			part(beach, "Bow", V(3, 7, 6), at * C(0, 0, -10.5) * R(0, 0, 90), 0xf7f8fa, nil, { wedge = true })
-			part(beach, "Trim", V(7.1, 0.5, 15.1), at * C(0, 0.8, 0), trim)
+			B.hull(beach, at, trim)
 			part(beach, "Cabin", V(5, 2.6, 6), at * C(0, 2.8, 1), 0x2b3a4a, M.Glass, { t = 0.1 })
 			part(beach, "CabinRoof", V(5.6, 0.4, 7), at * C(0, 4.3, 1), 0xf7f8fa)
 			part(beach, "BoatMast", V(16, 0.3, 0.3), at * C(0, 10, -2) * R(0, 0, 90), 0xf2f4f7, M.Metal, { shape = "Cylinder" })
@@ -160,21 +216,56 @@ return function(workspace)
 
 	---------------------------------------------------------------- עזרי עיר
 	local function palm(x, z, h)
-		h = h or rnd(13, 18)
-		-- גזע מתעקל משלושה קטעים, וכפות שנשפכות למטה
-		local yaw, bend = rnd(0, 360), rnd(3, 7)
+		h = h or rnd(14, 20)
+		-- גזע דק שמתעקל, חצאית כפות יבשות וכפות מקושתות
+		local yaw, bend = rnd(0, 360), rnd(1.5, 5)
 		local at = C(x, 0, z) * R(0, yaw)
-		for i = 0, 2 do
-			local piece = at * R(0, 0, bend * (i + 0.4))
-			part(nature, "Trunk", V(h / 3 + 0.35, 1.35 - i * 0.2, 1.35 - i * 0.2), piece * C(0, h / 6, 0) * R(0, 0, 90), i == 1 and 0x8f6c48 or 0x9a7650, M.Wood, { shape = "Cylinder" })
-			at = piece * C(0, h / 3, 0) * R(0, 0, -bend * (i + 0.4)) 
+		part(nature, "Trunk", V(0.8, 2, 2), at * C(0, 0.5, 0) * R(0, 0, 90), 0x6f5a45, M.Wood, { shape = "Cylinder" })
+		for i = 0, 3 do
+			local piece = at * R(0, 0, bend)
+			part(nature, "Trunk", V(h / 4 + 0.25, 1.35 - i * 0.12, 1.35 - i * 0.12), piece * C(0, h / 8, 0) * R(0, 0, 90), i % 2 == 0 and 0x7f6a52 or 0x8a745a, M.Wood, { shape = "Cylinder" })
+			at = piece * C(0, h / 4, 0)
 		end
-		part(nature, "Crown", V(1.9, 1.5, 1.9), at, 0x7d5b39, M.Wood, { shape = "Ball", collide = false })
+		at = C(at.Position)
+		part(nature, "Skirt", V(1.9, 1.9, 1.9), at * C(0, -0.7, 0), 0x8b7348, M.Grass, { shape = "Ball", collide = false })
+		local greens = { 0x566b38, 0x4a6033, 0x64793f }
 		for i = 0, 8 do
-			local f = at * R(0, i * 40 + rnd(-8, 8)) * R(i % 2 == 0 and 26 or 6)
-			part(nature, "Leaf", V(1.3, 0.14, 4), f * C(0, 0.3, -2), i % 2 == 0 and 0x4c9a45 or 0x3f8a42, M.Grass, { collide = false })
-			part(nature, "LeafTip", V(1, 0.14, 4.2), f * C(0, 0.3, -4) * R(-38) * C(0, 0, -1.9), i % 2 == 0 and 0x62ad4f or 0x4c9a45, M.Grass, { collide = false })
+			local up = i % 3 == 0 and 48 or i % 3 == 1 and 24 or 2
+			local f = at * R(0, i * 40 + rnd(-9, 9)) * R(up + rnd(-5, 5))
+			local reach = rnd(0.9, 1.1)
+			for k = 0, 2 do
+				local long, wide = ({ 2.5, 2.7, 2.6 })[k + 1] * reach, ({ 0.8, 1.35, 0.9 })[k + 1]
+				local name = k == 2 and "LeafTip" or "Leaf"
+				-- שני צדדים מוטים, כמו עלה אמיתי
+				if k == 1 then
+					for _, s in { -1, 1 } do
+						part(nature, name, V(wide * 0.62, 0.06, long + 0.3), f * C(s * wide * 0.27, -0.12, -long / 2) * R(0, 0, s * -24), greens[(i + k) % 3 + 1], M.Grass, { collide = false, shadow = s > 0 })
+					end
+				else
+					part(nature, name, V(wide, 0.07, long + 0.3), f * C(0, 0, -long / 2), greens[(i + k) % 3 + 1], M.Grass, { collide = false })
+				end
+				f = f * C(0, 0, -long) * R(-27)
+			end
 		end
+		if h > 17 then -- אשכולות תמרים
+			for _, s in { -1, 1 } do
+				part(nature, "Dates", V(0.9, 1.5, 0.9), at * C(s * 0.9, -1.1, 0.4), 0xa8642c, M.Grass, { shape = "Ball", collide = false })
+			end
+		end
+	end
+	-- עץ צל: גזע מתפצל וצמרת מכמה גושים
+	local function tree(x, z, s)
+		s = s or rnd(0.85, 1.2)
+		part(nature, "TreeTrunk", V(5 * s, 0.9 * s, 0.9 * s), C(x, 2.5 * s, z) * R(0, 0, 90), 0x6b5847, M.Wood, { shape = "Cylinder" })
+		for i = 0, 4 do
+			local a = i * 1.257 + rnd(0, 0.6)
+			local out = i == 4 and 0 or 2.1 * s
+			local size = (i == 4 and 5 or rnd(3.6, 4.6)) * s
+			part(nature, "Foliage", V(size, size * 0.72, size), C(x + math.cos(a) * out, (i == 4 and 7.4 or 6.2) * s, z + math.sin(a) * out) * R(0, rnd(0, 360)), ({ 0x4e6638, 0x5b7340, 0x455b32 })[i % 3 + 1], M.LeafyGrass, { shape = "Ball", collide = false })
+		end
+	end
+	local function hedge(x0, x1, z0, z1)
+		box(nature, "Hedge", x0, x1, 0.3, 2.5, z0, z1, 0x4d6638, M.LeafyGrass)
 	end
 	local function lamp(x, z, dir)
 		part(city, "LampPole", V(14, 0.45, 0.45), C(x, 7, z) * R(0, 0, 90), 0x3a4048, M.Metal, { shape = "Cylinder" })
@@ -194,66 +285,139 @@ return function(workspace)
 	end
 
 	-- מלון / בניין מגורים: גוף, פסי חלונות ומרפסות בחזית הדרומית ובצפונית
+	-- style: "hotel" מרפסות זכוכית רציפות, "flats" מרפסות נפרדות, "old" תריסים ומזגנים
+	local glass = { r = 0.32, shadow = false }
+	local styles = { "hotel", "flats", "old" }
+	local count = 0
+	local function facade(m, x, z, w, d, y0, floors, fh, wall, style)
+		local h = y0 + floors * fh
+		local bays = math.max(2, math.floor(w / 11))
+		local bay, front, back = w / bays, z + d / 2, z - d / 2
+		for f = 0, floors - 1 do
+			local y = y0 + f * fh
+			box(m, "Windows", x - w / 2 + 1, x + w / 2 - 1, y + 1.1, y + 7, back - 0.05, front + 0.05, 0x2f4450, nil, glass)
+			box(m, "SideWindows", x - w / 2 - 0.05, x + w / 2 + 0.05, y + 2.4, y + 6.8, z - d / 2 + 3, z + d / 2 - 3, 0x2f4450, nil, glass)
+			if style == "hotel" then
+				box(m, "Balcony", x - w / 2, x + w / 2, y, y + 0.6, front, front + 3.4, 0xe8e4da, M.Concrete)
+				box(m, "Railing", x - w / 2 + 0.2, x + w / 2 - 0.2, y + 0.6, y + 2.9, front + 3.15, front + 3.3, 0x9fc3cc, M.Glass, { t = 0.55, shadow = false })
+				box(m, "TopRail", x - w / 2, x + w / 2, y + 2.9, y + 3.08, front + 3.1, front + 3.35, 0xc9ccd0, M.Metal, { shadow = false })
+			end
+			for i = 0, bays - 1 do
+				local bx = x - w / 2 + (i + 0.5) * bay
+				if style == "flats" and (i + f) % 2 == 0 or style == "old" and i % 2 == 0 then
+					box(m, "Balcony", bx - bay * 0.42, bx + bay * 0.42, y, y + 0.6, front, front + 3.6, wall, M.Plaster)
+					if style == "flats" then
+						box(m, "Railing", bx - bay * 0.42, bx + bay * 0.42, y + 0.6, y + 2.9, front + 3.35, front + 3.5, 0x9fc3cc, M.Glass, { t = 0.5, shadow = false })
+					else
+						box(m, "Parapet", bx - bay * 0.42, bx + bay * 0.42, y + 0.6, y + 3, front + 3.3, front + 3.6, wall, M.Plaster)
+					end
+				elseif style == "old" and rnd(0, 1) < 0.55 then
+					part(m, "AirCon", V(2.6, 1.6, 1.1), C(bx + bay * 0.2, y + 0.4, front + 0.7), 0xd8d8d2, M.Metal, { collide = false })
+				end
+				local luck = rnd(0, 1)
+				if luck < 0.3 then -- וילון
+					box(m, "Curtain", bx - bay * 0.25, bx - bay * 0.25 + bay * rnd(0.12, 0.4), y + 1.2, y + 6.9, front + 0.04, front + 0.1, luck < 0.08 and 0xb08e72 or 0xd9d2c4, M.Fabric, paint)
+				elseif luck < 0.55 and style ~= "hotel" then -- תריס חצי סגור
+					box(m, "Shutter", bx - bay * 0.27, bx + bay * 0.27, y + 7 - rnd(1.5, 5), y + 7, front + 0.04, front + 0.14, 0xc4bfb2, M.WoodPlanks, paint)
+				elseif luck > 0.93 then -- מגבת על המעקה
+					box(m, "Towel", bx - 1, bx + 1, y + 1.1, y + 3.1, front + 3.36, front + 3.66, bright[f % 3 + 1], M.Fabric, paint)
+				end
+			end
+		end
+		for i = 0, bays do -- קירות בין החלונות, לכל הגובה
+			local px, half = x - w / 2 + i * bay, bay * 0.21
+			box(m, "Pier", math.max(px - half, x - w / 2), math.min(px + half, x + w / 2), y0, h, back - 0.35, front + 0.35, wall, M.Plaster)
+			if style == "hotel" and i % 2 == 0 then
+				box(m, "Fin", px - 0.35, px + 0.35, y0, h, front, front + 3.5, wall, M.Plaster)
+			end
+			if i < bays then
+				box(m, "Mullion", px + bay / 2 - 0.12, px + bay / 2 + 0.12, y0, h - 1, back - 0.15, front + 0.15, 0xc9ccd0, M.Metal, { shadow = false })
+			end
+		end
+		for _, pz in { back + 2.3, z, front - 2.3 } do
+			box(m, "SidePier", x - w / 2 - 0.35, x + w / 2 + 0.35, y0, h, pz - 1.9, pz + 1.9, wall, M.Plaster)
+		end
+	end
+	local function rooftop(m, x, z, w, d, h, wall)
+		box(m, "Parapet", x - w / 2 - 0.4, x + w / 2 + 0.4, h, h + 1.8, z + d / 2 - 0.2, z + d / 2 + 0.5, wall, M.Plaster)
+		box(m, "Parapet", x - w / 2 - 0.4, x + w / 2 + 0.4, h, h + 1.8, z - d / 2 - 0.5, z - d / 2 + 0.2, wall, M.Plaster)
+		for _, s in { -1, 1 } do
+			box(m, "Parapet", x + s * w / 2 - 0.4, x + s * w / 2 + 0.4, h, h + 1.8, z - d / 2, z + d / 2, wall, M.Plaster)
+		end
+		for i = 0, math.floor(w / 13) - 1 do -- דודי שמש
+			local px = x - w * 0.36 + i * 10
+			part(m, "SolarTank", V(4.2, 1.7, 1.7), C(px, h + 3.4, z - d * 0.12), 0xdfe1e0, M.Metal, { shape = "Cylinder", collide = false })
+			part(m, "SolarPanel", V(4.2, 0.2, 4.4), C(px, h + 1.9, z - d * 0.12 + 3) * R(30), 0x18222e, nil, { r = 0.25, collide = false })
+			box(m, "TankLeg", px - 1.4, px + 1.4, h, h + 2.6, z - d * 0.12 - 0.1, z - d * 0.12 + 0.1, 0x9a9da0, M.Metal, { collide = false, shadow = false })
+		end
+		box(m, "LiftRoom", x + w * 0.24, x + w * 0.24 + 8, h, h + 6, z - d * 0.4, z - d * 0.4 + 7, wall, M.Plaster)
+		part(m, "Antenna", V(9, 0.16, 0.16), C(x + w * 0.24 + 4, h + 10, z - d * 0.3) * R(0, 0, 90), 0x8e9296, M.Metal, { shape = "Cylinder", collide = false })
+		box(m, "RoofUnit", x - 3, x + 3, h, h + 2.6, z - d * 0.42, z - d * 0.42 + 4, 0xb9bcbd, M.Metal)
+	end
 	local function tower_(x, z, w, d, floors, color, accent, name)
+		count += 1
 		local m = folder(city, name or "Building", "Model")
 		local fh = 9
-		local h = floors * fh + 5
-		box(m, "Body", x - w / 2, x + w / 2, 0.3, h, z - d / 2, z + d / 2, color, M.Concrete)
-		box(m, "Lobby", x - w / 2 - 0.2, x + w / 2 + 0.2, 0.3, 9, z - d / 2 - 0.2, z + d / 2 + 0.2, accent, M.Concrete)
-		box(m, "LobbyGlass", x - w * 0.36, x + w * 0.36, 0.4, 7.6, z + d / 2 - 0.3, z + d / 2 + 0.5, 0x3a6f86, M.Glass, { t = 0.1 })
-		box(m, "Awning", x - w * 0.4, x + w * 0.4, 8.2, 9, z + d / 2, z + d / 2 + 6, accent)
-		for f = 1, floors - 1 do
-			local y = 5 + f * fh
-			box(m, "Windows", x - w / 2 + 2, x + w / 2 - 2, y + 1.5, y + 7, z - d / 2 - 0.2, z + d / 2 + 0.2, 0x4f8ca6, M.Glass)
-			box(m, "SideWindows", x - w / 2 - 0.2, x + w / 2 + 0.2, y + 2, y + 6.5, z - d / 2 + 4, z + d / 2 - 4, 0x4f8ca6, M.Glass)
-			box(m, "Balcony", x - w / 2, x + w / 2, y + 0.4, y + 1, z + d / 2, z + d / 2 + 3, 0xf7f4ec)
-			box(m, "Railing", x - w / 2, x + w / 2, y + 1, y + 3.2, z + d / 2 + 2.7, z + d / 2 + 3, 0xbfe3ea, M.Glass, { t = 0.45 })
+		local h = 10 + (floors - 1) * fh
+		local style = name and "hotel" or styles[count % 2 + 2]
+		local front = z + d / 2
+		box(m, "Body", x - w / 2, x + w / 2, 0.3, h, z - d / 2, front, color, M.Plaster)
+		facade(m, x, z, w, d, 10, floors - 1, fh, color, style)
+		-- קומת קרקע מאבן, כניסה מזכוכית וגגון
+		box(m, "Lobby", x - w / 2 - 0.5, x + w / 2 + 0.5, 0.3, 9.4, z - d / 2 - 0.5, front + 0.4, 0xa8977d, M.Limestone)
+		box(m, "Band", x - w / 2 - 0.8, x + w / 2 + 0.8, 9.4, 10, z - d / 2 - 0.8, front + 0.8, 0xe3ddd0, M.Concrete)
+		box(m, "LobbyGlass", x - w * 0.36, x + w * 0.36, 0.5, 7.8, front - 0.3, front + 0.5, 0x2b3d47, nil, glass)
+		for i = 0, 8 do
+			local px = x - w * 0.36 + i * w * 0.09
+			box(m, "Mullion", px - 0.13, px + 0.13, 0.5, 7.8, front + 0.4, front + 0.65, 0x3a3f45, M.Metal, { shadow = false })
 		end
-		for i = 0, math.floor(w / 14) do -- עמודים אנכיים בין המרפסות
-			local px = x - w / 2 + i * (w / math.floor(w / 14))
-			box(m, "Fin", px - 0.5, px + 0.5, 9, h, z + d / 2, z + d / 2 + 3.2, color, M.Concrete)
+		box(m, "Awning", x - w * 0.24, x + w * 0.24, 8.3, 8.9, front, front + 6.5, 0xe3ddd0, M.Concrete)
+		box(m, "AwningEdge", x - w * 0.24 - 0.1, x + w * 0.24 + 0.1, 8.2, 9, front + 6.4, front + 6.7, accent, M.Metal)
+		for _, px in { -0.22, 0.22 } do
+			part(m, "Column", V(8, 0.9, 0.9), C(x + w * px, 4.3, front + 5.6) * R(0, 0, 90), 0xd6cfbf, M.Limestone, { shape = "Cylinder" })
 		end
-		for i = 0, math.floor(w / 14) - 1 do -- חלוקת החלונות ודלתות המרפסת
-			local px = x - w / 2 + (i + 0.5) * (w / math.floor(w / 14))
-			box(m, "Mullion", px - 0.25, px + 0.25, 9, h - 1, z - d / 2 - 0.35, z + d / 2 + 0.35, 0xf2f4f7)
+		box(m, "Door", x - 3, x + 3, 0.4, 7, front + 0.5, front + 0.7, 0x5d7f8b, nil, glass)
+		box(m, "DoorFrame", x - 0.12, x + 0.12, 0.4, 7, front + 0.6, front + 0.85, 0x2f3338, M.Metal)
+		box(m, "AwningLight", x - w * 0.2, x + w * 0.2, 8.1, 8.25, front + 2, front + 2.5, 0xfff0cc, M.Neon, paint)
+		for _, s in { -1, 1 } do
+			hedge(x + s * w * 0.38 - w * 0.1, x + s * w * 0.38 + w * 0.1, front + 1.4, front + 3.2)
 		end
-		for _ = 1, floors do -- חדרים מוארים
-			local f = math.floor(rnd(1, floors - 0.01))
-			local bays = math.floor(w / 14)
-			local px = x - w / 2 + (math.floor(rnd(0, bays - 0.01)) + 0.27) * (w / bays)
-			box(m, "LitRoom", px - 2.4, px + 2.4, 6.6 + f * fh, 11.9 + f * fh, z + d / 2 + 0.15, z + d / 2 + 0.3, 0xffdf9e, M.Neon, paint)
-		end
-		for i = 0, 2 do -- דודי שמש ומזגנים על הגג
-			local px = x - w * 0.3 + i * w * 0.3
-			part(m, "SolarTank", V(5, 2, 2), C(px, h + 3.6, z - d * 0.2), 0xf2f4f7, M.Metal, { shape = "Cylinder", collide = false })
-			part(m, "SolarPanel", V(5, 0.25, 5), C(px, h + 2, z - d * 0.2 + 3.4) * R(28), 0x1d3557, M.Glass, { collide = false })
-		end
-		box(m, "LiftRoom", x + w * 0.32, x + w * 0.32 + 7, h, h + 7, z - d * 0.32, z - d * 0.32 + 7, color, M.Concrete)
-		for _, px in { -0.38, -0.13, 0.13, 0.38 } do -- כניסה: עמודים, דלת ואור
-			part(m, "Column", V(8, 1.1, 1.1), C(x + w * px, 4.3, z + d / 2 + 5.2) * R(0, 0, 90), 0xf7f4ec, M.Marble, { shape = "Cylinder" })
-		end
-		box(m, "Door", x - 3, x + 3, 0.4, 7, z + d / 2 + 0.5, z + d / 2 + 0.7, 0xcfe9ee, M.Glass)
-		box(m, "DoorFrame", x - 0.15, x + 0.15, 0.4, 7, z + d / 2 + 0.6, z + d / 2 + 0.85, 0x3a4048, M.Metal)
-		box(m, "AwningLight", x - w * 0.36, x + w * 0.36, 8, 8.2, z + d / 2 + 2, z + d / 2 + 2.6, 0xfff0cc, M.Neon, paint)
-		box(m, "Parapet", x - w / 2 - 0.8, x + w / 2 + 0.8, h, h + 1.6, z - d / 2 - 0.8, z + d / 2 + 0.8, accent)
-		if name then
-			local s = box(m, "RoofSign", x - w * 0.4, x + w * 0.4, h + 1.6, h + 9, z + d / 2 - 1.5, z + d / 2 - 0.5, accent)
-			sign(s, name)
+		rooftop(m, x, z, w, d, h, color)
+		if name then -- אותיות על הגג, על שלד מתכת
+			local s = box(m, "RoofSign", x - w * 0.42, x + w * 0.42, h + 2, h + 9, front - 1.2, front - 0.8, accent, nil, { t = 1, collide = false, shadow = false })
+			sign(s, name, accent)
+			for _, y in { 2.6, 8.4 } do
+				box(m, "SignRail", x - w * 0.4, x + w * 0.4, h + y, h + y + 0.2, front - 1.5, front - 1.3, 0x5a5f64, M.Metal, { collide = false })
+			end
+			for i = -2, 2 do
+				box(m, "SignPost", x + i * w * 0.19 - 0.12, x + i * w * 0.19 + 0.12, h, h + 8.6, front - 1.7, front - 1.5, 0x5a5f64, M.Metal, { collide = false })
+			end
 		end
 	end
 
-	-- חנות רחוב סגורה
+	-- חנות רחוב סגורה, ומעליה שתי קומות דירות
 	local function shop(x, z, w, d, color, accent, name)
 		local m = folder(city, name, "Model")
-		box(m, "Body", x - w / 2, x + w / 2, 0.3, 14, z - d / 2, z + d / 2, color, M.Concrete)
-		box(m, "Window", x - w / 2 + 1.5, x + w / 2 - 6, 2, 8, z + d / 2 - 0.3, z + d / 2 + 0.2, 0x3a6f86, M.Glass)
-		box(m, "Door", x + w / 2 - 5, x + w / 2 - 1.5, 0.3, 8, z + d / 2 - 0.3, z + d / 2 + 0.25, 0x5b4632, M.Wood)
+		local front = z + d / 2
+		box(m, "Body", x - w / 2, x + w / 2, 0.3, 32.5, z - d / 2, front, color, M.Plaster)
+		facade(m, x, z, w, d, 14.5, 2, 9, color, "old")
+		box(m, "Base", x - w / 2 - 0.3, x + w / 2 + 0.3, 0.3, 1.8, z - d / 2 - 0.3, front + 0.3, 0x9b8d77, M.Limestone)
+		box(m, "Window", x - w / 2 + 1.5, x + w / 2 - 6, 1.8, 8.2, front - 0.3, front + 0.2, 0x2b3d47, nil, glass)
+		for i = 0, 3 do
+			local px = x - w / 2 + 1.5 + i * (w - 7.5) / 3
+			box(m, "WindowFrame", px - 0.15, px + 0.15, 1.8, 8.2, front + 0.1, front + 0.35, 0x3a3f45, M.Metal, { shadow = false })
+		end
+		box(m, "Door", x + w / 2 - 5, x + w / 2 - 1.5, 0.3, 8, front - 0.3, front + 0.4, 0x54616a, nil, glass)
+		box(m, "DoorHandle", x + w / 2 - 4.6, x + w / 2 - 4.4, 3, 5, front + 0.4, front + 0.6, 0xc9ccd0, M.Metal, paint)
 		for i = 0, 7 do
 			local step = w / 8
-			part(m, "Awning", V(step, 0.3, 4.5), C(x - w / 2 + step * (i + 0.5), 8.7, z + d / 2 + 2) * R(14), i % 2 == 0 and accent or 0xffffff, M.Fabric)
+			part(m, "Awning", V(step, 0.14, 4.5), C(x - w / 2 + step * (i + 0.5), 8.9, front + 2) * R(16), i % 2 == 0 and accent or 0xe9e5db, M.Fabric)
+			part(m, "AwningFlap", V(step, 0.8, 0.1), C(x - w / 2 + step * (i + 0.5), 7.95, front + 4.2), i % 2 == 0 and accent or 0xe9e5db, M.Fabric, { collide = false })
 		end
-		sign(box(m, "Sign", x - w / 2 + 1, x + w / 2 - 1, 10, 13.4, z + d / 2, z + d / 2 + 0.5, accent), name)
-		box(m, "Roof", x - w / 2 - 0.5, x + w / 2 + 0.5, 14, 14.8, z - d / 2 - 0.5, z + d / 2 + 0.5, 0xf2ece0)
+		sign(box(m, "Sign", x - w / 2 + 1, x + w / 2 - 1, 10.2, 13.2, front, front + 0.6, accent), name)
+		box(m, "SignFrame", x - w / 2 + 0.8, x + w / 2 - 0.8, 10, 13.4, front, front + 0.4, 0x2f3338, M.Metal)
+		box(m, "Band", x - w / 2 - 0.4, x + w / 2 + 0.4, 13.9, 14.5, z - d / 2 - 0.4, front + 0.8, 0xe3ddd0, M.Concrete)
+		rooftop(m, x, z, w, d, 32.5, color)
 	end
 
 	-- מבנה פתוח שנכנסים אליו (פתח רחב בצד הדרומי)
@@ -309,7 +473,8 @@ return function(workspace)
 	local dealer = folder(city, "VehicleShop", "Model")
 	local showroom = folder(workspace, "DisplayVehicles")
 	hall(dealer, 50, 130, -46, -10, 14, 0xf4f6f8, 0xdfe5ea, 40)
-	sign(box(dealer, "Sign", 58, 122, 15, 21.5, -11, -10, 0xff6b4a), "חנות הרכבים של אילת")
+	sign(box(dealer, "Sign", 58, 122, 15, 21.5, -11, -10, 0x262b31), "חנות הרכבים של אילת")
+	box(dealer, "SignLine", 58, 122, 14.7, 15, -11.1, -9.8, 0xe0683c, M.Neon, paint)
 	for i, id in { "inoko", "nami", "soron", "tmaxa" } do
 		local x = 62 + (i - 1) * 18.7
 		part(dealer, "Podium", V(0.6, 10, 10), C(x, 0.8, -32) * R(0, 0, 90), 0x2b2f38, nil, { shape = "Cylinder" })
@@ -382,11 +547,11 @@ return function(workspace)
 	B.displayVehicle(showroom, "policecar", C(-120.6, 0.42, 34) * R(0, 180))
 
 	-- גינה ליד חנות הנשקים
-	box(city, "Lawn", -80, -20, 0.36, 0.5, 6, 50, 0x6db35a, M.Grass)
+	box(city, "Lawn", -80, -20, 0.36, 0.5, 6, 50, 0x63803f, M.Grass)
 	part(city, "Fountain", V(2, 16, 16), C(-50, 1.3, 28) * R(0, 0, 90), 0xe9dcc3, M.Limestone, { shape = "Cylinder" })
 	part(city, "FountainWater", V(0.3, 14, 14), C(-50, 2.25, 28) * R(0, 0, 90), 0x35b9d1, M.Glass, { shape = "Cylinder" })
 	part(city, "FountainPost", V(5, 2, 2), C(-50, 4, 28) * R(0, 0, 90), 0xe9dcc3, M.Limestone, { shape = "Cylinder" })
-	part(city, "FountainBall", V(4, 4, 4), C(-50, 7.4, 28), 0xff6b4a, nil, { shape = "Ball" })
+	part(city, "FountainBall", V(4, 4, 4), C(-50, 7.4, 28), 0xcfc2a6, M.Limestone, { shape = "Ball" })
 	for _, p in { { -74, 12 }, { -26, 12 }, { -74, 44 }, { -26, 44 } } do
 		palm(p[1], p[2])
 	end
@@ -411,15 +576,24 @@ return function(workspace)
 	shop(150, -96, 26, 22, 0xe8d6bb, 0xe08a1e, "מועדון צלילה")
 	-- קניון
 	local mall = folder(city, "קניון אילת", "Model")
-	box(mall, "Body", 24, 128, 0.3, 26, -122, -90, 0xf7f4ec, M.Concrete)
-	box(mall, "Glass", 48, 104, 1, 22, -90.5, -89, 0x3f8aa3, M.Glass, { t = 0.1 })
+	box(mall, "Body", 24, 128, 0.3, 26, -122, -90, 0xd9cfbb, M.Limestone)
+	box(mall, "Base", 23.7, 128.3, 0.3, 2.4, -122.3, -89.7, 0x7e7568, M.Slate)
+	for x = 28, 124, 8 do -- חריצים בין לוחות האבן
+		box(mall, "Seam", x - 0.08, x + 0.08, 2.4, 22, -90.02, -89.95, 0xa89d88, nil, paint)
+	end
+	for _, y in { 9, 15.5 } do
+		box(mall, "Seam", 24, 128, y - 0.08, y + 0.08, -90.02, -89.94, 0xa89d88, nil, paint)
+	end
+	box(mall, "Glass", 48, 104, 1, 22, -90.5, -89, 0x2f4d59, nil, glass)
 	for x = 48, 104, 8 do
 		box(mall, "Mullion", x - 0.3, x + 0.3, 0.3, 22, -89.2, -88.5, 0xf2f4f7, M.Metal)
 	end
-	box(mall, "Band", 22, 130, 22, 24, -124, -88, 0x20b5c4)
+	box(mall, "Band", 22, 130, 22, 24, -124, -88, 0x3b7f8c, M.Metal)
 	sign(box(mall, "Sign", 46, 106, 26, 36, -91, -90, 0x14788c), "קניון אילת")
 	for i, x in { 36, 116 } do
-		box(mall, "Poster", x - 8, x + 8, 5, 19, -90, -89.6, i == 1 and 0xffc83d or 0xff6b4a)
+		box(mall, "Poster", x - 8, x + 8, 5, 19, -90, -89.6, i == 1 and 0xc99a3d or 0xb0553f, M.Fabric)
+		box(mall, "PosterFrame", x - 8.3, x + 8.3, 4.7, 19.3, -90, -89.8, 0x2f3338, M.Metal)
+		sign(box(mall, "PosterText", x - 7, x + 7, 9, 15, -89.7, -89.55, 0xffffff, nil, { t = 1, collide = false, shadow = false }), i == 1 and "מבצעי\nסוף עונה" or "קולקציה\nחדשה")
 	end
 
 	---------------------------------------------------------------- דקלים ותאורה לאורך הרחובות
@@ -585,16 +759,16 @@ return function(workspace)
 		part(city, "BusBack", V(12, 7, 0.3), at * C(0, 4, 2), 0xbfe3ea, M.Glass, { t = 0.5 })
 		part(city, "BusRoof", V(13, 0.4, 5), at * C(0, 7.8, 0.3), 0x14788c)
 		part(city, "BusSeat", V(8, 0.4, 1.4), at * C(0, 1.8, 1), 0xb98a56, M.WoodPlanks)
-		part(city, "BusSide", V(0.3, 7, 3.6), at * C(6, 4, 0.3), 0xffc83d)
+		part(city, "BusSide", V(0.3, 7, 3.6), at * C(6, 4, 0.3), 0x39424a, M.Metal)
 		part(city, "BusPole", V(0.4, 7.4, 0.4), at * C(-6, 3.8, 1.8), 0x3a4048, M.Metal)
 		sign(part(city, "BusSign", V(6, 1.3, 0.3), at * C(0, 8.6, -1.9), 0x14788c), "תחנת אוטובוס", 0xffffff, "Front")
 	end
 	-- ערוגות בוגנוויליה, פחים ושיחים
-	local flowers = { 0xd6337c, 0xe85a9b, 0xc42a8a, 0xff7a3d }
+	local flowers = { 0xa83568, 0xb94f7f, 0x96306f, 0xc2693f }
 	local function planter(x, z)
 		box(city, "Planter", x - 3, x + 3, 0.3, 1.7, z - 1.2, z + 1.2, 0xe9dcc3, M.Limestone)
 		for i = -1, 1 do
-			part(nature, "Bush", V(2.6, 2.4, 2.4), C(x + i * 1.8, 2.3 + (i == 0 and 0.4 or 0), z), i == 0 and flowers[math.floor(rnd(1, 4.99))] or 0x4a9147, M.Grass, { shape = "Ball", collide = false })
+			part(nature, "Bush", V(2.6, 2.4, 2.4), C(x + i * 1.8, 2.3 + (i == 0 and 0.4 or 0), z), i == 0 and flowers[math.floor(rnd(1, 4.99))] or 0x4e6638, M.LeafyGrass, { shape = "Ball", collide = false })
 		end
 	end
 	for _, p in { { 40, 55 }, { 140, 55 }, { -30, 55 }, { -100, 55 }, { -150, 55 }, { 40, -74.5 }, { 120, -74.5 }, { -50, -74.5 }, { -140, -74.5 }, { 200, 55 }, { 290, 55 },
@@ -625,88 +799,48 @@ return function(workspace)
 	sign(box(city, "RoadSign", 1, 13, 13, 17, 40.3, 40.7, 0x1f7a4a), "מרכז העיר\nמשטרה · קניון")
 	sign(box(city, "RoadSign", -13, -1, 13, 17, -100.7, -100.3, 0x1f7a4a), "חוף הים\nגלגל ענק · מרינה", 0xffffff, "Front")
 	-- מכוניות חונות (עיצוב כללי, רק לתפאורה)
-	local function parked(x, z, yaw, color)
-		local at = C(x, 0.42, z) * R(0, yaw)
-		local m = folder(city, "ParkedCar", "Model")
-		local function put(name, size, offset, c, mat, extra)
-			return part(m, name, size, at * offset, c, mat, extra)
-		end
-		put("Body", V(6, 1.7, 13.6), C(0, 1.9, 0), color)
-		put("Lower", V(5.7, 0.6, 13), C(0, 0.95, 0), 0x17181b)
-		put("Cabin", V(5.2, 1.6, 5), C(0, 3.5, 0.6), 0x1d2a35, M.Glass)
-		put("Front", V(5.2, 1.6, 2.6), C(0, 3.5, -3.2), 0x1d2a35, M.Glass, { wedge = true })
-		put("Rear", V(5.2, 1.6, 2.2), C(0, 3.5, 4.2) * R(0, 180), 0x1d2a35, M.Glass, { wedge = true })
-		put("Roof", V(5, 0.2, 5), C(0, 4.35, 0.6), color)
-		put("Lamps", V(5.4, 0.45, 0.1), C(0, 2.2, -6.82), 0xfff6e0, M.Neon, paint)
-		put("Tail", V(5.4, 0.4, 0.1), C(0, 2.3, 6.82), 0xc42a22, M.Neon, paint)
-		put("Plate", V(2, 0.5, 0.1), C(0, 1.4, 6.85), 0xffd23d, nil, paint)
-		for _, wx in { -2.7, 2.7 } do
-			for _, wz in { -4.1, 4.1 } do
-				put("Wheel", V(0.9, 2.2, 2.2), C(wx, 1.1, wz), 0x17181b, M.Rubber, { shape = "Cylinder" })
-				put("Hub", V(0.94, 1.2, 1.2), C(wx, 1.1, wz), 0xb9bec4, M.Metal, { shape = "Cylinder", collide = false })
+	for _, c in { { -8, -110, 0, 0xe4e5e4 }, { -8, -150, 0, 0x2c4a78 }, { 8, -130, 180, 0x9da2a6 }, { 8, -172, 180, 0x7c2a26 }, { -172, -120, 180, 0xe4e5e4 },
+		{ -188, -10, 0, 0x2b2e33 }, { 188, -140, 180, 0xb99a4a }, { 172, 24, 0, 0xdfe0de }, { 231, -21.5, 90, 0x3a5f8f }, { 280, -16, 90, 0xe4e5e4 } } do
+		B.civilCar(folder(city, "ParkedCar", "Model"), C(c[1], 0.12, c[2]) * R(0, c[3]), c[4])
+	end
+	-- צל וירק בין הבניינים
+	for _, p in { { 26, -30 }, { 34, 50 }, { 146, 50 }, { 166, 14 }, { -90, 52 }, { -84, 24 }, { -88, 6 }, { -160, -84 }, { 140, -84 }, { 20, -140 }, { -30, -140 },
+		{ -100, -140 }, { 90, -140 }, { 160, -140 }, { -200, -90 }, { -240, -92 }, { -285, -92 }, { 205, -92 }, { 250, -92 }, { 290, -92 }, { -60, 18 }, { -40, 38 } } do
+		tree(p[1], p[2])
+	end
+	for _, e in { { 24, 48, -78, -76.4 }, { 104, 128, -78, -76.4 }, { -80, -20, 49.4, 51 }, { -80, -20, 5, 6.4 }, { 206, 290, -8, -6.6 }, { -286, -206, -7, -5.6 } } do
+		hedge(e[1], e[2], e[3], e[4])
+	end
+	-- תמרורים
+	for _, p in { { 13.6, 47, 0 }, { -13.6, -37, 180 }, { 193.6, 47, 0 }, { -166.4, 47, 0 }, { 13.6, -83, 0 }, { -193.6, -37, 180 } } do
+		local at = C(p[1], 0, p[2]) * R(0, p[3])
+		part(city, "SignPole", V(8.4, 0.25, 0.25), at * C(0, 4.2, 0) * R(0, 0, 90), 0x9a9da0, M.Metal, { shape = "Cylinder" })
+		for i = 0, 1 do -- מתומן
+			for k = 0, 1 do
+				part(city, "StopPlate", V(2.1, 0.88, 0.08 + i * 0.01), at * C(0, 7.6, 0.18) * R(0, 0, i * 45 + k * 90), 0xa92a24, M.Metal, { collide = false, shadow = false })
 			end
 		end
-	end
-	for _, c in { { -8, -110, 0, 0xf2f4f7 }, { -8, -150, 0, 0x2f6fc4 }, { 8, -130, 180, 0xb9bec4 }, { 8, -172, 180, 0xb83a2f }, { -172, -120, 180, 0xf2f4f7 }, { -188, -10, 0, 0x33363c },
-		{ 188, -140, 180, 0xe0b13a }, { 172, 24, 0, 0xf2f4f7 }, { 231, -21.5, 90, 0x2f6fc4 }, { 280, -16, 90, 0xf2f4f7 }, { -240, -212, 90, 0x8aa0ad }, { 90, -212, 90, 0xf2f4f7 } } do
-		parked(c[1], c[2], c[3], c[4])
+		sign(part(city, "StopText", V(1.7, 0.9, 0.05), at * C(0, 7.6, 0.24), 0xa92a24, nil, { t = 1, collide = false, shadow = false }), "עצור")
 	end
 
 	---------------------------------------------------------------- הרי אילת
-	-- רשת גבהים אחת שמקיפה את העיר, עם שכבות סלע בצבעים כמו בהרים האמיתיים
-	local reds = { 0x9a5638, 0xb06a45, 0x8a4a38, 0xc08560, 0xa86042, 0x7c4334, 0xb8764f, 0xcf9a70 }
-	local mauve = { 0xa27d86, 0xb08a8c, 0x967280, 0xba979a }
-	local function line(from, to, count)
-		local out = {}
-		for i = 0, count do
-			table.insert(out, from + (to - from) * i / count)
-		end
-		return out
+	-- הרים פשוטים לפי Land.height. כשהשרת עולה הוא בונה מאותה פונקציה הרים חלקים ומוחק את אלה
+	local hills = folder(map, "Hills")
+	local function rock(name, size, cf, color, material)
+		return part(hills, name, size, cf, color, material, { wedge = true, collide = false, shadow = false })
 	end
-	local xs, zs = line(-600, -336, 5), line(-570, -306, 5)
-	for i, v in line(-336, 380, 14) do
-		if i > 1 then table.insert(xs, v) end
-	end
-	for i, v in line(380, 650, 5) do
-		if i > 1 then table.insert(xs, v) end
-	end
-	for i, v in line(-306, 470, 15) do
-		if i > 1 then table.insert(zs, v) end
-	end
-	local peaks = {}
-	for i = 1, #xs do
-		peaks[i] = {}
-		for j = 1, #zs do
-			local x, z = xs[i], zs[j]
-			local depth = math.max(-336 - x, -306 - z, x - 380)
-			local y = -4
-			if depth > 1 then
-				local rise = math.min(depth / 150, 1) ^ 0.7
-				y = rise * (rnd(62, 118) + 55 * math.abs(math.sin(x * 0.013 + z * 0.021)) + ((i + j) % 2 == 0 and 34 or 0))
-				x += rnd(-13, 13)
-				z += rnd(-13, 13)
+	local cell = 52
+	for x = Land.Bounds[1], Land.Bounds[2] - cell, cell do
+		for z = Land.Bounds[3], Land.Bounds[4] - cell, cell do
+			local function top(dx, dz)
+				return V(x + dx, Land.height(x + dx, z + dz), z + dz)
 			end
-			peaks[i][j] = V(x, y, z)
-		end
-	end
-	local function rock(name, size, cf, color, material, shape)
-		return part(nature, name, size, cf, color, material, { wedge = shape == "Wedge", collide = false, shadow = false })
-	end
-	for i = 1, #xs - 1 do
-		for j = 1, #zs - 1 do
-			local a, b, c, d = peaks[i][j], peaks[i + 1][j], peaks[i + 1][j + 1], peaks[i][j + 1]
-			if math.max(a.Y, b.Y, c.Y, d.Y) > 0 then
-				local palette = a.X > 330 and mauve or reds
-				local function face(p, q, t)
-					local layer = math.floor((p.Y + q.Y + t.Y) / 3 / 13 + rnd(0, 0.9))
-					B.triangle(rock, "Mountain", p, q, t, 3, palette[layer % #palette + 1], M.Rock)
-				end
-				if (i + j) % 2 == 0 then
-					face(a, b, c)
-					face(a, c, d)
-				else
-					face(a, b, d)
-					face(b, c, d)
+			local a, b, c, d = top(0, 0), top(cell, 0), top(cell, cell), top(0, cell)
+			if math.max(a.Y, b.Y, c.Y, d.Y) > -2 then
+				for _, t in { { a, b, c }, { a, c, d } } do
+					local mid = (t[1] + t[2] + t[3]) / 3
+					local colors = Land.isEast(mid.X) and Land.Colors.East or Land.Colors.West
+					B.triangle(rock, "Mountain", t[1], t[2], t[3], 3, colors[math.max(1, Land.layer(mid.X, mid.Y, mid.Z))], M.Rock)
 				end
 			end
 		end

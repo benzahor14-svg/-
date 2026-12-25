@@ -27,6 +27,7 @@ function B.part(parent, name, size, cf, color, material, extra)
 		p.Shape = Enum.PartType[extra.shape]
 	end
 	p.Transparency = extra.t or 0
+	p.Reflectance = extra.r or 0
 	p.CanCollide = extra.collide ~= false
 	if extra.shadow == false then
 		p.CastShadow = false
@@ -1723,6 +1724,83 @@ local function drawVehicle(model, id, cf, simple, each)
 		end
 	end)
 	lite = false
+end
+
+-- חלקי תפאורה: בלי התנגשות, הכול נצבע לפי מיקום אחד
+local function scenery(parent, at)
+	return function(name, size, cf, color, material, shape, t)
+		local wedge = shape == "Wedge"
+		local p = B.part(parent, name, size, at * cf, color, material, { wedge = wedge, shape = not wedge and shape or nil, t = t, collide = false })
+		p.CanQuery, p.CanTouch = false, false
+		p.CastShadow = math.max(size.X, size.Y, size.Z) > 1.2
+		return p
+	end
+end
+
+-- מכונית אזרחית חונה: מרכב מעוקל קל, עיצוב כללי בלי יצרן
+function B.civilCar(parent, at, color)
+	local add = scenery(parent, at)
+	local paint = function(name, ...)
+		add(name, ...).Reflectance = 0.1
+	end
+	local glass = function(name, ...)
+		add(name, ...).Reflectance = 0.3
+	end
+	local dark, tint = 0x15171a, 0x1c252c
+	local side = surface({
+		{ V(2.2, 2.72, -6.1), V(2.5, 2.98, -3.1), V(2.52, 3.08, 1.6), V(2.2, 3.08, 6.1) },
+		{ V(2.35, 2.05, -6.3), V(2.7, 2.25, -3.1), V(2.72, 2.32, 1.6), V(2.38, 2.25, 6.35) },
+		{ V(2.2, 0.95, -6.1), V(2.58, 0.85, -3.1), V(2.6, 0.85, 1.6), V(2.25, 1.05, 6.1) },
+	})
+	skin(paint, "CarSide", side, 2, 3, color, { thick = 0.05 })
+	skin(paint, "CarHood", surface({ { V(0, 2.85, -6.55), V(0, 3.2, -4.8), V(0, 3.3, -2.9) }, { V(2.2, 2.72, -6.1), V(2.42, 2.9, -4.6), V(2.5, 2.99, -2.9) } }), 1, 2, color, { thick = 0.05 })
+	skin(paint, "CarNose", surface({ { V(0, 2.85, -6.55), V(1.4, 2.82, -6.42), V(2.2, 2.72, -6.1) }, { V(0, 1.9, -6.8), V(1.4, 1.9, -6.7), V(2.35, 2.05, -6.3) }, { V(0, 0.9, -6.6), V(1.4, 0.9, -6.5), V(2.2, 0.95, -6.1) } }), 2, 2, color, { thick = 0.05 })
+	skin(paint, "CarTrunk", surface({ { V(0, 3.32, 4.3), V(0, 3.24, 6.35) }, { V(2.48, 3.1, 4.2), V(2.2, 3.08, 6.1) } }), 1, 1, color, { thick = 0.05 })
+	skin(paint, "CarTail", surface({ { V(0, 3.24, 6.35), V(2.2, 3.08, 6.1) }, { V(0, 2.2, 6.65), V(2.38, 2.25, 6.35) }, { V(0, 1, 6.4), V(2.25, 1.05, 6.1) } }), 2, 1, color, { thick = 0.05 })
+	skin(paint, "CarRoof", surface({ { V(0, 4.72, -1.1), V(0, 4.8, 0.7), V(0, 4.68, 2.6) }, { V(1.78, 4.55, -1), V(1.82, 4.6, 0.7), V(1.76, 4.5, 2.5) } }), 1, 2, color, { thick = 0.06 })
+	skin(glass, "CarGlass", surface({ { V(0, 4.7, -1.1), V(1.76, 4.54, -1) }, { V(0, 3.28, -3), V(2.34, 3, -2.8) } }), 1, 1, tint, { thick = 0.04 })
+	skin(glass, "CarGlass", surface({ { V(0, 4.66, 2.6), V(1.74, 4.48, 2.5) }, { V(0, 3.32, 4.4), V(2.34, 3.1, 4.2) } }), 1, 1, tint, { thick = 0.04 })
+	skin(glass, "CarGlass", surface({ { V(1.78, 4.54, -1), V(1.76, 4.5, 2.5) }, { V(2.44, 3, -2.8), V(2.44, 3.08, 4.2) } }), 1, 1, tint, { thick = 0.04 })
+	add("CarFloor", V(4.6, 0.3, 12), C(0, 0.95, 0), dark)
+	for _, s in { -1, 1 } do
+		for _, l in { { V(1.78, 4.56, -1.02), V(2.44, 3.02, -2.84) }, { V(1.76, 4.52, 2.52), V(2.44, 3.1, 4.24) }, { V(1.8, 4.56, 0.8), V(2.46, 3.06, 0.95) } } do
+			local a, b = V(l[1].X * s, l[1].Y, l[1].Z), V(l[2].X * s, l[2].Y, l[2].Z)
+			add("CarPillar", V(0.16, 0.2, (b - a).Magnitude), B.lookAt((a + b) / 2, b), _ == 3 and dark or color)
+		end
+		add("CarLamp", V(1.15, 0.42, 0.12), C(s * 1.62, 2.42, -6.5) * R(0, s * -17), 0xe9eef0, M.Glass)
+		add("CarTailLamp", V(1.1, 0.42, 0.12), C(s * 1.66, 2.62, 6.38) * R(0, s * 13), 0x8e1f1c, M.Glass)
+		add("CarMirror", V(0.6, 0.38, 0.3), C(s * 2.72, 3.2, -2.1), color)
+		for _, z in { -4, 3.95 } do
+			add("CarArch", V(0.3, 2.75, 2.75), C(s * 2.54, 1.18, z), dark, nil, "Cylinder")
+			add("CarTire", V(0.62, 2.3, 2.3), C(s * 2.45, 1.15, z), 0x1b1c1f, M.Rubber, "Cylinder")
+			add("CarRim", V(0.66, 1.5, 1.5), C(s * 2.45, 1.15, z), 0xa9adb0, M.Metal, "Cylinder")
+			add("CarHub", V(0.7, 0.5, 0.5), C(s * 2.45, 1.15, z), 0x4b4f54, M.Metal, "Cylinder")
+		end
+		add("CarHandle", V(0.06, 0.1, 0.6), C(s * 2.7, 2.72, 0.2), 0x4b4f54, M.Metal)
+	end
+	add("CarGrille", V(2.2, 0.5, 0.1), C(0, 1.75, -6.82), dark)
+	for _, z in { -6.88, 6.7 } do
+		add("CarPlate", V(1.7, 0.38, 0.06), C(0, z < 0 and 1.3 or 1.9, z), 0xd9b43a)
+	end
+	B.part(parent, "CarBody", V(5.3, 3.8, 13), at * C(0, 2.3, 0), 0xffffff, nil, { t = 1, shadow = false })
+end
+
+-- גוף סירה: דפנות שמתכנסות לחרטום, וסיפון עץ. החרטום לכיוון -Z
+function B.hull(parent, at, trim)
+	local add = scenery(parent, at)
+	local side = surface({
+		{ V(3.3, 1.5, 7.5), V(3.5, 1.6, 1), V(2.7, 1.9, -7), V(0, 2.5, -13.5) },
+		{ V(3, -0.4, 7.5), V(3.1, -0.4, 1), V(1.8, -0.2, -7), V(0, 0.3, -11.8) },
+	})
+	skin(add, "Hull", side, 1, 5, 0xeceeed, { thick = 0.12 })
+	skin(add, "HullTrim", side, 1, 3, trim, { area = { 0.14, 0.28, 0, 0.9 }, lift = 0.1, thick = 0.04 })
+	skin(add, "HullDeck", surface({ { V(0, 1.4, 7.5), V(0, 1.45, 1), V(0, 1.7, -7), V(0, 2.3, -13.3) }, { V(3.3, 1.4, 7.5), V(3.5, 1.45, 1), V(2.7, 1.7, -7), V(0.02, 2.3, -13.3) } }), 1, 2, 0xb08a5c, { thick = 0.1, material = M.WoodPlanks })
+	add("Transom", V(6.4, 2.1, 0.2), C(0, 0.5, 7.5), 0xeceeed)
+	add("Motor", V(1.1, 2.4, 1.3), C(0, 1.4, 8.3), 0x24282c)
+	for _, s in { -1, 1 } do
+		add("BoatRail", V(0.12, 0.12, 9), C(s * 2.9, 2.9, -4) * R(0, s * 11), 0xc9ccd0, M.Metal)
+	end
+	B.part(parent, "HullBody", V(6, 2.4, 15), at * C(0, 0.3, 0), 0xffffff, nil, { t = 1, shadow = false })
 end
 
 -- תצוגה במפה: הצורה הפשוטה. הלקוח מוסיף את הפרטים כשמתקרבים

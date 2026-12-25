@@ -1,6 +1,7 @@
 -- אילת: כל הלוגיקה של השרת. הלקוח רק מבקש, השרת מחליט.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 local ServerStorage = game:GetService("ServerStorage")
 local DataStoreService = game:GetService("DataStoreService")
 local TextService = game:GetService("TextService")
@@ -48,9 +49,26 @@ do
 		preview:Destroy()
 	end
 	workspace.Terrain:FillBlock(CFrame.new(0, -9, 339), Vector3.new(660, 14, 442), Enum.Material.Water)
-	workspace.Terrain.WaterColor = Color3.fromRGB(20, 140, 165)
-	workspace.Terrain.WaterTransparency = 0.6
-	workspace.Terrain.WaterWaveSize = 0.12
+	-- הים ממשיך עד האופק, מעבר לגבול המשחק
+	workspace.Terrain:FillBlock(CFrame.new(0, -9, 1000), Vector3.new(2000, 14, 880), Enum.Material.Water)
+	workspace.Terrain.WaterColor = Color3.fromRGB(12, 104, 132)
+	workspace.Terrain.WaterTransparency = 0.7
+	workspace.Terrain.WaterReflectance = 1
+	workspace.Terrain.WaterWaveSize = 0.18
+	workspace.Terrain.WaterWaveSpeed = 9
+
+	-- הרים חלקים מ-Terrain. אם משהו נכשל נשארים ההרים הפשוטים שבקובץ
+	task.spawn(function()
+		local done, problem = pcall(function()
+			(require :: any)(ServerScriptService:WaitForChild("Land")).build(workspace.Terrain, task.wait)
+		end)
+		local hills = Map:FindFirstChild("Hills")
+		if done and hills then
+			hills:Destroy()
+		elseif not done then
+			warn("[אילת] בניית ההרים נכשלה, נשארים עם ההרים הפשוטים: " .. tostring(problem))
+		end
+	end)
 
 	-- מחירים ושמות על השלטים והכפתורים מגיעים תמיד מ-Config
 	for _, item in Map:GetDescendants() do
