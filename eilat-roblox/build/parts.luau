@@ -106,9 +106,10 @@ end
 B.R = R
 
 -- CFrame.lookAt של Lune 0.10 מחזיר סיבוב הפוך (transposed), לכן מחשבים לבד
-function B.lookAt(from, to)
+-- side (לא חובה): לאיזה כיוון פונה הצד הימני, כדי שקורות כמעט אנכיות לא יתפתלו
+function B.lookAt(from, to, side)
 	local look = (to - from).Unit
-	local right = look:Cross(V(0, 1, 0)).Unit
+	local right = side and look:Cross(side:Cross(look).Unit) or look:Cross(V(0, 1, 0)).Unit
 	local up = right:Cross(look)
 	return CFrame.new(from.X, from.Y, from.Z,
 		right.X, up.X, -look.X, right.Y, up.Y, -look.Y, right.Z, up.Z, -look.Z)
@@ -162,8 +163,8 @@ local function tube(add, name, a, b, d, color, material)
 end
 
 -- מוט שטוח עם שפות עגולות
-local function rbeam(add, name, a, b, w, h, color, material)
-	local cf = B.lookAt((a + b) / 2, b)
+local function rbeam(add, name, a, b, w, h, color, material, side)
+	local cf = B.lookAt((a + b) / 2, b, side)
 	local len, d = (b - a).Magnitude, math.min(w, h)
 	local flat = w >= h
 	add(name, flat and V(w - d, h, len) or V(w, h - d, len), cf, color, material)
@@ -202,9 +203,10 @@ local function roadWheel(add, z, o)
 	add("Tire", V(o.hubWidth, 0.3, 0.3), c, 0x2a2d33, M.Metal, "Cylinder") -- הטבור: ציר הסיבוב
 	-- צמיג עגול באמת, עם פס אמצע וחריצים
 	ring(add, "Wheel_Tire", c, r - o.w / 2, 24, 0, o.w, 0x15161a, M.Rubber, true)
-	for i = 0, 17 do
+	local grooves = o.road and 12 or 18
+	for i = 0, grooves - 1 do
 		for _, s in { -1, 1 } do
-			add("Wheel_Groove", V(0.15, 0.03, 0.04), c * R((i + s * 0.25) * 20) * C(s * o.w * 0.27, r - 0.05, 0) * R(0, s * 28, s * -32), 0x33363c, M.Rubber)
+			add("Wheel_Groove", V(0.15, 0.03, 0.04), c * R((i + s * 0.25) * 360 / grooves) * C(s * o.w * 0.27, r - 0.05, 0) * R(0, s * 28, s * -32), 0x33363c, M.Rubber)
 		end
 	end
 	-- חישוק אלומיניום ופס צבע
@@ -756,6 +758,152 @@ local function maxi(add, o)
 	end
 end
 
+local function tmaxa(add)
+	local wine, champagne, graphite, steel, dark = 0x7a1f35, 0xd9bd8b, 0x2f333b, 0xb7bcc4, 0x121317
+	roadWheel(add, -3.05, { d = 2.1, w = 0.56, hubWidth = 0.7, road = true, accent = champagne })
+	roadWheel(add, 2.75, { d = 2.1, w = 0.68, hubWidth = 0.84, road = true, accent = champagne })
+
+	local function sweep(name, p0, p1, p2, n, w0, w1, h0, h1, color, material, side)
+		for i = 0, n - 1 do
+			local t = i / n
+			rbeam(add, name, curve(p0, p1, p2, t), curve(p0, p1, p2, (i + 1.06) / n), w0 + (w1 - w0) * t, h0 + (h1 - h0) * t, color, material, side)
+		end
+	end
+	local function line(name, p0, p1, p2, n, d, color, material)
+		for i = 0, n - 1 do
+			tube(add, name, curve(p0, p1, p2, i / n), curve(p0, p1, p2, (i + 1.1) / n), d, color, material)
+		end
+	end
+
+	---- גוף אחורי, מושב וידיות אחיזה
+	sweep("Rear", V(0, 2.35, 0.25), V(0, 2.3, 1.8), V(0, 2.86, 3.7), 11, 1.02, 0.56, 0.72, 0.3, wine)
+	sweep("RearLow", V(0, 2, 0.4), V(0, 2, 1.1), V(0, 2.25, 1.75), 4, 0.86, 0.8, 0.5, 0.36, dark)
+	sweep("SeatBase", V(0, 2.66, 0.9), V(0, 2.72, 1.9), V(0, 3.06, 2.95), 6, 0.86, 0.5, 0.36, 0.26, wine)
+	sweep("SeatFront", V(0, 2.42, -0.12), V(0, 2.4, 0.2), V(0, 2.35, 0.5), 2, 0.72, 0.9, 0.56, 0.6, dark)
+	sweep("Saddle", V(0, 2.76, -0.2), V(0, 2.66, 0.7), V(0, 2.86, 1.45), 6, 0.78, 0.96, 0.28, 0.3, dark, M.Fabric)
+	sweep("BackRest", V(0, 2.9, 1.35), V(0, 3.1, 1.5), V(0, 3.16, 1.72), 3, 0.92, 0.84, 0.26, 0.26, 0x1c1d22, M.Fabric)
+	sweep("SaddleBack", V(0, 3.1, 1.65), V(0, 3.08, 2.3), V(0, 3.24, 3), 5, 0.84, 0.6, 0.24, 0.2, dark, M.Fabric)
+	for _, s in { -1, 1 } do
+		line("SeatPiping", V(s * 0.4, 2.88, -0.15), V(s * 0.5, 2.77, 0.7), V(s * 0.47, 2.98, 1.4), 6, 0.035, champagne, M.SmoothPlastic)
+		line("SideTrim", V(s * 0.52, 2.36, 0.35), V(s * 0.53, 2.32, 1.8), V(s * 0.31, 2.86, 3.55), 9, 0.07, champagne, M.Metal)
+		line("GrabRail", V(s * 0.44, 2.9, 2), V(s * 0.56, 3.12, 2.8), V(s * 0.2, 3.14, 3.75), 7, 0.09, graphite)
+		line("TailLamp", V(s * 0.03, 2.8, 3.93), V(s * 0.22, 2.8, 3.92), V(s * 0.31, 2.92, 3.62), 4, 0.07, 0xff2b2b, M.Neon)
+	end
+	tube(add, "GrabEnd", V(-0.22, 3.14, 3.74), V(0.22, 3.14, 3.74), 0.09, graphite)
+
+	---- מרכז: מנהרה, מדרסים וחצאיות
+	sweep("Tunnel", V(0, 1.75, -1.55), V(0, 1.5, -0.4), V(0, 2.2, 0.5), 7, 0.66, 0.8, 0.9, 0.8, dark)
+	line("TunnelTrim", V(0, 2.22, -1.35), V(0, 1.96, -0.45), V(0, 2.5, 0.2), 6, 0.07, champagne, M.Metal)
+	for _, s in { -1, 1 } do
+		rbeam(add, "Floor", V(s * 0.6, 0.98, -1.45), V(s * 0.6, 0.98, 0.7), 0.56, 0.14, graphite)
+		rbeam(add, "FloorFront", V(s * 0.6, 0.98, -1.4), V(s * 0.54, 1.5, -1.85), 0.5, 0.12, graphite)
+		add("Mat", V(0.4, 0.03, 1.9), C(s * 0.6, 1.06, -0.38), 0x1b1c20, M.Rubber)
+		for i = 0, 5 do
+			add("MatRib", V(0.36, 0.02, 0.07), C(s * 0.6, 1.085, -1.2 + i * 0.33), 0x3a3e46, M.Rubber)
+		end
+		sweep("Skirt", V(s * 0.62, 0.9, -1.85), V(s * 0.86, 0.7, -0.4), V(s * 0.6, 1.02, 1.2), 9, 0.26, 0.2, 0.36, 0.2, wine)
+		line("SkirtTrim", V(s * 0.76, 0.95, -1.6), V(s * 0.96, 0.8, -0.4), V(s * 0.72, 1.06, 1), 7, 0.04, champagne, M.Metal)
+	end
+
+	---- חזית: מגן רגליים, לחיים, אף ופס אור רחב
+	sweep("Shield", V(0, 1.45, -1.82), V(0, 2.4, -1.75), V(0, 3.3, -1.98), 7, 1.12, 1.16, 0.26, 0.26, dark, nil, V(1, 0, 0))
+	add("GloveBox", V(0.7, 0.42, 0.05), C(0, 2.75, -1.66) * R(-6), graphite)
+	tube(add, "GloveLock", V(0, 2.75, -1.65), V(0, 2.75, -1.61), 0.08, steel)
+	sweep("Nose", V(0, 3.38, -1.95), V(0, 3.2, -2.9), V(0, 2.46, -3.1), 10, 1.12, 0.62, 0.36, 0.32, wine)
+	for _, s in { -1, 1 } do
+		sweep("Cheek", V(s * 0.52, 3.25, -2.05), V(s * 0.78, 2.45, -2.75), V(s * 0.62, 1.15, -1.85), 11, 0.2, 0.18, 0.66, 0.4, wine, nil, V(1, 0, 0))
+		line("CheekTrim", V(s * 0.66, 3.1, -2.3), V(s * 0.86, 2.4, -2.72), V(s * 0.73, 1.3, -1.98), 8, 0.05, champagne, M.Metal)
+		for i = 0, 2 do -- זימי אוויר
+			tube(add, "Gill", V(s * 0.76, 2.42 - i * 0.18, -2.32 + i * 0.06), V(s * 0.75, 2.34 - i * 0.18, -2.02 + i * 0.05), 0.06, dark)
+		end
+	end
+	line("LightBar", V(-0.72, 3.02, -2.55), V(0, 2.62, -3.85), V(0.72, 3.02, -2.55), 12, 0.075, 0xfff6e0, M.Neon)
+	rbeam(add, "Mouth", V(-0.25, 2.5, -3.24), V(0.25, 2.5, -3.24), 0.16, 0.2, dark)
+	for i = -1, 1 do
+		tube(add, "Lens", V(i * 0.18, 2.5, -3.2), V(i * 0.18, 2.5, -3.36), 0.13, steel)
+		tube(add, "LensGlass", V(i * 0.18, 2.5, -3.36), V(i * 0.18, 2.5, -3.375), 0.1, 0xfff6e0, M.Neon)
+	end
+
+	---- שמשה קדמית משלושה לוחות, לוח שעונים ומראות
+	beam(add, "Windshield", V(0, 3.45, -2.32), V(0, 4.95, -1.75), 0.62, 0.04, 0xbfe3ea, M.Glass)
+	for _, s in { -1, 1 } do
+		local a, b = V(s * 0.46, 3.45, -2.25), V(s * 0.46, 4.85, -1.718)
+		add("Windshield", V(0.34, 0.04, (b - a).Magnitude), B.lookAt((a + b) / 2, b) * R(0, 0, s * 26), 0xbfe3ea, M.Glass)
+		tube(add, "WindMount", V(s * 0.3, 3.4, -2.2), V(s * 0.3, 3.68, -2.21), 0.08, graphite)
+
+		tube(add, "MirrorArm", V(s * 0.55, 3.42, -2), V(s * 0.98, 4.02, -1.86), 0.07, dark)
+		rbeam(add, "Mirror", V(s * 0.92, 4.14, -1.85), V(s * 1.38, 4.2, -1.78), 0.12, 0.27, wine)
+		add("MirrorGlass", V(0.46, 0.2, 0.02), C(s * 1.15, 4.17, -1.745) * R(0, s * -9), 0xaec4d4, M.Metal)
+	end
+	rbeam(add, "Dash", V(-0.44, 3.46, -1.86), V(0.44, 3.46, -1.86), 0.4, 0.2, dark)
+	for _, s in { -1, 1 } do
+		local face = V(0, 0.75, 0.66).Unit
+		local p = V(s * 0.27, 3.54, -1.78)
+		tube(add, "Gauge", p, p + face * 0.07, 0.3, champagne)
+		tube(add, "GaugeFace", p + face * 0.05, p + face * 0.08, 0.25, 0x0c1420, M.SmoothPlastic)
+		beam(add, "Needle", p + face * 0.09, p + face * 0.09 + V(s * 0.06, 0.05, -0.06), 0.015, 0.01, 0xff5a3c, M.Neon)
+	end
+
+	---- מזלג, כנף וכידון
+	for _, s in { -1, 1 } do
+		local x = s * 0.4
+		tube(add, "Steer_ForkTop", V(x, 2.42, -2.45), V(x, 1.6, -2.81), 0.17, champagne)
+		tube(add, "Steer_ForkLow", V(x, 1.75, -2.74), V(x, 1.05, -3.05), 0.23, graphite)
+		tube(add, "Steer_Axle", V(s * 0.33, 1.05, -3.05), V(s * 0.5, 1.05, -3.05), 0.27, graphite)
+		tube(add, "Steer_Nut", V(s * 0.5, 1.05, -3.05), V(s * 0.54, 1.05, -3.05), 0.14, steel)
+		-- בולמים אחוריים
+		coilShock(add, "Rear", V(s * 0.56, 2.2, 1.7), V(s * 0.56, 1.15, 2.5), 0.27, champagne)
+	end
+	tube(add, "Steer_Column", V(0, 2.4, -2.45), V(0, 3.72, -1.72), 0.2, graphite)
+	rbeam(add, "Steer_Caliper", V(-0.32, 1.42, -2.8), V(-0.32, 1.22, -2.66), 0.13, 0.2, champagne, M.Metal)
+	for i = 0, 8 do
+		local a = math.rad(-46 + i * 11)
+		local cf = C(0, 1.05 + math.cos(a) * 1.15, -3.05 + math.sin(a) * 1.15) * CFrame.Angles(a, 0, 0)
+		add("Steer_Fender", V(0.56, 0.06, 0.24), cf, wine)
+		for _, s in { -1, 1 } do
+			add("Steer_FenderSide", V(0.05, 0.16, 0.24), cf * C(s * 0.29, -0.06, 0) * R(0, 0, s * 12), wine)
+		end
+	end
+	cockpit(function(name, size, cf, ...)
+		if name ~= "Steer_Bell" and name ~= "Steer_Button" then
+			add(name, size, C(0, -0.96, 0.22) * cf, ...)
+		end
+	end, { accent = champagne, screen = 0xffe2b0, wide = 0.05 })
+
+	---- מנוע, תיבת הילוכים ואגזוז
+	rbeam(add, "Engine", V(0, 1.45, 0.2), V(0, 1.4, 1.35), 0.84, 0.76, graphite, M.Metal)
+	for i = 0, 5 do
+		add("EngineFin", V(0.92, 0.6, 0.04), C(0, 1.42, 0.4 + i * 0.13), 0x4a505a, M.Metal)
+	end
+	rbeam(add, "Gearbox", V(-0.58, 1.3, 0.95), V(-0.56, 1.08, 2.75), 0.24, 0.46, graphite, M.Metal)
+	for _, g in { { 1.32, 0.95, 0.66 }, { 1.05, 2.75, 0.5 } } do
+		tube(add, "GearCover", V(-0.72, g[1], g[2]), V(-0.66, g[1], g[2]), g[3], steel)
+		tube(add, "GearCap", V(-0.75, g[1], g[2]), V(-0.7, g[1], g[2]), g[3] * 0.4, champagne)
+		for i = 0, 5 do
+			local p = C(-0.725, g[1], g[2]) * R(i * 60) * V(0, g[3] * 0.38, 0)
+			add("Bolt", V(0.03, 0.05, 0.05), C(p), dark, M.Metal, "Cylinder")
+		end
+	end
+	rbeam(add, "SwingRight", V(0.54, 1.3, 1.1), V(0.5, 1.05, 2.75), 0.14, 0.24, graphite, M.Metal)
+	tube(add, "Axle", V(0.42, 1.05, 2.75), V(0.62, 1.05, 2.75), 0.2, steel)
+	line("Pipe", V(0.45, 0.85, 0.5), V(0.66, 0.68, 1.2), V(0.76, 0.98, 1.85), 6, 0.17, steel)
+	tube(add, "Muffler", V(0.76, 0.95, 1.75), V(0.8, 1.42, 3.3), 0.42, graphite)
+	tube(add, "MufflerRing", V(0.761, 0.965, 1.8), V(0.763, 0.99, 1.88), 0.45, champagne)
+	tube(add, "MufflerEnd", V(0.8, 1.41, 3.27), V(0.803, 1.45, 3.4), 0.36, steel)
+	tube(add, "MufflerHole", V(0.803, 1.45, 3.38), V(0.804, 1.455, 3.415), 0.22, 0x050506)
+	rbeam(add, "HeatShield", V(0.96, 1.1, 2), V(0.99, 1.36, 2.9), 0.05, 0.24, steel, M.Metal)
+
+	---- מגן בוץ אחורי, מחזיק לוחית ורגלית
+	for i = 0, 5 do
+		local a = math.rad(-34 + i * 13)
+		add("Hugger", V(0.76, 0.05, 0.28), C(0, 1.05 + math.cos(a) * 1.13, 2.75 + math.sin(a) * 1.13) * CFrame.Angles(a, 0, 0), dark)
+	end
+	rbeam(add, "PlateArm", V(0, 2.7, 3.7), V(0, 1.98, 4.12), 0.3, 0.07, dark)
+	add("Plate", V(0.62, 0.36, 0.03), C(0, 2.08, 4.13) * R(-30), 0xf2c230)
+	tube(add, "Stand", V(-0.5, 0.88, 0.5), V(-1, 0.08, 0.78), 0.1, steel)
+	tube(add, "StandFoot", V(-1.1, 0.06, 0.74), V(-0.9, 0.06, 0.84), 0.13, dark, M.Rubber)
+end
+
 -- ניידת: מכונית ארבע דלתות בעיצוב מקורי
 local function patrol(add)
 	local navy, white, dark = 0x15181f, 0xf2f4f7, 0x1f2126
@@ -830,6 +978,7 @@ local kickSteer = steering(C(0, 2, -2.1) * R(10), 4.8, -1.55, 1,
 local dirtSteer = steering(C(0, 2.4, -2.26) * R(25), 4.34, -1.34, 1.02,
 	{ "Fork", "ForkLow", "FrontGuard", "Yoke", "Lamp", "Riser", "Bar", "Grip", "Lever" })
 local maxiSteer = steering(C(0, 2, -2.6) * R(25), 3.65, -1.28, 0.95, { "Fork", "Fender", "Bar", "Grip", "Lever" })
+local tmaxaSteer = steering(C(0, 2, -2.63) * R(24), 3.86, -1.27, 1.02, {})
 local carSteer = steering(C(-1.35, 3.2, -2) * R(65), 3.3, -1.95, 0.45, { "SteeringWheel", "SteeringSpoke" })
 carSteer.hands = { V(-1.85, 3.3, -1.95), V(-0.85, 3.3, -1.95) }
 local WHEEL = { RimEdge = true, RimWell = true, Spoke = true, Disc = true, Hub = true, Knob = true }
@@ -838,9 +987,7 @@ B.vehicles = {
 	inoko = { steer = kickSteer, seat = 2.75, draw = inoko },
 	nami = { steer = kickSteer, seat = 2.75, draw = nami },
 	soron = { steer = dirtSteer, seat = 3.15, draw = soron },
-	tmaxa = { steer = maxiSteer, seat = 2.9, passenger = C(0, 3.2, 2.2), draw = function(add)
-		maxi(add, { body = 0x8fa6b3, accent = 0xe0a63a })
-	end },
+	tmaxa = { steer = tmaxaSteer, seat = 2.9, passenger = C(0, 3.2, 2.2), draw = tmaxa },
 	police = { steer = maxiSteer, seat = 2.9, passenger = C(0, 3.2, 2.2), draw = function(add)
 		maxi(add, { body = 0xf2f4f7, accent = 0x1f4fd8, police = true })
 	end },
