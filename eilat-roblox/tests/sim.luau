@@ -247,7 +247,8 @@ function M:Sit(humanoid) -- Seat:Sit
 	humanoid.SeatPart = self
 	humanoid.Seated:Fire(true, self)
 end
-function M:Play() end
+function M:Play() self._p.IsPlaying = true end
+function M:Stop() self._p.IsPlaying = false end
 function M:EquipTool(tool) -- Humanoid
 	self:UnequipTools()
 	tool.Parent = self.Parent
@@ -359,7 +360,13 @@ rawset(players, "GetPlayerFromCharacter", function(_, c)
 end)
 
 local source = services.ReplicatedStorage.Config._r.Source
-local Config = luau.load(source, { environment = {} })()
+local Config = luau.load(source, { environment = { tostring = tostring } })()
+for name in Config.Sounds do
+	assert(fs.isFile("sounds/" .. name .. ".ogg"), "חסר קובץ קול: " .. name)
+	assert(Config.Sounds[name] == "", "המספרים שייכים לחשבון של בעל המשחק")
+end
+Config.Sounds.inoko_run, Config.Sounds.start_electric = "rbxassetid://111", 222 -- שתי הצורות מותרות
+Config.Sounds.policecar_run, Config.Sounds.car_idle, Config.Sounds.siren_car = "333", " 444 ", "555"
 local shared = services.ReplicatedStorage.Remotes
 local clientRemotes = {}
 for _, name in { "Push", "Effect" } do
@@ -588,6 +595,8 @@ for _ = 1, 20 do services.RunService.RenderStepped:Fire(1 / 60) end
 local bar = steerBefore:Inverse() * vehicle.Steer.Weld.C0
 check("בפנייה שמאלה הכידון פונה שמאלה", bar.LookVector.X < -0.05)
 local rolled = spinBefore:Inverse() * tires[1].Weld.C0
+local hum = vehicle.Chassis:FindFirstChild("inoko_run")
+check("מנוע חשמלי נשמע בנסיעה", hum and hum.IsPlaying and hum.SoundId == "rbxassetid://111" and hum.Volume > 0.1 and hum.PlaybackSpeed > 1)
 check("הגלגלים מסתובבים", #tires == 2 and math.abs(rolled.UpVector.Y) < 0.9999)
 check("ראש הגלגל נע קדימה", (function()
 	local w = tires[2].Weld
@@ -705,7 +714,40 @@ check("שוטר מזמין ניידת", r.ok and car ~= nil)
 use(admin, car.Chassis.ProximityPrompt)
 use(guest, car.Chassis.ProximityPrompt)
 check("נהג ונוסע בניידת", car.DriverSeat.Occupant == admin.Character.Humanoid and car.PassengerSeat.Occupant == guest.Character.Humanoid)
-admin.Character.Humanoid.Sit, guest.Character.Humanoid.Sit = false, false
+do -- קולות וסירנה
+	car.Chassis.Position = roblox.Vector3.new(90, 3, 14)
+	local function drive(speed, n)
+		car.Chassis.AssemblyLinearVelocity = car.Chassis.CFrame.LookVector * speed
+		for _ = 1, n do services.RunService.RenderStepped:Fire(1 / 60) end
+	end
+	drive(0, 150)
+	local run, idle, siren = car.Chassis.policecar_run, car.Chassis.car_idle, car.Chassis.siren_car
+	check("ניידת עומדת: קול סרק בלבד", idle.IsPlaying and idle.Volume > 0.2 and not run.IsPlaying and not siren.IsPlaying)
+	local pitch, drops, last = 0, 0, 0
+	for v = 1, 125 do
+		drive(v, 4)
+		if run.PlaybackSpeed < last - 0.03 then drops += 1 end
+		last = run.PlaybackSpeed
+		pitch = math.max(pitch, last)
+	end
+	check("בהאצה הסלד עולה ויש 4 החלפות הילוך", run.IsPlaying and not idle.IsPlaying and pitch > 1.2 and pitch < 1.7 and drops >= 4 and drops <= 24)
+	check("כפתור הסירנה רק אצל הנהג", ui(admin, "Siren").Visible and not ui(guest, "Siren").Visible)
+	shared.Request.OnServerInvoke(guest, "siren")
+	drive(20, 2)
+	check("נוסע לא מפעיל סירנה", not siren.IsPlaying)
+	ui(admin, "Siren").Activated:Fire()
+	drive(20, 2)
+	check("השוטר מפעיל סירנה", siren.IsPlaying and siren.Volume > 0.3)
+	local eye = workspace.CurrentCamera.CFrame
+	workspace.CurrentCamera.CFrame = roblox.CFrame.new(90, 8, 600)
+	drive(20, 2)
+	check("רחוק מאוד: הכול שקט", not siren.IsPlaying and not run.IsPlaying)
+	workspace.CurrentCamera.CFrame = eye
+	drive(0, 2)
+	admin.Character.Humanoid.Sit, guest.Character.Humanoid.Sit = false, false
+	drive(0, 2)
+	check("יורדים מהניידת: המנוע והסירנה נכבים", not siren.IsPlaying and not idle.IsPlaying and not run.IsPlaying and not ui(admin, "Siren").Visible)
+end
 advance(1)
 r = shared.Request.OnServerInvoke(guest, "cuff", { userId = 1 })
 check("אזרח לא יכול לאזוק", r.ok == false)

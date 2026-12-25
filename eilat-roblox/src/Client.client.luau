@@ -476,6 +476,17 @@ ammoLabel.Activated:Connect(function()
 	Shoot:FireServer("reload")
 end)
 
+-- כפתור הסירנה מופיע רק לשוטר שנוהג ברכב משטרה (או מקש H)
+local sirenButton = scaled(make("TextButton", {
+	Name = "Siren", Parent = gui, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -20, 0.5, 0),
+	Size = UDim2.fromOffset(150, 48), BackgroundColor3 = NAVY, TextColor3 = WHITE, TextSize = 20, Text = "🚨 סירנה",
+	Font = Enum.Font.GothamBold, BorderSizePixel = 0, Visible = false,
+}, { corner(12) }))
+local function toggleSiren()
+	ask("siren")
+end
+sirenButton.Activated:Connect(toggleSiren)
+
 local hitMark = make("TextLabel", {
 	Name = "Hit", Parent = gui, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(30, 30),
 	BackgroundTransparency = 1, Text = "✕", TextSize = 24, TextColor3 = CORAL, Font = Enum.Font.GothamBold, Visible = false,
@@ -648,6 +659,8 @@ UserInputService.InputBegan:Connect(function(input, typing)
 		Shoot:FireServer("reload")
 	elseif not typing and input.KeyCode == Enum.KeyCode.P and status.Visible then
 		phone.toggle()
+	elseif not typing and input.KeyCode == Enum.KeyCode.H and sirenButton.Visible then
+		toggleSiren()
 	end
 end)
 
@@ -665,6 +678,7 @@ local function stopDriving()
 		end
 	end
 	driving = nil
+	sirenButton.Visible = false
 end
 
 local function startDriving(character, humanoid, seat)
@@ -676,6 +690,7 @@ local function startDriving(character, humanoid, seat)
 	end
 	local _, yaw = chassis.CFrame:ToOrientation()
 	driving = { chassis = chassis, seat = seat, info = info, speed = 0, yaw = yaw, lean = 0, pitch = 0 }
+	sirenButton.Visible = Config.Engines[model.Name].Siren ~= nil
 	if info.Standing then
 		-- על קורקינט עומדים: מנגנים את אנימציית העמידה של הדמות במקום הישיבה
 		local animate = character:FindFirstChild("Animate")
@@ -853,6 +868,109 @@ do
 		end
 	end
 
+	-- קולות: כל שחקן שומע את הרכבים שקרובים אליו, לפי המהירות והגז שלהם
+	local function newSound(chassis, name, looped, reach)
+		local id = string.match(tostring(Config.Sounds[name] or ""), "%d+")
+		if not id or tonumber(id) == 0 then
+			return nil -- עוד לא הדביקו מספר ב-Config.Sounds
+		end
+		return make("Sound", {
+			Name = name, Parent = chassis, SoundId = "rbxassetid://" .. id, Looped = looped, Volume = 0,
+			RollOffMode = Enum.RollOffMode.InverseTapered, RollOffMinDistance = 14, RollOffMaxDistance = reach,
+		})
+	end
+
+	local function buildSounds(model, chassis)
+		local engine = Config.Engines[model.Name]
+		return {
+			engine = engine, gear = 1, rpm = 0, load = 0, cut = 0, since = 0, on = false,
+			run = newSound(chassis, model.Name .. "_run", true, 170),
+			idle = engine.Idle and newSound(chassis, engine.Idle, true, 110),
+			start = newSound(chassis, engine.Electric and "start_electric" or "start_petrol", false, 110),
+			siren = engine.Siren and newSound(chassis, engine.Siren, true, 245),
+		}
+	end
+
+	local function setSound(sound, volume, pitch)
+		if not sound then
+			return
+		end
+		sound.Volume = volume
+		if pitch then
+			sound.PlaybackSpeed = math.clamp(pitch, 0.1, 3)
+		end
+		local on = volume > 0.004
+		if on and not sound.IsPlaying then
+			sound:Play()
+		elseif not on and sound.IsPlaying then
+			sound:Stop()
+		end
+	end
+
+	local function silence(sounds)
+		sounds.on = false
+		for _, name in { "run", "idle", "siren" } do
+			setSound(sounds[name], 0)
+		end
+	end
+
+	local function updateSounds(sounds, model, rider, speed, gain, info, dt)
+		local engine, volume = sounds.engine, Config.SoundVolume.Engine
+		setSound(sounds.siren, rider and model:GetAttribute("Siren") and Config.SoundVolume.Siren or 0)
+		if not rider then
+			sounds.on = false
+			setSound(sounds.run, 0)
+			setSound(sounds.idle, 0)
+			return
+		end
+		local part = math.clamp(math.abs(speed) / info.Speed, 0, 1.2) -- חלק מהמהירות המרבית
+		if not sounds.on then
+			sounds.on, sounds.since, sounds.gear, sounds.rpm, sounds.load = true, 0, 1, 0, 0
+			if sounds.start and part < 0.1 then
+				sounds.start.Volume = volume
+				sounds.start:Play()
+			else
+				sounds.since = 2 -- כבר נוסע: בלי התנעה
+			end
+		end
+		sounds.since += dt
+		-- גז: לפי התאוצה בפועל, כדי שיישמע נכון גם אצל שחקנים אחרים
+		local load = math.clamp(gain / info.Accel, 0, 1) * 0.7 + math.min(part, 1) * 0.3
+		sounds.load += (load - sounds.load) * math.min(dt * 8, 1)
+		if engine.Electric then
+			local loud = math.min(part * 8, 1) * (0.35 + 0.65 * sounds.load) * (0.5 + 0.5 * part)
+			setSound(sounds.run, volume * loud, 0.12 + part * 1.3)
+			return
+		end
+		local rpm
+		if engine.Gears then
+			local gears = engine.Gears
+			if part > gears[sounds.gear] * 0.97 and sounds.gear < #gears then
+				sounds.gear += 1
+				sounds.cut = 0.14
+			elseif sounds.gear > 1 and part < gears[sounds.gear - 1] * 0.78 then
+				sounds.gear -= 1
+			end
+			rpm = engine.Top * part / gears[sounds.gear]
+			if sounds.gear == 1 then
+				rpm = math.max(rpm, engine.IdleRpm + sounds.load * engine.Top * 0.35)
+			end
+		else
+			rpm = engine.IdleRpm + math.min(sounds.load * 2 + part * 3, 1) * (engine.Top * 0.55) + part * engine.Top * 0.27
+		end
+		rpm = math.max(rpm, engine.IdleRpm)
+		sounds.cut = math.max(sounds.cut - dt, 0)
+		sounds.rpm += (rpm - sounds.rpm) * math.min(dt * 12, 1)
+		local ready = math.clamp((sounds.since - 0.9) / 0.6, 0, 1) -- נכנס בעדינות אחרי ההתנעה
+		local high = math.clamp((sounds.rpm / engine.IdleRpm - 1.15) / 0.9, 0, 1)
+		local power = (0.4 + 0.6 * sounds.load) * (sounds.cut > 0 and 0.4 or 1)
+		if part > 0.03 then
+			ready = 1
+		end
+		setSound(sounds.run, volume * high * power * ready, sounds.rpm / engine.Rpm)
+		setSound(sounds.idle, volume * 0.6 * (1 - high) * ready, sounds.rpm / engine.IdleRpm)
+	end
+
 	local function buildRig(model)
 		local chassis, steer = model:FindFirstChild("Chassis"), model:FindFirstChild("Steer")
 		local seat, info = model:FindFirstChild("DriverSeat"), Config.Vehicles[model.Name]
@@ -864,6 +982,7 @@ do
 			chassis = chassis, seat = seat, steer = steer, steerWeld = steerWeld, steerBase = steerWeld.C0, info = info,
 			car = model:GetAttribute("Car") == true, wheels = {}, tails = {}, blue = {}, red = {}, stands = {}, angle = 0, lastSpeed = 0, brake = 0,
 			light = chassis:FindFirstChild("HeadLight"), spray = chassis:FindFirstChild("Spray", true), hands = {},
+			sounds = buildSounds(model, chassis), gain = 0,
 		}
 		for _, part in model:GetChildren() do
 			local weld = part:FindFirstChildOfClass("Weld")
@@ -929,7 +1048,10 @@ do
 				rig = buildRig(model)
 				rigs[model] = rig
 			end
-			if not rig or (rig.chassis.Position - eye).Magnitude > 250 then
+			if not rig then
+				continue
+			elseif (rig.chassis.Position - eye).Magnitude > 250 then
+				silence(rig.sounds)
 				continue
 			end
 			local rider = rig.seat.Occupant
@@ -957,7 +1079,10 @@ do
 			end
 
 			-- אור בלם, פנסים, צ'קלקה והתזה
-			local slowing = (math.abs(rig.lastSpeed) - math.abs(speed)) / math.max(dt, 0.001) > 12
+			local gain = (math.abs(speed) - math.abs(rig.lastSpeed)) / math.max(dt, 0.001)
+			local slowing = gain < -12
+			rig.gain += (gain - rig.gain) * math.min(dt * 10, 1)
+			updateSounds(rig.sounds, model, rider, speed, rig.gain, rig.info, dt)
 			rig.lastSpeed = speed
 			rig.brake = slowing and 0.2 or math.max(rig.brake - dt, 0)
 			for _, tail in rig.tails do

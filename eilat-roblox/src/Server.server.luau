@@ -548,6 +548,7 @@ local function watchSeat(model, seat)
 			-- שהרכב יישאר עם הפנים לכיוון שבו עצרו אותו
 			local _, yaw = model.Chassis.CFrame:ToOrientation()
 			model.Chassis.Align.CFrame = CFrame.Angles(0, yaw, 0)
+			model:SetAttribute("Siren", false)
 		end
 		if left and model:GetAttribute("Car") then
 			-- יוצאים מהניידת דרך הדלת ולא דרך הגג
@@ -809,6 +810,18 @@ function actions.spawnVehicle(player, payload)
 	lastSpawn[player] = os.clock()
 	spawnVehicle(player, id, spot)
 	return { ok = true, message = info.Name .. " הגיע" }
+end
+
+-- סירנה: רק שוטר שנוהג עכשיו ברכב משטרה
+function actions.siren(player)
+	local humanoid = humanoidOf(player)
+	local seat = humanoid and humanoid.SeatPart
+	local model = seat and seat.Name == "DriverSeat" and seat.Parent
+	if not model or model.Parent ~= ActiveVehicles or not Config.Engines[model.Name].Siren or not profiles[player].police then
+		return { ok = false }
+	end
+	model:SetAttribute("Siren", not model:GetAttribute("Siren"))
+	return { ok = true }
 end
 
 function actions.setPolice(player, payload)

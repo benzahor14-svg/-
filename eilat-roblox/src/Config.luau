@@ -72,6 +72,34 @@ Config.Places = {
 	{ Name = "מגרש כדורסל", Icon = "🏀", X = -246, Z = -26 },
 }
 
+-- קולות הרכבים. מעלים את הקבצים מהתיקייה sounds לרובלוקס (הסבר ב-README),
+-- ומדביקים כאן בין הגרשיים את המספר של כל קובץ. מה שנשאר ריק פשוט שקט.
+Config.Sounds = {
+	inoko_run = "",
+	nami_run = "",
+	soron_run = "",
+	tmaxa_run = "",
+	police_run = "",
+	policecar_run = "",
+	bike_idle = "",
+	car_idle = "",
+	start_petrol = "",
+	start_electric = "",
+	siren_bike = "",
+	siren_car = "",
+}
+Config.SoundVolume = { Engine = 0.6, Siren = 0.45 } -- 0 שקט, 1 חזק
+
+-- איך הקול משתנה בנסיעה. Rpm הוא הסל"ד שבו הקובץ נוצר, Gears באיזה חלק מהמהירות המרבית מחליפים הילוך
+Config.Engines = {
+	inoko = { Electric = true },
+	nami = { Electric = true },
+	soron = { Electric = true },
+	tmaxa = { Idle = "bike_idle", IdleRpm = 1250, Rpm = 5000, Top = 7000 }, -- בלי הילוכים
+	police = { Idle = "bike_idle", IdleRpm = 1250, Rpm = 5600, Top = 8600, Gears = { 0.26, 0.43, 0.62, 0.82, 1.1 }, Siren = "siren_bike" },
+	policecar = { Idle = "car_idle", IdleRpm = 780, Rpm = 3600, Top = 5400, Gears = { 0.19, 0.33, 0.52, 0.76, 1.1 }, Siren = "siren_car" },
+}
+
 Config.CuffRange = 12
 Config.CardRange = 15
 Config.SignSeconds = 60 -- כמה זמן יש לחתום לפני שהמעצר מתבצע לבד
