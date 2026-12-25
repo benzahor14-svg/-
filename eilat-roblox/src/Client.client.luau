@@ -708,6 +708,129 @@ end)
 do
 	local rigs = {} -- [model] = rig
 
+	local function addLamps(rig, folder)
+		for _, part in folder and folder:GetChildren() or {} do
+			local list = part.Name == "TailLamp" and rig.tails or part.Name == "SirenBlue" and rig.blue or part.Name == "SirenRed" and rig.red
+			if list then
+				table.insert(list, part)
+			end
+		end
+	end
+
+	-- מרחוק רואים את הדגם הפשוט שהגיע מהשרת. לרכבים הקרובים מוסיפים כאן את כל הפרטים,
+	-- כמה חלקים בכל פריים, ורק כשהכול מוכן מסתירים את הפשוט
+	local templates = ReplicatedStorage:WaitForChild("VehicleDetails")
+	local phone = UserInputService.TouchEnabled
+	local reach = phone and Config.Detail.RangeMobile or Config.Detail.Range
+	local most = phone and Config.Detail.MaxMobile or Config.Detail.Max
+	local batch = phone and 60 or 150
+	local details = {} -- [model] = { folder, parts, bases, built, shown }
+	local sinceCheck = math.huge
+
+	local function showSimple(model, visible)
+		local simple = model:FindFirstChild("Simple")
+		for _, part in simple and simple:GetChildren() or {} do
+			part.LocalTransparencyModifier = visible and 0 or 1
+		end
+	end
+
+	local function chooseDetailed(eye)
+		for model, look in details do
+			if not model.Parent then
+				look.folder:Destroy()
+				details[model] = nil
+			end
+		end
+		local near = {}
+		for _, name in { "ActiveVehicles", "DisplayVehicles" } do
+			local folder = workspace:FindFirstChild(name)
+			for _, model in folder and folder:GetChildren() or {} do
+				local at, chassis = model:GetAttribute("At"), model:FindFirstChild("Chassis")
+				local position = at and at.Position or chassis and chassis.Position
+				if position and templates:FindFirstChild(model:GetAttribute("Detail") or "") then
+					local distance = (position - eye).Magnitude
+					if details[model] and details[model].shown then
+						distance *= 0.8 -- מי שכבר מפורט נשאר קצת יותר, כדי שלא יהבהב על הגבול
+					end
+					if distance < reach then
+						table.insert(near, { model = model, distance = distance })
+					end
+				end
+			end
+		end
+		table.sort(near, function(a, b)
+			return a.distance < b.distance
+		end)
+		local wanted = {}
+		for i = 1, math.min(#near, most) do
+			wanted[near[i].model] = true
+		end
+		for model, look in details do
+			if look.shown and not wanted[model] then
+				look.shown = false
+				showSimple(model, true)
+				look.folder.Parent = nil
+			end
+		end
+		for model in wanted do
+			local look = details[model]
+			if not look then
+				local bases = { Chassis = model:FindFirstChild("Chassis"), Steer = model:FindFirstChild("Steer") }
+				for _, part in model:GetChildren() do
+					if part.Name == "Tire" then
+						bases[part:GetAttribute("Wheel")] = part
+					end
+				end
+				look = {
+					folder = make("Folder", { Name = "Details" }), bases = bases, at = model:GetAttribute("At"),
+					parts = templates[model:GetAttribute("Detail")]:GetChildren(), built = 0,
+				}
+				details[model] = look
+			end
+			if not look.shown then
+				look.shown = true
+				look.folder.Parent = model
+				showSimple(model, look.built < #look.parts)
+			end
+		end
+	end
+
+	local function buildDetails()
+		local budget = batch
+		for model, look in details do
+			if not look.shown or look.built >= #look.parts then
+				continue
+			end
+			while budget > 0 and look.built < #look.parts do
+				budget -= 1
+				look.built += 1
+				local part = look.parts[look.built]:Clone()
+				local weld = part:FindFirstChildOfClass("Weld")
+				local base = look.bases[part:GetAttribute("Mount")]
+				if look.at then -- רכב תצוגה: מעוגן במקום
+					part.CFrame = look.at * part.CFrame
+					part.Anchored = true
+					weld:Destroy()
+				elseif base then
+					part.CFrame = base.CFrame * weld.C0
+					weld.Part0, weld.Part1 = base, part
+				end
+				if look.at or base then
+					part.Parent = look.folder
+				end
+			end
+			if look.built >= #look.parts then
+				showSimple(model, false)
+				if rigs[model] then
+					addLamps(rigs[model], look.folder)
+				end
+			end
+			if budget <= 0 then
+				return
+			end
+		end
+	end
+
 	local function buildRig(model)
 		local chassis, steer = model:FindFirstChild("Chassis"), model:FindFirstChild("Steer")
 		local seat, info = model:FindFirstChild("DriverSeat"), Config.Vehicles[model.Name]
@@ -726,13 +849,11 @@ do
 				table.insert(rig.wheels, {
 					weld = weld, base = weld.C0, radius = part:GetAttribute("Radius"), front = part:GetAttribute("Front"), spin = 0,
 				})
-			elseif part.Name == "TailLamp" then
-				table.insert(rig.tails, part)
-			elseif part.Name == "SirenBlue" then
-				table.insert(rig.blue, part)
-			elseif part.Name == "SirenRed" then
-				table.insert(rig.red, part)
 			end
+		end
+		addLamps(rig, model:FindFirstChild("Simple"))
+		if details[model] and details[model].built >= #details[model].parts then
+			addLamps(rig, details[model].folder)
 		end
 		return rig
 	end
@@ -762,6 +883,12 @@ do
 	end
 
 	RunService.RenderStepped:Connect(function(dt)
+		sinceCheck += dt
+		if sinceCheck > 0.25 then
+			sinceCheck = 0
+			chooseDetailed(workspace.CurrentCamera.CFrame.Position)
+		end
+		buildDetails()
 		local folder = workspace:FindFirstChild("ActiveVehicles")
 		if not folder then
 			return

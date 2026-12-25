@@ -261,13 +261,14 @@ return function(workspace)
 
 	---------------------------------------------------------------- חנות הרכבים (מאחורי נקודת הכניסה)
 	local dealer = folder(city, "VehicleShop", "Model")
+	local showroom = folder(workspace, "DisplayVehicles")
 	hall(dealer, 50, 130, -46, -10, 14, 0xf4f6f8, 0xdfe5ea, 40)
 	sign(box(dealer, "Sign", 58, 122, 15, 21.5, -11, -10, 0xff6b4a), "חנות הרכבים של אילת")
 	for i, id in { "inoko", "nami", "soron", "tmaxa" } do
 		local x = 62 + (i - 1) * 18.7
 		part(dealer, "Podium", V(0.6, 10, 10), C(x, 0.8, -32) * R(0, 0, 90), 0x2b2f38, nil, { shape = "Cylinder" })
 		part(dealer, "PodiumRing", V(0.3, 10.4, 10.4), C(x, 0.75, -32) * R(0, 0, 90), 0x20b5c4, M.Neon, { shape = "Cylinder", collide = false })
-		B.displayVehicle(dealer, id, C(x, 1.1, -32) * R(0, 215))
+		B.displayVehicle(showroom, id, C(x, 1.1, -32) * R(0, 215))
 		local stand = part(dealer, "Stand", V(2.2, 2, 0.4), C(x + 5.5, 1.5, -26) * R(-15), 0x14788c)
 		B.priceTag(stand, 5.4)
 		B.prompt(stand, "vehicle", id)
@@ -330,9 +331,9 @@ return function(workspace)
 	for i = 0, 6 do
 		box(police, "Line", -158 + i * 10.6, -157.6 + i * 10.6, 0.42, 0.46, 24, 46, 0xffffff, nil, { collide = false, shadow = false })
 	end
-	B.displayVehicle(police, "police", C(-147, 0.42, 34) * R(0, 180))
-	B.displayVehicle(police, "policecar", C(-131.2, 0.42, 34) * R(0, 180))
-	B.displayVehicle(police, "policecar", C(-120.6, 0.42, 34) * R(0, 180))
+	B.displayVehicle(showroom, "police", C(-147, 0.42, 34) * R(0, 180))
+	B.displayVehicle(showroom, "policecar", C(-131.2, 0.42, 34) * R(0, 180))
+	B.displayVehicle(showroom, "policecar", C(-120.6, 0.42, 34) * R(0, 180))
 
 	-- גינה ליד חנות הנשקים
 	box(city, "Lawn", -80, -20, 0.36, 0.5, 6, 50, 0x6db35a, M.Grass)

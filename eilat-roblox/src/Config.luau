@@ -53,4 +53,10 @@ Config.CardRange = 15
 Config.SignSeconds = 60 -- כמה זמן יש לחתום לפני שהמעצר מתבצע לבד
 Config.RespawnSeconds = 5
 
+-- רכבים מפורטים רק מקרוב. אם המשחק כבד: להקטין את המרחק או את הכמות
+Config.Detail = {
+	Range = 80, Max = 8, -- מחשב
+	RangeMobile = 50, MaxMobile = 4, -- טלפון
+}
+
 return Config

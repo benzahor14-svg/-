@@ -75,8 +75,9 @@ scriptFile("LocalScript", "Client", "src/Client.client.luau", starterScripts)
 
 local serverStorage = service("ServerStorage")
 local vehicles = B.folder(serverStorage, "Vehicles")
+local details = B.folder(storage, "VehicleDetails")
 for id in B.vehicles do
-	B.driveVehicle(vehicles, id)
+	B.vehicleDetails(details, id, B.driveVehicle(vehicles, id))
 end
 local tools = B.folder(serverStorage, "Tools")
 local C, V = CFrame.new, Vector3.new
@@ -127,21 +128,32 @@ if process.args[1] then
 	end
 	fs.writeFile(process.args[1], serde.encode("json", out))
 	local rigs = {}
-	for _, model in vehicles:GetChildren() do
-		local list = {}
-		for _, p in model:GetChildren() do
+	local function dump(list, model, parts)
+		for _, p in parts do
 			local weld = p:IsA("BasePart") and p:FindFirstChildOfClass("Weld")
 			if weld then
+				local mount, on = p:GetAttribute("Mount"), weld.Part0
+				for _, base in model:GetChildren() do
+					if mount and (base.Name == mount or base:GetAttribute("Wheel") == mount) then
+						on = base
+					end
+				end
 				local gui = p:FindFirstChildOfClass("SurfaceGui")
 				table.insert(list, {
 					n = p.Name, s = { p.Size.X, p.Size.Y, p.Size.Z }, c = { p.CFrame:GetComponents() }, t = p.Transparency,
 					k = p.ClassName == "Part" and p.Shape.Name or "Block", col = { p.Color.R, p.Color.G, p.Color.B }, m = p.Material.Name,
-					on = weld.Part0.Name, z = weld.Part0.CFrame.Position.Z, x = weld.Part0.CFrame.Position.X,
+					on = on.Name, z = on.CFrame.Position.Z, x = on.CFrame.Position.X,
 					text = gui and gui:FindFirstChildOfClass("TextLabel").Text, face = gui and gui.Face.Name,
 				})
 			end
 		end
-		rigs[model.Name] = list
+	end
+	for _, model in vehicles:GetChildren() do
+		for name, look in { [model.Name] = details[model.Name], [model.Name .. "_lite"] = model.Simple } do
+			rigs[name] = {}
+			dump(rigs[name], model, model:GetChildren())
+			dump(rigs[name], model, look:GetChildren())
+		end
 	end
 	fs.writeFile(process.args[1] .. ".rigs", serde.encode("json", rigs))
 	print("parts:", #out)

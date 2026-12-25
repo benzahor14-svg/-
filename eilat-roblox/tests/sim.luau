@@ -393,6 +393,7 @@ local function join(id, name)
 	rawset(folder.Request, "InvokeServer", function(_, ...) return shared.Request.OnServerInvoke(p, ...) end)
 	rawset(folder.Shoot, "FireServer", function(_, ...) shared.Shoot.OnServerEvent:Fire(p, ...) end)
 	clientRemotes[p] = folder
+	services.ReplicatedStorage.VehicleDetails:Clone().Parent = rs
 	local mine = setmetatable({}, { __index = function(_, k) return k == "LocalPlayer" and p or players[k] end })
 	run(real:GetService("StarterPlayer").StarterPlayerScripts.Client.Source, "Client", environment({
 		Players = mine, ReplicatedStorage = rs, UserInputService = services.UserInputService,
@@ -539,6 +540,34 @@ check("ראש הגלגל נע קדימה", (function()
 	services.RunService.RenderStepped:Fire(1 / 60)
 	return (a:Inverse() * w.C0).UpVector.Z < 0
 end)())
+-- פרטים מקרוב, דגם פשוט מרחוק
+local function look(model)
+	for _ = 1, 120 do services.RunService.RenderStepped:Fire(1 / 60) end
+	local details = model:FindFirstChild("Details")
+	return details and #details:GetChildren() or 0, model.Simple:GetChildren()[1].LocalTransparencyModifier
+end
+local full = #services.ReplicatedStorage.VehicleDetails.inoko:GetChildren()
+local count, hidden = look(vehicle)
+check("מקרוב: כל הפרטים מופיעים והפשוט מוסתר", count == full and hidden == 1)
+local loose = 0
+for _, part in vehicle.Details:GetChildren() do
+	local weld = part:FindFirstChildOfClass("Weld")
+	if not weld.Part0 or weld.Part0.Parent ~= vehicle or weld.Part1 ~= part or part.Anchored then loose += 1 end
+end
+check("כל פרט מחובר לרכב הזה", loose == 0)
+workspace.CurrentCamera.CFrame = roblox.CFrame.new(900, 8, 14)
+count, hidden = look(vehicle)
+check("מרחוק: רק הדגם הפשוט", count == 0 and hidden == 0)
+workspace.CurrentCamera.CFrame = roblox.CFrame.new(90, 8, 14)
+count, hidden = look(vehicle)
+check("חוזרים לקרוב: הפרטים חוזרים בלי כפילות", count == full and hidden == 1)
+workspace.CurrentCamera.CFrame = roblox.CFrame.new(90, 8, -20)
+local shown = 0
+for _, model in workspace.DisplayVehicles:GetChildren() do
+	if look(model) > 0 then shown += 1 end
+end
+check("רכבי התצוגה בחנות מפורטים כשעומדים לידם", shown == 4)
+workspace.CurrentCamera.CFrame = roblox.CFrame.new(90, 8, 14)
 guest.Character.Humanoid.Sit = false
 check("אחרי ירידה הרכב עוצר", vehicle.Chassis.Drive.PlaneVelocity.Magnitude == 0)
 rayHit = { Position = roblox.Vector3.new(90, 0.3, 5), Material = roblox.Enum.Material.Concrete }
@@ -599,7 +628,10 @@ check("הגשם חוזר לבד", workspace:GetAttribute("Rain") == true)
 
 -- משטרה
 for id in Config.Vehicles do
-	check("יש דגם נהיגה ל-" .. id, services.ServerStorage.Vehicles:FindFirstChild(id) ~= nil)
+	local light = services.ServerStorage.Vehicles:FindFirstChild(id)
+	check("יש דגם נהיגה ל-" .. id, light ~= nil)
+	local full = #services.ReplicatedStorage.VehicleDetails[id]:GetChildren()
+	check("הדגם מרחוק קל בהרבה: " .. id, light and #light.Simple:GetChildren() < 200 and #light.Simple:GetChildren() * 5 < full)
 end
 r = shared.Request.OnServerInvoke(guest, "setPolice", { userId = 2, value = true })
 check("מי שלא אדמין לא יכול למנות שוטר", r.ok == false and guest:GetAttribute("IsPolice") == false)

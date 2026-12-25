@@ -137,10 +137,20 @@ local function tube(add, name, a, b, d, color, material)
 	beam(add, name, a, b, d, d, color, material or M.Metal, true)
 end
 
+-- גרסה פשוטה של אותו דגם, למבט מרחוק: פחות מקטעים בעקומות, גלגלים מגליל אחד ובלי חלקים קטנים
+local lite = false
+local function seg(n)
+	return lite and math.max(2, math.ceil(n / 4)) or n
+end
+
 -- מוט שטוח עם שפות עגולות
 local function rbeam(add, name, a, b, w, h, color, material, side)
 	local cf = B.lookAt((a + b) / 2, b, side)
 	local len, d = (b - a).Magnitude, math.min(w, h)
+	if lite then
+		add(name, V(w, h, len), cf, color, material)
+		return
+	end
 	local flat = w >= h
 	add(name, flat and V(w - d, h, len) or V(w, h - d, len), cf, color, material)
 	for _, s in { -1, 1 } do
@@ -161,6 +171,14 @@ end
 
 -- טבעת מקטעים סביב ציר X
 local function ring(add, name, c, radius, count, w, h, color, material, round)
+	if lite then
+		if name == "Wheel_Tire" then
+			add(name, V(h, 2 * radius + h, 2 * radius + h), c, color, material, "Cylinder")
+		elseif name == "Wheel_Rim" then
+			add(name, V(w * 1.75, 2 * radius, 2 * radius), c, color, material, "Cylinder")
+		end
+		return
+	end
 	local len = 2 * radius * math.tan(math.pi / count) * 1.04
 	for i = 0, count - 1 do
 		local cf = c * R(i * 360 / count) * C(0, radius, 0)
@@ -554,6 +572,7 @@ local function soron(add)
 
 	-- שרשרת קורות מעוגלות לאורך עקומה, עם רוחב שמשתנה
 	local function sweep(name, p0, p1, p2, n, w0, w1, h0, h1, color, material)
+		n = seg(n)
 		for i = 0, n - 1 do
 			local t = i / n
 			rbeam(add, name, curve(p0, p1, p2, t), curve(p0, p1, p2, (i + 1.12) / n), w0 + (w1 - w0) * t, h0 + (h1 - h0) * t, color, material)
@@ -691,12 +710,14 @@ local function tmaxa(add)
 	roadWheel(add, 2.75, { d = 2.1, w = 0.68, hubWidth = 0.84, road = true, accent = champagne })
 
 	local function sweep(name, p0, p1, p2, n, w0, w1, h0, h1, color, material, side)
+		n = seg(n)
 		for i = 0, n - 1 do
 			local t = i / n
 			rbeam(add, name, curve(p0, p1, p2, t), curve(p0, p1, p2, (i + 1.06) / n), w0 + (w1 - w0) * t, h0 + (h1 - h0) * t, color, material, side)
 		end
 	end
 	local function line(name, p0, p1, p2, n, d, color, material)
+		n = seg(n)
 		for i = 0, n - 1 do
 			tube(add, name, curve(p0, p1, p2, i / n), curve(p0, p1, p2, (i + 1.1) / n), d, color, material)
 		end
@@ -834,12 +855,14 @@ end
 -- קורות וצינורות לאורך עקומה
 local function kit(add)
 	local function sweep(name, p0, p1, p2, n, w0, w1, h0, h1, color, material, side)
+		n = seg(n)
 		for i = 0, n - 1 do
 			local t = i / n
 			rbeam(add, name, curve(p0, p1, p2, t), curve(p0, p1, p2, (i + 1.06) / n), w0 + (w1 - w0) * t, h0 + (h1 - h0) * t, color, material, side)
 		end
 	end
 	local function line(name, p0, p1, p2, n, d, color, material)
+		n = seg(n)
 		for i = 0, n - 1 do
 			tube(add, name, curve(p0, p1, p2, i / n), curve(p0, p1, p2, (i + 1.1) / n), d, color, material)
 		end
@@ -908,13 +931,15 @@ local function patrol(add)
 	for _, s in { -1, 1 } do
 		-- כנפיים: עמודות שמשלימות את הגוף מעל קשת הגלגל
 		for _, z in { -4.6, 4.5 } do
-			for i = 0, 11 do
-				local dz = -1.62 + (i + 0.5) * 0.27
+			local columns = lite and 6 or 12
+			local wide = 3.24 / columns
+			for i = 0, columns - 1 do
+				local dz = -1.62 + (i + 0.5) * wide
 				local under = math.sqrt(math.max(1.44 * 1.44 - dz * dz, 0))
 				local bottom = math.max(1.25 + under, 1.1)
 				local at = (z + dz) / 6.6
 				local top = 3.32 - 0.36 * at * at
-				add("Fender", V(0.9, top - bottom, 0.275), C(s * 2.62, (top + bottom) / 2, z + dz), NAVY)
+				add("Fender", V(0.9, top - bottom, wide + 0.005), C(s * 2.62, (top + bottom) / 2, z + dz), NAVY)
 			end
 			for i = 0, 10 do -- שפה מעוגלת סביב הקשת
 				local a, b = math.rad(-96 + i * 17.5), math.rad(-96 + (i + 1.1) * 17.5)
@@ -1209,13 +1234,31 @@ B.vehicles = {
 		chassis = V(6, 2.4, 13.4), skids = { V(-2.2, 1, -5), V(2.2, 1, -5), V(-2.2, 1, 5), V(2.2, 1, 5) } },
 }
 
+-- מה נשאר בגרסה הפשוטה: אורות, גלגלים וחלקים שרואים גם מרחוק
+local SKIP = { ArchLip = true, HoodCrease = true, Cage = true, Seam = true, Check = true, Wheel_Spoke = true, Wheel_Cap = true,
+	MatRib = true, Steer_Cable = true, Steer_Mount = true, Steer_GripRib = true, Steer_Rim = true, EmblemRay = true, EmblemWave = true }
+local KEEP = { Tire = true, TailLamp = true, SirenBlue = true, SirenRed = true, SirenPole = true,
+	Steer_LampGlass = true, LampStrip = true, LightBar = true, LensGlass = true, Steer_Bar = true }
+local function worthDrawing(name, size)
+	local d = { size.X, size.Y, size.Z }
+	table.sort(d)
+	return KEEP[name] or not SKIP[name] and d[2] >= 0.11 and d[3] >= 0.32
+end
+
 -- מצייר את הדגם. each מקבל כל חלק שנוצר
-local function drawVehicle(model, id, cf, each)
+local function drawVehicle(model, id, cf, simple, each)
+	lite = simple
 	B.vehicles[id].draw(function(name, size, offset, color, material, shape, t, label)
+		if simple and not worthDrawing(name, size) then
+			return
+		end
 		if material == M.Glass and not t then
 			t = 0.5
 		end
 		local p = B.part(model, name, size, cf * offset, color, material, { shape = shape, t = t, collide = false })
+		p.CanTouch = false -- לתצוגה בלבד; ההתנגשות והירי עובדים מול ה-Chassis
+		p.CanQuery = false
+		p.CastShadow = math.max(size.X, size.Y, size.Z) > 0.5
 		if label then
 			B.sign(p, label[1], label[2], label[3])
 		end
@@ -1223,13 +1266,52 @@ local function drawVehicle(model, id, cf, each)
 			each(p)
 		end
 	end)
+	lite = false
 end
 
--- תצוגה בחנות: רק צורה, מעוגן במקום
+-- תצוגה במפה: הצורה הפשוטה. הלקוח מוסיף את הפרטים כשמתקרבים
 function B.displayVehicle(parent, id, cf)
 	local model = B.folder(parent, "Display_" .. id, "Model")
-	drawVehicle(model, id, cf)
+	drawVehicle(B.folder(model, "Simple"), id, cf, true)
+	model:SetAttribute("Detail", id)
+	model:SetAttribute("At", cf)
 	return model
+end
+
+-- לאן החלק מחובר: כידון, גלגל או שלדה
+local function mountOf(spec, p)
+	if WHEEL[p.Name] or string.sub(p.Name, 1, 6) == "Wheel_" then
+		return "Wheel"
+	end
+	return (spec.steer.names[p.Name] or string.sub(p.Name, 1, 6) == "Steer_") and "Steer" or "Chassis"
+end
+
+-- כל הפרטים של הרכב. כל שחקן מחבר אותם אצלו, ורק לרכבים שקרובים אליו
+function B.vehicleDetails(parent, id, drive)
+	local spec, tires = B.vehicles[id], {}
+	for _, p in drive:GetChildren() do
+		if p.Name == "Tire" then
+			tires[p:GetAttribute("Wheel")] = p
+		end
+	end
+	local folder = B.folder(parent, id)
+	local wheel = 0
+	drawVehicle(folder, id, C(0, 0, 0), false, function(p)
+		if p.Name == "Tire" then -- הציר עצמו כבר נמצא ברכב
+			wheel += 1
+			p:Destroy()
+			return
+		end
+		p.Massless = true
+		p.Anchored = false
+		local mount = mountOf(spec, p)
+		local base = mount == "Wheel" and tires[wheel] or drive:FindFirstChild(mount)
+		local weld = Instance.new("Weld")
+		weld.C0 = base.CFrame:Inverse() * p.CFrame
+		weld.Part1 = p
+		weld.Parent = p
+		p:SetAttribute("Mount", mount == "Wheel" and wheel or mount)
+	end)
 end
 
 -- רכב שאפשר לנסוע בו
@@ -1267,22 +1349,23 @@ function B.driveVehicle(parent, id)
 		hand.Parent = steer
 	end
 	local tire
-	drawVehicle(model, id, C(0, 0, 0), function(p)
+	local wheels = 0
+	local simple = B.folder(model, "Simple")
+	drawVehicle(simple, id, C(0, 0, 0), true, function(p)
 		p.Massless = true
-		p.CanTouch = false -- הדגם לתצוגה בלבד; ההתנגשות והירי עובדים מול ה-Chassis
-		p.CanQuery = false
-		p.CastShadow = math.max(p.Size.X, p.Size.Y, p.Size.Z) > 0.5
 		if p.Name == "Tire" then
 			tire = p
+			wheels += 1
 			local front = p.CFrame.Position.Z < 0
+			p.Parent = model
+			p:SetAttribute("Wheel", wheels)
 			p:SetAttribute("Radius", p.CFrame.Position.Y) -- מרכז הגלגל בגובה הרדיוס
 			p:SetAttribute("Front", front)
 			attach(p, front and not spec.chassis and steer or chassis)
-		elseif WHEEL[p.Name] or string.sub(p.Name, 1, 6) == "Wheel_" then
-			attach(p, tire) -- החישוק מסתובב יחד עם הצמיג
-		else
-			attach(p, (spec.steer.names[p.Name] or string.sub(p.Name, 1, 6) == "Steer_") and steer or chassis)
+			return
 		end
+		local mount = mountOf(spec, p)
+		attach(p, mount == "Wheel" and tire or mount == "Steer" and steer or chassis)
 	end)
 	local beamLight = Instance.new("SpotLight")
 	beamLight.Name = "HeadLight"
@@ -1358,6 +1441,7 @@ function B.driveVehicle(parent, id)
 	local space = spec.chassis or V(4, 4, 8)
 	model:SetAttribute("Space", V(space.X + 1, 4, space.Z + 1))
 	model:SetAttribute("Car", spec.chassis ~= nil)
+	model:SetAttribute("Detail", id)
 	return model
 end
 
