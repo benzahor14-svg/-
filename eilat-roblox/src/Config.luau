@@ -49,11 +49,33 @@ Config.Upgrades = {
 	},
 }
 
+-- Near: עד המרחק הזה הנזק מלא, ומשם יורד עד חצי בקצה הטווח. Spread: פיזור במעלות. Kick: רתיעה. Zoom: שדה הראייה בכיוון.
+-- Pellets: כמה כדורונים בכל ירייה. Damage הוא הנזק של כל אחד מהם
 Config.Weapons = {
 	bat = { Name = "אלה", Price = 300, Damage = 25, Range = 9, Rate = 0.6, Melee = true, Order = 1 },
-	pistol = { Name = "אקדח", Price = 1000, Damage = 22, Range = 250, Rate = 0.25, Mag = 12, Reload = 1.5, Order = 2 },
-	smg = { Name = "תת-מקלע", Price = 4000, Damage = 13, Range = 220, Rate = 0.1, Mag = 30, Reload = 2, Auto = true, Order = 3 },
-	rifle = { Name = "רובה", Price = 9000, Damage = 24, Range = 450, Rate = 0.14, Mag = 30, Reload = 2.4, Auto = true, Order = 4 },
+	pistol = { Name = "אקדח", Price = 1000, Damage = 22, Range = 250, Near = 70, Rate = 0.25, Mag = 12, Reload = 1.5, Spread = 0.8, Kick = 0.9, Zoom = 52, Order = 2 },
+	smg = { Name = "תת-מקלע", Price = 4000, Damage = 13, Range = 220, Near = 60, Rate = 0.1, Mag = 30, Reload = 2, Spread = 1.9, Kick = 0.45, Zoom = 52, Auto = true, Order = 3 },
+	shotgun = { Name = "רובה ציד", Price = 6000, Damage = 11, Pellets = 8, Range = 110, Near = 25, Rate = 0.9, Mag = 6, Reload = 2.8, Spread = 3.4, Kick = 3, Zoom = 56, Order = 4 },
+	rifle = { Name = "רובה", Price = 9000, Damage = 24, Range = 450, Near = 180, Rate = 0.14, Mag = 30, Reload = 2.4, Spread = 1.1, Kick = 0.6, Zoom = 40, Auto = true, Order = 5 },
+	sniper = { Name = "רובה צלפים", Price = 15000, Damage = 70, Range = 900, Near = 900, Rate = 1.5, Mag = 5, Reload = 3, Spread = 4, Kick = 3.5, Zoom = 14, Scope = true, Order = 6 },
+}
+Config.HeadShot = 1.6 -- פגיעה בראש. קסדה מבטלת את התוספת
+Config.AimSpread = 0.3 -- כמה מהפיזור נשאר כשמכוונים
+Config.RunSpeed = 24 -- ריצה עם Shift. הליכה רגילה: 16
+
+-- הקלטות ציבוריות מהחנות של רובלוקס. From ו-To הם הקטע שמתנגן, בשניות
+Config.WeaponSounds = {
+	bat = { Id = 9120972321, From = 0, To = 0.4, Speed = 0.9, Gain = 1.6 },
+	pistol = { Id = 9114717159, From = 0, To = 0.5, Speed = 1.05, Gain = 0.8 },
+	smg = { Id = 9114695075, From = 0, To = 0.4, Speed = 1.15, Gain = 0.7 },
+	shotgun = { Id = 9112912106, From = 0, To = 1, Speed = 0.9, Gain = 1.1 },
+	rifle = { Id = 9113195242, From = 0, To = 0.95, Speed = 1, Gain = 1.2 },
+	sniper = { Id = 9114725315, From = 0, To = 1.6, Speed = 0.9, Gain = 1.1 },
+	mag = { Id = 9113104176, From = 0, To = 0.55, Speed = 1, Gain = 1.3 },
+	bolt = { Id = 9116357621, From = 0.05, To = 0.35, Speed = 1, Gain = 0.6 },
+	pump = { Id = 9112910245, From = 0.03, To = 0.2, Speed = 1, Gain = 1.6 },
+	impact = { Id = 9113632382, From = 0, To = 0.3, Speed = 1, Gain = 0.5 },
+	body = { Id = 9113506634, From = 0, To = 0.25, Speed = 1, Gain = 0.7 },
 }
 
 -- סיבות מעצר שהשוטר בוחר מהן, וזמן המאסר בדקות

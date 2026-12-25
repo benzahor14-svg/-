@@ -96,8 +96,8 @@ local helmet = B.helmet(serverStorage)
 local uniform = B.uniform(serverStorage)
 local tools = B.folder(serverStorage, "Tools")
 local C, V = CFrame.new, Vector3.new
-for id, draw in B.weapons do
-	B.tool(tools, id, "weapon", draw):SetAttribute("Weapon", id)
+for id in B.weapons do
+	B.gun(tools, id)
 end
 local function cardTool(name, title, card, color)
 	local tool = B.tool(tools, name, "card", function(add)
@@ -206,6 +206,18 @@ if process.args[1] then
 			dump(rigs[name], model, model:GetChildren())
 			dump(rigs[name], model, look:GetChildren())
 		end
+	end
+	for id in B.weapons do -- תצוגה מקדימה של הנשקים
+		local list = {}
+		for _, p in tools:FindFirstChild(id):GetChildren() do
+			if p:IsA("BasePart") then
+				table.insert(list, {
+					n = p.Name, s = { p.Size.X, p.Size.Y, p.Size.Z }, c = { (C(0, 1, 0) * p.CFrame):GetComponents() }, t = p.Transparency,
+					k = p.ClassName == "Part" and p.Shape.Name or "Wedge", col = { p.Color.R, p.Color.G, p.Color.B }, m = p.Material.Name,
+				})
+			end
+		end
+		rigs["gun_" .. id] = list
 	end
 	fs.writeFile(process.args[1] .. ".rigs", serde.encode("json", rigs))
 	local shell = {}

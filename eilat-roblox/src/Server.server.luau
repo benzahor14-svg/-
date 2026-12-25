@@ -81,6 +81,7 @@ do
 				local label = (item.Parent :: Instance):FindFirstChild("PriceLabel", true)
 				if label and label:IsA("TextLabel") then
 					label.Text = info.Name .. "\n₪" .. info.Price
+						.. (kind == "weapon" and "\nנזק " .. info.Damage * (info.Pellets or 1) .. (info.Mag and " · " .. info.Mag .. " כדורים" or "") or "")
 				end
 			end
 		end
@@ -941,6 +942,9 @@ PromptService.PromptTriggered:Connect(function(prompt, player)
 	elseif kind == "weapon" then
 		if buy(player, "weapons", Config.Weapons, id) then
 			giveTools(player)
+			if not Config.Weapons[id].Melee then
+				notify(player, "קליק ימני מכוון · R טוען · Shift רץ")
+			end
 		end
 	elseif kind == "ride" then
 		local model = prompt:FindFirstAncestorOfClass("Model")
@@ -1721,7 +1725,49 @@ local function reload(player, tool, weapon)
 	end)
 end
 
-Shoot.OnServerEvent:Connect(function(player, aim)
+-- הכיוון אחרי פיזור אקראי. השרת מגריל, כדי שאי אפשר יהיה לרמות
+local function scatter(direction, degrees)
+	local side = direction:Cross(Vector3.new(0, 1, 0))
+	if side.Magnitude < 0.01 then
+		side = Vector3.new(1, 0, 0)
+	end
+	side = side.Unit
+	local turn, off = math.random() * 2 * math.pi, math.tan(math.rad(degrees)) * math.sqrt(math.random())
+	return (direction + side * (math.cos(turn) * off) + side:Cross(direction) * (math.sin(turn) * off)).Unit
+end
+
+-- כמה נזק עושה הפגיעה: פחות מרחוק, יותר בראש
+local function damageOf(weapon, hit, character, distance)
+	local far = math.clamp((distance - weapon.Near) / math.max(weapon.Range - weapon.Near, 1), 0, 1)
+	local owner = Players:GetPlayerFromCharacter(character)
+	local inHead = hit.Instance.Name == "Head" and not (owner and owner:GetAttribute("Helmet"))
+	return weapon.Damage * (1 - far * 0.5) * (inHead and Config.HeadShot or 1), inHead
+end
+
+local function hurt(player, victim, damage, inHead, weapon, spot)
+	local target = Players:GetPlayerFromCharacter(victim.Parent)
+	if victim.Health <= 0 or target and (arrests[target] or (profiles[target] and profiles[target].jail > 0)) then
+		return -- לא פוגעים במי שאזוק או בתא
+	end
+	damage = math.floor(damage + 0.5)
+	victim:TakeDamage(damage)
+	Push:FireClient(player, "hit", { damage = damage, head = inHead, at = spot, kill = victim.Health <= 0 })
+	if not target then
+		return
+	end
+	local root = rootOf(player)
+	Push:FireClient(target, "hurt", { from = root and root.Position })
+	if victim.Health <= 0 then
+		notify(player, "הרגת את " .. fullName(target))
+		notify(target, fullName(player) .. " הרג אותך", true)
+		crime(player, "אדם נפגע, צריך משטרה דחוף", true)
+		for other in profiles do
+			Push:FireClient(other, "kill", { by = fullName(player), who = fullName(target), weapon = weapon.Name, head = inHead })
+		end
+	end
+end
+
+Shoot.OnServerEvent:Connect(function(player, aim, aiming)
 	local character = player.Character
 	local tool = character and character:FindFirstChildOfClass("Tool")
 	local id = tool and tool:GetAttribute("Weapon")
@@ -1756,10 +1802,9 @@ Shoot.OnServerEvent:Connect(function(player, aim)
 	end
 	lastShot[player] = now
 
-	local victim: Humanoid?
 	if weapon.Melee then
 		local look = character.HumanoidRootPart.CFrame.LookVector
-		local best = weapon.Range
+		local best, victim = weapon.Range, nil :: Humanoid?
 		for _, other in Players:GetPlayers() do
 			local root = other ~= player and rootOf(other)
 			if root then
@@ -1769,30 +1814,36 @@ Shoot.OnServerEvent:Connect(function(player, aim)
 				end
 			end
 		end
-		Effect:FireAllClients("swing", tool)
-	else
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		local seat = (humanoidOf(player) :: Humanoid).SeatPart -- לא לפגוע ברכב שיושבים בו, גם כנוסע
-		params.FilterDescendantsInstances = { character, vehicles[player] or seat and seat.Parent, seat and seat.Parent }
-		local reach = delta.Unit * weapon.Range
-		local hit = workspace:Raycast(head.Position, reach, params)
-		victim = hit and humanoidFromPart(hit.Instance)
-		crime(player, "ירי באזור")
-		Effect:FireAllClients("shot", tool, hit and hit.Position or head.Position + reach)
+		Effect:FireAllClients("swing", tool, victim ~= nil)
+		if victim then
+			hurt(player, victim, weapon.Damage, false, weapon, (victim.Parent :: any).HumanoidRootPart.Position)
+		end
+		return
 	end
-	if victim and victim.Health > 0 then
-		local target = Players:GetPlayerFromCharacter(victim.Parent)
-		if target and (arrests[target] or (profiles[target] and profiles[target].jail > 0)) then
-			return -- לא פוגעים במי שאזוק או בתא
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local seat = (humanoidOf(player) :: Humanoid).SeatPart -- לא לפגוע ברכב שיושבים בו, גם כנוסע
+	params.FilterDescendantsInstances = { character, vehicles[player] or seat and seat.Parent, seat and seat.Parent }
+	local spread = weapon.Spread * (aiming == true and not weapon.Pellets and Config.AimSpread * (weapon.Scope and 0.1 or 1) or 1)
+	local shots, hits = {}, {}
+	for _ = 1, weapon.Pellets or 1 do
+		local reach = scatter(delta.Unit, spread) * weapon.Range
+		local hit = workspace:Raycast(head.Position, reach, params)
+		local victim = hit and humanoidFromPart(hit.Instance)
+		table.insert(shots, { at = hit and hit.Position or head.Position + reach, normal = hit and hit.Normal, body = victim ~= nil, hit = hit ~= nil })
+		if hit and victim then
+			local damage, inHead = damageOf(weapon, hit, victim.Parent, (hit.Position - head.Position).Magnitude)
+			local sum = hits[victim] or { damage = 0, head = false, spot = hit.Position }
+			sum.damage += damage
+			sum.head = sum.head or inHead
+			hits[victim] = sum
 		end
-		victim:TakeDamage(weapon.Damage)
-		Push:FireClient(player, "hit")
-		if target and victim.Health <= 0 then
-			notify(player, "הרגת את " .. fullName(target))
-			notify(target, fullName(player) .. " הרג אותך", true)
-			crime(player, "אדם נפגע, צריך משטרה דחוף", true)
-		end
+	end
+	crime(player, "ירי באזור")
+	Effect:FireAllClients("shot", tool, shots)
+	for victim, sum in hits do
+		hurt(player, victim, sum.damage, sum.head, weapon, sum.spot)
 	end
 end)
 

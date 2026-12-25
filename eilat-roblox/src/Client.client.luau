@@ -1207,10 +1207,11 @@ local banner = scaled(make("TextLabel", {
 	Font = Enum.Font.GothamBold, BorderSizePixel = 0, Visible = false,
 }, { corner(12) }))
 
+-- פאנל הנשק: שם, כדורים ופס טעינה. לחיצה עליו טוענת
 local ammoLabel = scaled(make("TextButton", {
 	Name = "Ammo", Parent = gui, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -20, 0.62, 0),
-	Size = UDim2.fromOffset(150, 48), BackgroundColor3 = INK, TextColor3 = WHITE, TextSize = 20, Text = "",
-	Font = Enum.Font.GothamBold, BorderSizePixel = 0, Visible = false,
+	Size = UDim2.fromOffset(170, 74), BackgroundColor3 = INK, BackgroundTransparency = 0.15, TextColor3 = WHITE, Text = "",
+	BorderSizePixel = 0, Visible = false,
 }, { corner(12) }))
 ammoLabel.Activated:Connect(function()
 	Shoot:FireServer("reload")
@@ -1256,11 +1257,6 @@ local function nextSiren()
 	end
 	ask("siren", { mode = Config.Sirens[following].Id })
 end
-
-local hitMark = make("TextLabel", {
-	Name = "Hit", Parent = gui, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(30, 30),
-	BackgroundTransparency = 1, Text = "✕", TextSize = 24, TextColor3 = CORAL, Font = Enum.Font.GothamBold, Visible = false,
-})
 
 local function refreshStatus()
 	status.Visible = player:GetAttribute("IdNumber") ~= nil
@@ -1396,44 +1392,313 @@ local function setupCuffs(tool)
 	end)
 end
 
-local function setupWeapon(tool)
-	local weapon = Config.Weapons[tool:GetAttribute("Weapon")]
-	local firing = false
-	local function show()
-		ammoLabel.Visible = not weapon.Melee
-		ammoLabel.Text = tool:GetAttribute("Reloading") and "טוען..." or string.format("%d / %d", tool:GetAttribute("Ammo") or 0, weapon.Mag or 0)
+-- הכול על הנשק ביד: כוונת, רתיעה, זום, כדורים ותגובה לפגיעה
+local gunfire = {}
+do
+	local held, weapon -- הנשק שביד עכשיו
+	local aiming, firing, kick, back, bloom = false, false, 0, 0, 0
+	local zoomed, scoped, oldZoom = false, false, 12
+	local touch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+
+	local function text(props)
+		props.BackgroundTransparency, props.Font, props.TextColor3 = 1, Enum.Font.GothamBold, props.TextColor3 or WHITE
+		return make("TextLabel", props)
 	end
-	tool.Equipped:Connect(function()
-		cardWindow.Visible = false
-		show()
-	end)
-	tool.AttributeChanged:Connect(function()
-		if tool.Parent == player.Character then
-			show()
+	local title = text({ Name = "WeaponName", Parent = ammoLabel, Position = UDim2.fromOffset(10, 6), Size = UDim2.new(1, -20, 0, 18), TextSize = 14, TextTransparency = 0.25, Text = "" })
+	local count = text({ Name = "Count", Parent = ammoLabel, Position = UDim2.fromOffset(10, 24), Size = UDim2.new(1, -20, 0, 32), TextSize = 26, Text = "" })
+	local bar = make("Frame", { Name = "Bar", Parent = ammoLabel, Position = UDim2.new(0, 12, 1, -12), Size = UDim2.new(1, -24, 0, 4), BackgroundColor3 = WHITE, BackgroundTransparency = 0.75, BorderSizePixel = 0 }, { corner(2) })
+	local fill = make("Frame", { Name = "Fill", Parent = bar, Size = UDim2.fromScale(1, 1), BackgroundColor3 = SEA, BorderSizePixel = 0 }, { corner(2) })
+
+	-- כוונת: ארבעה קווים שנפתחים בירי ונסגרים בכיוון
+	local cross = make("Frame", { Name = "Crosshair", Parent = gui, Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1, Visible = false, ZIndex = 3 })
+	local lines = {}
+	for i, d in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+		lines[i] = { x = d[1], y = d[2], frame = make("Frame", {
+			Parent = cross, AnchorPoint = Vector2.new(0.5, 0.5), Size = d[1] ~= 0 and UDim2.fromOffset(10, 2) or UDim2.fromOffset(2, 10),
+			BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 3,
+		}, { make("UIStroke", { Color = Color3.new(0, 0, 0), Transparency = 0.5, Thickness = 1 }) }) }
+	end
+	make("Frame", { Name = "Dot", Parent = cross, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(3, 3), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 3 }, { corner(2) })
+	local mark = make("TextLabel", {
+		Name = "Hit", Parent = gui, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(34, 34), ZIndex = 4,
+		BackgroundTransparency = 1, Text = "✕", TextSize = 26, TextColor3 = WHITE, Font = Enum.Font.GothamBold, Visible = false,
+	})
+
+	-- כוונת טלסקופית: עיגול שקוף עם מסגרת שחורה עבה, ופסים שחורים בצדדים
+	local black = Color3.new(0, 0, 0)
+	local scope = make("Frame", { Name = "Scope", Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 2 })
+	local lens = make("Frame", { Name = "Lens", Parent = scope, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 2 }, {
+		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+	})
+	local rim = make("UIStroke", { Parent = lens, Color = black, Thickness = 100 })
+	local sides = {}
+	for i = 0, 1 do
+		sides[i + 1] = make("Frame", { Parent = scope, AnchorPoint = Vector2.new(i, 0), Position = UDim2.fromScale(i, 0), BackgroundColor3 = black, BorderSizePixel = 0, ZIndex = 2 })
+	end
+	make("Frame", { Parent = lens, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = black, BorderSizePixel = 0, ZIndex = 2 })
+	make("Frame", { Parent = lens, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = black, BorderSizePixel = 0, ZIndex = 2 })
+	make("Frame", { Parent = lens, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(5, 5), BackgroundColor3 = hex(0xff3030), BorderSizePixel = 0, ZIndex = 2 }, { corner(3) })
+	local function fitScope()
+		local view = workspace.CurrentCamera.ViewportSize
+		local size = math.min(view.X, view.Y) * 0.86
+		lens.Size = UDim2.fromOffset(size, size)
+		rim.Thickness = size * 0.25 -- מכסה גם את פינות הריבוע שסביב העיגול
+		for _, side in sides do
+			side.Size = UDim2.new(0, math.max(0, view.X / 2 - size * 0.7), 1, 0)
 		end
-	end)
-	tool.Unequipped:Connect(function()
-		firing = false
-		ammoLabel.Visible = false
-	end)
-	tool.Destroying:Connect(function()
-		firing = false
-		ammoLabel.Visible = false
-	end)
-	tool.Deactivated:Connect(function()
-		firing = false
-	end)
-	tool.Activated:Connect(function()
-		if firing then
+	end
+
+	-- מסך אדום בקצוות כשנפגעים, וחץ לכיוון של היורה
+	local pain = make("Frame", { Name = "Pain", Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 2 })
+	local edges = {}
+	for i, e in { { 0, 0, 0.16, 1, 0 }, { 0.84, 0, 0.16, 1, 180 }, { 0, 0, 1, 0.2, 90 }, { 0, 0.8, 1, 0.2, 270 } } do
+		edges[i] = make("Frame", { Parent = pain, Position = UDim2.fromScale(e[1], e[2]), Size = UDim2.fromScale(e[3], e[4]), BackgroundColor3 = hex(0xc01818), BorderSizePixel = 0, ZIndex = 2 }, {
+			make("UIGradient", { Rotation = e[5], Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) }) }),
+		})
+	end
+	local arrow = make("Frame", { Name = "From", Parent = pain, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(300, 300), BackgroundTransparency = 1, ZIndex = 2 }, {
+		make("Frame", { Name = "Tip", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(70, 8), BackgroundColor3 = hex(0xff4040), BorderSizePixel = 0, ZIndex = 2 }, { corner(4) }),
+	})
+	local ache, attacker = 0, nil :: Vector3?
+
+	local aimButton, runButton
+	local function setAim(on)
+		aiming = on and held ~= nil and not weapon.Melee
+		if aimButton then
+			aimButton.BackgroundColor3 = aiming and CORAL or INK
+		end
+	end
+	local function show()
+		local ammo = held:GetAttribute("Ammo") or 0
+		ammoLabel.Visible = not weapon.Melee
+		title.Text = weapon.Name .. (touch and "" or " · R לטעינה")
+		count.Text = held:GetAttribute("Reloading") and "טוען..." or string.format("%d / %d", ammo, weapon.Mag or 0)
+		count.TextColor3 = ammo <= (weapon.Mag or 0) * 0.25 and CORAL or WHITE
+		fill.Size = UDim2.fromScale(ammo / (weapon.Mag or 1), 1)
+	end
+	local function drop(tool)
+		if held ~= tool then
 			return
 		end
-		firing = true
-		repeat
-			local position = aimAt()
-			Shoot:FireServer(position)
-			task.wait(weapon.Rate)
-		until not firing or not weapon.Auto
-		firing = false
+		setAim(false)
+		held, firing = nil, false
+		ammoLabel.Visible = false
+		if aimButton then
+			aimButton.Visible = false
+		end
+	end
+
+	-- בכוונת טלסקופית עוברים לגוף ראשון, ואחר כך חוזרים למרחק הקודם
+	local function setScope(on)
+		if scoped == on then
+			return
+		end
+		scoped = on
+		scope.Visible = on
+		local head = player.Character and player.Character:FindFirstChild("Head")
+		if on then
+			fitScope()
+			oldZoom = head and (workspace.CurrentCamera.CFrame.Position - head.Position).Magnitude or 12
+			player.CameraMode = Enum.CameraMode.LockFirstPerson
+		else
+			local closest = player.CameraMinZoomDistance
+			player.CameraMode = Enum.CameraMode.Classic
+			if oldZoom > 2 then
+				player.CameraMinZoomDistance = math.clamp(oldZoom, closest, player.CameraMaxZoomDistance)
+				task.delay(0.1, function()
+					player.CameraMinZoomDistance = closest
+				end)
+			end
+		end
+	end
+
+	function gunfire.setup(tool)
+		local info = Config.Weapons[tool:GetAttribute("Weapon")]
+		tool.Equipped:Connect(function()
+			cardWindow.Visible = false
+			held, weapon, bloom = tool, info, 0
+			show()
+			if aimButton then
+				aimButton.Visible = not info.Melee
+			end
+		end)
+		tool.AttributeChanged:Connect(function(name)
+			if held ~= tool then
+				return
+			end
+			show()
+			if name == "Reloading" and tool:GetAttribute("Reloading") then
+				setAim(false)
+				fill.Size = UDim2.fromScale(0, 1)
+				TweenService:Create(fill, TweenInfo.new(info.Reload), { Size = UDim2.fromScale(1, 1) }):Play()
+			end
+		end)
+		tool.Unequipped:Connect(function()
+			drop(tool)
+		end)
+		tool.Destroying:Connect(function()
+			drop(tool)
+		end)
+		tool.Deactivated:Connect(function()
+			firing = false
+		end)
+		tool.Activated:Connect(function()
+			if firing then
+				return
+			end
+			firing = true
+			repeat
+				local ready = info.Melee or (tool:GetAttribute("Ammo") or 0) > 0 and not tool:GetAttribute("Reloading")
+				Shoot:FireServer(aimAt(), aiming)
+				if ready and info.Melee then
+					make("StringValue", { Name = "toolanim", Value = "Slash", Parent = tool }) -- הסקריפט של רובלוקס מנגן את התנופה ומוחק
+				elseif ready then
+					kick += info.Kick * (aiming and 0.6 or 1)
+					bloom = math.min(bloom + 5 + info.Kick * 3, 26)
+				end
+				task.wait(info.Rate)
+			until not firing or not info.Auto or held ~= tool
+			firing = false
+		end)
+	end
+
+	function gunfire.hit(data)
+		local mouse = UserInputService:GetMouseLocation()
+		mark.Position = UDim2.fromOffset(mouse.X, mouse.Y)
+		mark.TextColor3 = data.kill and hex(0xff3030) or data.head and hex(0xffd23d) or WHITE
+		mark.Visible = true
+		task.delay(0.15, function()
+			mark.Visible = false
+		end)
+		if data.at then -- מספר הנזק עולה מהפגיעה
+			local spot = make("Attachment", { Name = "Damage", Parent = workspace.Terrain, Position = data.at })
+			local board = make("BillboardGui", { Parent = spot, Adornee = spot, Size = UDim2.fromOffset(90, 40), StudsOffsetWorldSpace = Vector3.new(0, 1, 0), AlwaysOnTop = true }, {
+				text({ Size = UDim2.fromScale(1, 1), Text = (data.head and "ראש! " or "") .. data.damage, TextSize = data.head and 22 or 18, TextColor3 = data.head and hex(0xffd23d) or WHITE, TextStrokeTransparency = 0.4 }),
+			})
+			TweenService:Create(board, TweenInfo.new(0.8), { StudsOffsetWorldSpace = Vector3.new(0, 3.5, 0) }):Play()
+			Debris:AddItem(spot, 0.8)
+		end
+	end
+	function gunfire.hurt(from)
+		ache, attacker = 1, from
+	end
+
+	-- מי הרג את מי, בצד ימין למעלה
+	local feed = scaled(make("Frame", { Name = "KillFeed", Parent = gui, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -20, 0.24, 0), Size = UDim2.fromOffset(300, 130), BackgroundTransparency = 1 }, {
+		make("UIListLayout", { Padding = UDim.new(0, 4), HorizontalAlignment = Enum.HorizontalAlignment.Right }),
+	}))
+	function gunfire.kill(data)
+		local old = {}
+		for _, item in feed:GetChildren() do
+			if item:IsA("TextLabel") then
+				table.insert(old, item)
+			end
+		end
+		if #old >= 4 then
+			old[1]:Destroy()
+		end
+		Debris:AddItem(make("TextLabel", {
+			Name = "Kill", Parent = feed, Size = UDim2.fromOffset(300, 28), BackgroundColor3 = INK, BackgroundTransparency = 0.25, BorderSizePixel = 0, TextColor3 = WHITE,
+			TextSize = 14, Font = Enum.Font.GothamBold, TextTruncate = Enum.TextTruncate.AtEnd, Text = data.by .. " הרג את " .. data.who .. " · " .. data.weapon .. (data.head and " · בראש" or ""),
+		}, { corner(8) }), 7)
+	end
+
+	---- ריצה
+	local function run(on)
+		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if humanoid and humanoid.WalkSpeed == (on and 16 or Config.RunSpeed) then -- לא נוגעים במי שאזוק, קפוא או עם מהירות של מנהל
+			humanoid.WalkSpeed = on and Config.RunSpeed or 16
+		end
+		if runButton then
+			runButton.BackgroundColor3 = on and SEA or INK
+		end
+	end
+	if touch then
+		local running = false
+		runButton = scaled(button(gui, 0, 0, 64, 64, "🏃", INK, function()
+			running = not running
+			run(running)
+		end))
+		runButton.Name, runButton.AnchorPoint, runButton.Position = "Run", Vector2.new(1, 1), UDim2.new(1, -190, 1, -30)
+		aimButton = scaled(button(gui, 0, 0, 64, 64, "🎯", INK, function()
+			setAim(not aiming)
+		end))
+		aimButton.Name, aimButton.AnchorPoint, aimButton.Position, aimButton.Visible = "Aim", Vector2.new(1, 1), UDim2.new(1, -190, 1, -110), false
+		player.CharacterAdded:Connect(function()
+			running = false
+			run(false)
+		end)
+	end
+	UserInputService.InputBegan:Connect(function(input, typing)
+		if input.KeyCode == Enum.KeyCode.LeftShift and not typing then
+			run(true)
+		elseif input.UserInputType == Enum.UserInputType.MouseButton2 and not typing or input.KeyCode == Enum.KeyCode.ButtonL2 then
+			setAim(true)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.LeftShift then
+			run(false)
+		elseif input.UserInputType == Enum.UserInputType.MouseButton2 or input.KeyCode == Enum.KeyCode.ButtonL2 then
+			setAim(false)
+		end
+	end)
+
+	RunService.RenderStepped:Connect(function(dt)
+		local camera = workspace.CurrentCamera
+		local gun = held ~= nil and not weapon.Melee
+		local open = false
+		for _, win in windows do
+			open = open or win.Visible
+		end
+		if aiming and open then
+			setAim(false)
+		end
+		setScope(aiming and weapon.Scope == true)
+		-- זום. כשלא מכוונים לא נוגעים, כי גם הנהיגה משנה את שדה הראייה
+		if aiming then
+			zoomed = true
+			camera.FieldOfView += (weapon.Zoom - camera.FieldOfView) * math.min(1, dt * 14)
+		elseif zoomed then
+			camera.FieldOfView += (70 - camera.FieldOfView) * math.min(1, dt * 14)
+			if math.abs(camera.FieldOfView - 70) < 0.5 then
+				camera.FieldOfView, zoomed = 70, false
+			end
+		end
+		-- רתיעה: המצלמה קופצת למעלה ואז חוזרת בחלקה
+		if kick > 0.01 or back > 0.01 then
+			local up, down = kick * math.min(1, dt * 25), back * math.min(1, dt * 7)
+			kick -= up
+			back += up * 0.6 - down
+			camera.CFrame *= CFrame.Angles(math.rad(up - down), 0, 0)
+		end
+		-- הכוונת
+		local pointer = gun and not open and not touch
+		cross.Visible = pointer and not scoped
+		UserInputService.MouseIconEnabled = not pointer
+		if pointer then
+			bloom += ((aiming and 0 or 4) - bloom) * math.min(1, dt * 9)
+			local mouse = UserInputService:GetMouseLocation()
+			cross.Position = UDim2.fromOffset(mouse.X, mouse.Y)
+			local gap = 7 + bloom + weapon.Spread * (aiming and 0 or 2.5)
+			for _, line in lines do
+				line.frame.Position = UDim2.fromOffset(line.x * gap, line.y * gap)
+			end
+		end
+		-- פגיעה
+		if ache > 0 then
+			ache = math.max(0, ache - dt * 1.1)
+			pain.Visible = ache > 0
+			for _, edge in edges do
+				edge.BackgroundTransparency = 1 - ache * 0.55
+			end
+			arrow.Visible = attacker ~= nil
+			if attacker then
+				local to = camera.CFrame:PointToObjectSpace(attacker)
+				arrow.Rotation = math.deg(math.atan2(to.X, -to.Z))
+				arrow.Tip.BackgroundTransparency = 1 - ache
+			end
+		end
 	end)
 end
 
@@ -1449,7 +1714,7 @@ local function setupTool(tool)
 	elseif kind == "cuffs" then
 		setupCuffs(tool)
 	elseif kind == "weapon" then
-		setupWeapon(tool)
+		gunfire.setup(tool)
 	elseif kind == "phone" then
 		phone.setup(tool)
 	end
@@ -2722,38 +2987,186 @@ Push.OnClientEvent:Connect(function(kind, data)
 		documentToken += 1
 		documentWindow.Visible = false
 	elseif kind == "hit" then
-		local mouse = UserInputService:GetMouseLocation()
-		hitMark.Position = UDim2.fromOffset(mouse.X, mouse.Y)
-		hitMark.Visible = true
-		task.delay(0.12, function()
-			hitMark.Visible = false
-		end)
+		gunfire.hit(data)
+	elseif kind == "hurt" then
+		gunfire.hurt(data.from)
+	elseif kind == "kill" then
+		gunfire.kill(data)
 	end
 end)
 
-Effect.OnClientEvent:Connect(function(kind, tool, position)
-	local handle = tool and tool:FindFirstChild("Handle")
-	if not handle then
-		return
+-- מה שכל השחקנים רואים ושומעים כשמישהו יורה
+do
+	local ContentProvider = game:GetService("ContentProvider")
+	local loaded, marks = {}, {}
+	task.spawn(function() -- טוענים מראש, כדי שהירייה הראשונה לא תישמע באיחור
+		for name, info in Config.WeaponSounds do
+			loaded[name] = make("Sound", { Name = "Load_" .. name, Parent = gui, SoundId = "rbxassetid://" .. info.Id, Volume = 0 })
+		end
+		pcall(function()
+			local list = {}
+			for _, sound in loaded do
+				table.insert(list, sound)
+			end
+			ContentProvider:PreloadAsync(list)
+		end)
+	end)
+	local function play(name, parent, volume)
+		local info = Config.WeaponSounds[name]
+		local sound = make("Sound", { Name = "Gun_" .. name, Parent = parent, RollOffMode = Enum.RollOffMode.InverseTapered, RollOffMinDistance = 18, RollOffMaxDistance = 420 })
+		if loaded[name] and loaded[name].IsLoaded then
+			sound.SoundId, sound.Volume, sound.PlaybackSpeed = "rbxassetid://" .. info.Id, volume * info.Gain, info.Speed * (0.97 + math.random() * 0.06)
+			sound.PlaybackRegionsEnabled, sound.PlaybackRegion = true, NumberRange.new(info.From, info.To)
+		else -- ההקלטה לא נטענה: קול שנמצא בכל משחק
+			local shot = Config.Weapons[name] and not Config.Weapons[name].Melee
+			sound.SoundId = shot and "rbxasset://sounds/impact_explosion_03.mp3" or "rbxasset://sounds/action_jump.mp3"
+			sound.Volume, sound.PlaybackSpeed = shot and volume * 0.6 or volume * 0.3, shot and 2.4 or 1.5
+		end
+		sound:Play()
+		Debris:AddItem(sound, 3)
 	end
-	local sound = make("Sound", {
-		Parent = handle, SoundId = kind == "shot" and "rbxasset://sounds/impact_explosion_03.mp3" or "rbxasset://sounds/action_jump.mp3",
-		Volume = 0.6, PlaybackSpeed = kind == "shot" and 2.4 or 1.3, RollOffMaxDistance = 250,
-	})
-	sound:Play()
-	Debris:AddItem(sound, 2)
-	if kind == "shot" then
-		local muzzle = tool:FindFirstChild("Barrel") or tool:FindFirstChild("Slide") or handle
-		local from = muzzle.Position
-		local length = (position - from).Magnitude
-		if length > 1 then
-			local tracer = make("Part", {
-				Parent = workspace, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
-				Material = Enum.Material.Neon, Color = hex(0xffd97a), Size = Vector3.new(0.08, 0.08, length),
-				CFrame = CFrame.lookAt(from, position) * CFrame.new(0, 0, -length / 2),
-			})
-			TweenService:Create(tracer, TweenInfo.new(0.1), { Transparency = 1 }):Play()
-			Debris:AddItem(tracer, 0.12)
+	local function bit(size, color, cf, life, props)
+		local p = make("Part", {
+			Parent = workspace, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
+			Material = Enum.Material.Neon, Color = hex(color), Size = size, CFrame = cf,
+		})
+		for key, value in props or {} do
+			p[key] = value
+		end
+		Debris:AddItem(p, life)
+		return p
+	end
+	local function puff(at, color, size, amount)
+		local spot = make("Attachment", { Name = "Puff", Parent = workspace.Terrain, Position = at })
+		local smoke = make("ParticleEmitter", {
+			Parent = spot, Texture = "rbxasset://textures/particles/smoke_main.dds", Color = ColorSequence.new(hex(color)), Enabled = false, Rate = 0,
+			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) }),
+			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size * 0.3), NumberSequenceKeypoint.new(1, size) }),
+			Lifetime = NumberRange.new(0.25, 0.6), Speed = NumberRange.new(1, 5), SpreadAngle = Vector2.new(180, 180), LightInfluence = 1,
+		})
+		smoke:Emit(amount)
+		Debris:AddItem(spot, 1)
+	end
+
+	Effect.OnClientEvent:Connect(function(kind, tool, data)
+		local handle = tool and tool:FindFirstChild("Handle")
+		local id = tool and tool:GetAttribute("Weapon")
+		if not handle or not id then
+			return
+		end
+		if kind == "swing" then
+			play("bat", handle, 0.7)
+			if data then
+				play("body", handle, 0.8)
+			end
+			return
+		end
+		play(id, handle, 0.9)
+		local muzzle = handle:FindFirstChild("Muzzle")
+		local from = muzzle and muzzle.WorldPosition or handle.Position
+		if (from - workspace.CurrentCamera.CFrame.Position).Magnitude > 500 then
+			return -- רחוק מדי בשביל לראות משהו
+		end
+		-- הבזק ועשן מהלוע
+		if muzzle then
+			local light = make("PointLight", { Parent = muzzle, Color = hex(0xffc46b), Brightness = 5, Range = 14 })
+			Debris:AddItem(light, 0.06)
+			local spin = muzzle.WorldCFrame * CFrame.Angles(0, 0, math.random() * math.pi)
+			bit(Vector3.new(0.5, 0.12, 0.5), 0xffe2a0, spin, 0.05)
+			bit(Vector3.new(0.12, 0.5, 0.5), 0xffe2a0, spin, 0.05)
+			bit(Vector3.new(0.16, 0.16, 1), 0xfff6dc, spin * CFrame.new(0, 0, -0.35), 0.05)
+			puff(from, 0xc9ccd1, 1.3, id == "shotgun" and 6 or 2)
+		end
+		-- תרמיל שעף הצידה
+		local eject = handle:FindFirstChild("Eject")
+		if eject then
+			local side = eject.WorldCFrame.RightVector
+			local shell = bit(id == "shotgun" and Vector3.new(0.1, 0.1, 0.26) or Vector3.new(0.06, 0.06, 0.18), id == "shotgun" and 0xb3161b or 0xc9a24a, eject.WorldCFrame, 1.2, { Material = Enum.Material.Metal, Anchored = false })
+			shell.AssemblyLinearVelocity = side * (7 + math.random() * 4) + Vector3.new(0, 9, 0)
+			shell.AssemblyAngularVelocity = Vector3.new(math.random() * 30, 20, math.random() * 30)
+		end
+		if id == "shotgun" or id == "sniper" then
+			task.delay(0.35, function()
+				if handle.Parent then
+					play(id == "shotgun" and "pump" or "bolt", handle, 0.7)
+				end
+			end)
+		end
+		local heard = false
+		for _, shot in data do
+			local length = (shot.at - from).Magnitude
+			if length > 1 then
+				local tracer = bit(Vector3.new(0.05, 0.05, length), 0xffd97a, CFrame.lookAt(from, shot.at) * CFrame.new(0, 0, -length / 2), 0.1, { Transparency = 0.35 })
+				TweenService:Create(tracer, TweenInfo.new(0.08), { Transparency = 1 }):Play()
+			end
+			if shot.hit then
+				puff(shot.at, shot.body and 0xf2f4f7 or 0xb8ab94, shot.body and 0.7 or 1.4, 4)
+				if not shot.body and shot.normal then -- חור בקיר
+					local hole = bit(Vector3.new(0.14, 0.14, 0.02), 0x17181b, CFrame.lookAt(shot.at, shot.at + shot.normal), 12, { Material = Enum.Material.SmoothPlastic })
+					table.insert(marks, hole)
+					if #marks > 60 then
+						local oldest = table.remove(marks, 1) :: BasePart
+						oldest:Destroy()
+					end
+				end
+				if not heard then
+					heard = true
+					local spot = make("Attachment", { Name = "Impact", Parent = workspace.Terrain, Position = shot.at })
+					play(shot.body and "body" or "impact", spot, 0.6)
+					Debris:AddItem(spot, 2)
+				end
+			end
+		end
+	end)
+
+	-- קולות טעינה, לכל מי שקרוב
+	local function listen(tool)
+		if not tool:IsA("Tool") or not tool:GetAttribute("Weapon") or tool:GetAttribute("Heard") then
+			return
+		end
+		tool:SetAttribute("Heard", true)
+		tool:GetAttributeChangedSignal("Reloading"):Connect(function()
+			local handle = tool:FindFirstChild("Handle")
+			if handle and handle:IsDescendantOf(workspace) then
+				play(tool:GetAttribute("Reloading") and "mag" or "bolt", handle, 0.6)
+			end
+		end)
+	end
+	-- היד השמאלית תומכת בנשק ארוך
+	local function hold(character, tool)
+		local handle = tool:IsA("Tool") and tool:FindFirstChild("Handle")
+		local grip = handle and handle:FindFirstChild("LeftHand")
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		local arm, hand = character:FindFirstChild("LeftUpperArm"), character:FindFirstChild("LeftHand")
+		if grip and humanoid and arm and hand then
+			make("IKControl", { Name = "GunHold", Parent = humanoid, Type = Enum.IKControlType.Position, ChainRoot = arm, EndEffector = hand, Target = grip, SmoothTime = 0.08 })
 		end
 	end
-end)
+	local function watch(character)
+		local function added(item)
+			listen(item)
+			hold(character, item)
+		end
+		character.ChildAdded:Connect(added)
+		character.ChildRemoved:Connect(function(item)
+			local humanoid = character:FindFirstChildOfClass("Humanoid")
+			local ik = item:IsA("Tool") and humanoid and humanoid:FindFirstChild("GunHold")
+			if ik then
+				ik:Destroy()
+			end
+		end)
+		for _, item in character:GetChildren() do
+			added(item)
+		end
+	end
+	local function meet(other)
+		other.CharacterAdded:Connect(watch)
+		if other.Character then
+			watch(other.Character)
+		end
+	end
+	Players.PlayerAdded:Connect(meet)
+	for _, other in Players:GetPlayers() do
+		meet(other)
+	end
+end

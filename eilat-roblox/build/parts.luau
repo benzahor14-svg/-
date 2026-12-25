@@ -2255,7 +2255,8 @@ function B.tool(parent, name, kind, draw)
 	tool:SetAttribute("Kind", kind)
 	local handle
 	draw(function(partName, size, offset, color, material, shape)
-		local p = B.part(tool, partName, size, offset, color, material, { shape = shape, collide = false })
+		local wedge = shape == "Wedge"
+		local p = B.part(tool, partName, size, offset, color, material, { shape = not wedge and shape or nil, wedge = wedge, collide = false })
 		p.Anchored = false
 		p.Massless = true
 		if not handle then
@@ -2274,34 +2275,268 @@ function B.tool(parent, name, kind, draw)
 	return tool
 end
 
--- הידית קודם; הקנה לכיוון -Z
+-- הנשקים. הידית קודם, הקנה לכיוון -Z, וקו הקנה בערך חצי סטאד מעל הידית
+local STEEL, BLACK, GRAPHITE, RUBBER, BRASS = 0x5a6069, 0x17181b, 0x2a2d33, 0x1d1e21, 0xc9a24a
+
+-- ידית, הדק ושמורת הדק: אותו מבנה בכל הנשקים
+local function gunGrip(add, color)
+	add("Handle", V(0.2, 0.72, 0.34), C(0, 0, 0) * R(-12), color)
+	for _, s in { -1, 1 } do
+		tube(add, "GripEdge", C(0, 0, 0) * R(-12) * V(0, -0.35, s * 0.17), C(0, 0, 0) * R(-12) * V(0, 0.34, s * 0.17), 0.2, color, M.SmoothPlastic)
+		for i = 0, 5 do -- חריצים לאחיזה
+			add("GripLine", V(0.012, 0.03, 0.27), C(0, 0, 0) * R(-12) * C(s * 0.102, -0.26 + i * 0.09, 0), 0x3a3e45, M.Rubber)
+		end
+	end
+	local loop = { V(0, 0.3, -0.66), V(0, 0.08, -0.62), V(0, 0.02, -0.5), V(0, 0.04, -0.22) }
+	for i = 1, 3 do
+		tube(add, "Guard", loop[i], loop[i + 1], 0.055, color, M.Metal)
+	end
+	tube(add, "Trigger", V(0, 0.32, -0.36), V(0, 0.18, -0.42), 0.06, STEEL)
+	tube(add, "Trigger", V(0, 0.18, -0.42), V(0, 0.1, -0.38), 0.05, STEEL)
+end
+-- מסילה עליונה עם שיניים
+local function rail(add, y, z0, z1)
+	add("Rail", V(0.16, 0.04, z1 - z0), C(0, y, (z0 + z1) / 2), GRAPHITE, M.Metal)
+	local n = math.floor((z1 - z0) / 0.12)
+	for i = 0, n - 1 do
+		add("RailTooth", V(0.2, 0.035, 0.06), C(0, y + 0.035, z0 + 0.06 + i * 0.12), GRAPHITE, M.Metal)
+	end
+end
+-- כוונת נקודה אדומה
+local function redDot(add, y, z)
+	add("SightBase", V(0.18, 0.07, 0.36), C(0, y, z), BLACK, M.Metal)
+	for _, s in { -1, 1 } do
+		add("SightFrame", V(0.03, 0.26, 0.16), C(s * 0.115, y + 0.16, z - 0.06), BLACK, M.Metal)
+	end
+	add("SightFrame", V(0.26, 0.03, 0.16), C(0, y + 0.29, z - 0.06), BLACK, M.Metal)
+	add("SightDot", V(0.03, 0.03, 0.02), C(0, y + 0.16, z - 0.06), 0xff3030, M.Neon)
+end
+-- מחסנית מעוקלת
+local function curvedMag(add, z, len, bend, color)
+	local a, b, c = V(0, 0.34, z), V(0, 0.34 - len * 0.5, z - bend * 0.2), V(0, 0.34 - len, z - bend)
+	for i = 0, 4 do
+		rbeam(add, "Mag", curve(a, b, c, i / 5), curve(a, b, c, (i + 1.1) / 5), 0.15, 0.36, color, M.Metal, V(1, 0, 0))
+	end
+	for i = 1, 3 do
+		local p = curve(a, b, c, i / 4)
+		add("MagRib", V(0.17, 0.03, 0.3), C(p), GRAPHITE, M.Metal)
+	end
+	add("MagBase", V(0.2, 0.07, 0.42), C(c), RUBBER)
+end
+
 B.weapons = {
 	bat = function(add)
-		add("Handle", V(1.2, 0.22, 0.22), C(0, 0, 0) * R(0, 90, 0), 0x2a2320, M.Fabric, "Cylinder")
-		add("Barrel", V(2.4, 0.4, 0.4), C(0, 0, -1.7) * R(0, 90, 0), 0xb9834b, M.Wood, "Cylinder")
-		add("Cap", V(0.12, 0.34, 0.34), C(0, 0, 0.62) * R(0, 90, 0), 0xb9834b, M.Wood, "Cylinder")
+		local wood, dark = 0xb9834b, 0x6e3f1f
+		add("Handle", V(0.9, 0.2, 0.2), C(0, 0, 0) * R(0, 90, 0), RUBBER, M.Fabric, "Cylinder")
+		for i = 0, 7 do -- סרט אחיזה מלופף
+			tube(add, "Tape", V(0, 0, 0.42 - i * 0.12), V(0, 0, 0.38 - i * 0.12), 0.22, 0x33373e, M.Fabric)
+		end
+		tube(add, "Knob", V(0, 0, 0.45), V(0, 0, 0.55), 0.32, wood, M.Wood)
+		add("KnobEnd", V(0.3, 0.3, 0.14), C(0, 0, 0.55), wood, M.Wood, "Ball")
+		local profile = { { 0.45, 0.2 }, { 0.8, 0.22 }, { 1.1, 0.26 }, { 1.4, 0.31 }, { 1.7, 0.36 }, { 2, 0.4 }, { 2.9, 0.43 }, { 3.15, 0.41 } }
+		for i = 1, #profile - 1 do
+			tube(add, i == 6 and "Barrel" or "Shaft", V(0, 0, -profile[i][1]), V(0, 0, -profile[i + 1][1]), (profile[i][2] + profile[i + 1][2]) / 2, wood, M.Wood)
+		end
+		add("Tip", V(0.41, 0.41, 0.3), C(0, 0, -3.13), wood, M.Wood, "Ball")
+		for _, z in { 2.05, 2.2, 2.75 } do
+			tube(add, "Band", V(0, 0, -z), V(0, 0, -z - 0.05), 0.435, dark, M.SmoothPlastic)
+		end
 	end,
+
 	pistol = function(add)
-		add("Handle", V(0.24, 0.75, 0.36), C(0, 0, 0) * R(-12), 0x202226)
-		add("Slide", V(0.26, 0.3, 1.35), C(0, 0.48, -0.42), 0x4a4f57, M.Metal)
-		add("Sight", V(0.06, 0.08, 0.1), C(0, 0.67, -1), 0xff7a1a, M.Neon)
+		gunGrip(add, BLACK)
+		add("MagBase", V(0.23, 0.08, 0.42), C(0, 0, 0) * R(-12) * C(0, -0.39, -0.01), GRAPHITE)
+		rbeam(add, "Frame", V(0, 0.36, 0.2), V(0, 0.36, -0.98), 0.2, 0.14, BLACK)
+		rbeam(add, "Slide", V(0, 0.52, 0.26), V(0, 0.52, -1.06), 0.24, 0.24, STEEL, M.Metal)
+		add("SlideTop", V(0.13, 0.03, 1.28), C(0, 0.645, -0.4), GRAPHITE, M.Metal)
+		for _, s in { -1, 1 } do
+			for i = 0, 5 do
+				add("Serration", V(0.015, 0.17, 0.025), C(s * 0.121, 0.52, 0.18 - i * 0.055) * R(12), BLACK, M.Metal)
+			end
+			for i = 0, 2 do
+				add("Serration", V(0.015, 0.17, 0.025), C(s * 0.121, 0.52, -0.82 - i * 0.055) * R(12), BLACK, M.Metal)
+			end
+			add("RearSight", V(0.05, 0.07, 0.07), C(s * 0.055, 0.69, 0.16), BLACK, M.Metal)
+			add("SightDot", V(0.025, 0.025, 0.01), C(s * 0.055, 0.7, 0.2), 0x54e08a, M.Neon)
+		end
+		add("Port", V(0.02, 0.1, 0.3), C(0.118, 0.57, -0.3), BRASS, M.Metal)
+		add("Sight", V(0.05, 0.08, 0.09), C(0, 0.69, -0.96), BLACK, M.Metal)
+		add("SightDot", V(0.03, 0.03, 0.01), C(0, 0.7, -0.91), 0xff7a1a, M.Neon)
+		tube(add, "Barrel", V(0, 0.53, -1.04), V(0, 0.53, -1.13), 0.13, 0x8b9096)
+		tube(add, "Bore", V(0, 0.53, -1.1), V(0, 0.53, -1.135), 0.08, 0x050506, M.SmoothPlastic)
+		tube(add, "Rod", V(0, 0.4, -0.95), V(0, 0.4, -1.08), 0.07, GRAPHITE)
+		tube(add, "Hammer", V(0, 0.46, 0.27), V(0, 0.58, 0.34), 0.07, STEEL)
+		add("Lever", V(0.26, 0.05, 0.2), C(0, 0.39, -0.12), GRAPHITE, M.Metal)
+		tube(add, "Pin", V(-0.112, 0.33, -0.5), V(0.112, 0.33, -0.5), 0.05, STEEL)
 	end,
+
 	smg = function(add)
-		add("Handle", V(0.24, 0.75, 0.36), C(0, 0, 0) * R(-12), 0x202226)
-		add("Body", V(0.36, 0.5, 1.8), C(0, 0.55, -0.4), 0x33363c, M.Metal)
-		add("Mag", V(0.2, 1, 0.3), C(0, 0, -0.75) * R(8), 0x17181b)
-		add("Barrel", V(0.5, 0.18, 0.18), C(0, 0.6, -1.5) * R(0, 90, 0), 0x17181b, M.Metal, "Cylinder")
-		add("Stock", V(0.16, 0.4, 0.8), C(0, 0.5, 0.85), 0x202226)
+		gunGrip(add, BLACK)
+		rbeam(add, "Body", V(0, 0.56, 0.5), V(0, 0.56, -1.15), 0.28, 0.4, GRAPHITE, M.Metal)
+		add("Lower", V(0.24, 0.16, 0.95), C(0, 0.34, -0.3), BLACK)
+		rail(add, 0.77, -1.1, 0.42)
+		redDot(add, 0.86, -0.35)
+		curvedMag(add, -0.88, 1.05, 0.22, BLACK)
+		add("MagWell", V(0.25, 0.26, 0.44), C(0, 0.32, -0.87), BLACK)
+		-- מגן קנה מחורר
+		tube(add, "Shroud", V(0, 0.56, -1.12), V(0, 0.56, -1.85), 0.3, BLACK)
+		for _, s in { -1, 1 } do
+			for i = 0, 3 do
+				tube(add, "ShroudHole", V(s * 0.13, 0.56, -1.25 - i * 0.16), V(s * 0.155, 0.56, -1.25 - i * 0.16), 0.09, 0x050506, M.SmoothPlastic)
+			end
+			tube(add, "Stock", V(s * 0.1, 0.62, 0.48), V(s * 0.1, 0.62, 1.32), 0.07, STEEL)
+			for i = 0, 3 do
+				add("SideLine", V(0.015, 0.03, 0.5), C(s * 0.142, 0.66 - i * 0.055, 0.1), BLACK, M.Metal)
+			end
+		end
+		rbeam(add, "StockPad", V(0, 0.76, 1.35), V(0, 0.2, 1.42), 0.26, 0.12, RUBBER, M.Rubber, V(1, 0, 0))
+		tube(add, "Barrel", V(0, 0.56, -1.84), V(0, 0.56, -2.05), 0.15, STEEL)
+		tube(add, "Bore", V(0, 0.56, -2.02), V(0, 0.56, -2.055), 0.09, 0x050506, M.SmoothPlastic)
+		add("Port", V(0.02, 0.12, 0.34), C(0.142, 0.6, -0.45), BRASS, M.Metal)
+		tube(add, "Bolt", V(-0.14, 0.66, -0.75), V(-0.28, 0.66, -0.75), 0.07, STEEL)
+		tube(add, "ForeGrip", V(0, 0.42, -1.45), V(0, -0.06, -1.4), 0.17, RUBBER, M.Rubber)
 	end,
+
+	shotgun = function(add)
+		local wood = 0x7a4a26
+		gunGrip(add, wood)
+		rbeam(add, "Body", V(0, 0.54, 0.42), V(0, 0.54, -0.95), 0.26, 0.42, GRAPHITE, M.Metal)
+		add("Port", V(0.02, 0.15, 0.42), C(0.132, 0.58, -0.45), BLACK, M.Metal)
+		add("Shell", V(0.022, 0.1, 0.2), C(0.134, 0.58, -0.45), 0xb3161b)
+		tube(add, "Barrel", V(0, 0.64, -0.9), V(0, 0.64, -3.15), 0.17, STEEL)
+		tube(add, "Bore", V(0, 0.64, -3.12), V(0, 0.64, -3.155), 0.12, 0x050506, M.SmoothPlastic)
+		tube(add, "Tube", V(0, 0.44, -0.9), V(0, 0.44, -2.85), 0.17, GRAPHITE)
+		tube(add, "TubeCap", V(0, 0.44, -2.83), V(0, 0.44, -2.95), 0.2, BLACK)
+		add("Band", V(0.1, 0.34, 0.09), C(0, 0.54, -2.7), BLACK, M.Metal)
+		add("RibTop", V(0.05, 0.03, 2.1), C(0, 0.74, -2.05), BLACK, M.Metal)
+		add("SightDot", V(0.05, 0.05, 0.05), C(0, 0.78, -3.05), 0xff7a1a, M.Neon, "Ball")
+		tube(add, "Pump", V(0, 0.44, -1.35), V(0, 0.44, -2.15), 0.3, wood, M.Wood)
+		for i = 0, 7 do
+			tube(add, "PumpRib", V(0, 0.44, -1.43 - i * 0.09), V(0, 0.44, -1.46 - i * 0.09), 0.32, 0x54301a, M.Wood)
+		end
+		rbeam(add, "Stock", V(0, 0.48, 0.36), V(0, 0.36, 0.9), 0.2, 0.3, wood, M.Wood)
+		rbeam(add, "Stock", V(0, 0.37, 0.82), V(0, 0.28, 1.63), 0.23, 0.4, wood, M.Wood)
+		rbeam(add, "Stock", V(0, 0.26, 0.98), V(0, 0.1, 1.63), 0.23, 0.36, wood, M.Wood)
+		rbeam(add, "StockPad", V(0, 0.52, 1.62), V(0, -0.08, 1.67), 0.25, 0.12, RUBBER, M.Rubber, V(1, 0, 0))
+		for i = 0, 4 do -- כדורים רזרביים בצד הקת
+			local z = 0.72 + i * 0.13
+			tube(add, "Spare", V(-0.15, 0.22 - i * 0.02, z), V(-0.15, 0.44 - i * 0.02, z), 0.1, 0xb3161b, M.SmoothPlastic)
+			tube(add, "SpareCap", V(-0.15, 0.43 - i * 0.02, z), V(-0.15, 0.5 - i * 0.02, z), 0.105, BRASS)
+		end
+		add("SpareStrap", V(0.03, 0.12, 0.7), C(-0.13, 0.3, 0.98) * R(-8), RUBBER, M.Fabric)
+	end,
+
 	rifle = function(add)
-		add("Handle", V(0.24, 0.75, 0.36), C(0, 0, 0) * R(-12), 0x202226)
-		add("Body", V(0.36, 0.5, 2), C(0, 0.55, -0.5), 0x8a7a55, M.Metal)
-		add("Guard", V(0.34, 0.36, 1.2), C(0, 0.58, -2), 0x5f5439)
-		add("Barrel", V(1.1, 0.16, 0.16), C(0, 0.6, -3) * R(0, 90, 0), 0x17181b, M.Metal, "Cylinder")
-		add("Mag", V(0.22, 0.95, 0.42), C(0, 0, -0.95) * R(14), 0x202226)
-		add("Stock", V(0.26, 0.6, 1.2), C(0, 0.42, 1), 0x5f5439)
-		add("Scope", V(0.9, 0.3, 0.3), C(0, 1, -0.5) * R(0, 90, 0), 0x17181b, M.Metal, "Cylinder")
+		local tan, tanDark = 0x9a8760, 0x77684a
+		gunGrip(add, tanDark)
+		rbeam(add, "Body", V(0, 0.6, 0.45), V(0, 0.6, -1.1), 0.26, 0.3, tan, M.Metal)
+		rbeam(add, "Lower", V(0, 0.4, 0.38), V(0, 0.4, -1), 0.23, 0.2, tan, M.Metal)
+		add("MagWell", V(0.25, 0.34, 0.5), C(0, 0.32, -0.88), tan, M.Metal)
+		curvedMag(add, -0.88, 1.05, 0.32, BLACK)
+		rail(add, 0.77, -2.35, 0.4)
+		redDot(add, 0.86, -0.45)
+		-- מגן יד עם חריצי אוורור
+		rbeam(add, "HandGuard", V(0, 0.58, -1.08), V(0, 0.58, -2.4), 0.29, 0.31, tan, M.Metal)
+		for _, s in { -1, 1 } do
+			for i = 0, 4 do
+				rbeam(add, "Slot", V(s * 0.142, 0.6, -1.22 - i * 0.23), V(s * 0.142, 0.6, -1.37 - i * 0.23), 0.02, 0.09, 0x0b0c0e)
+			end
+			tube(add, "Pin", V(s * 0.1, 0.4, -0.52), V(s * 0.125, 0.4, -0.52), 0.06, BLACK)
+			tube(add, "Pin", V(s * 0.1, 0.42, 0.2), V(s * 0.125, 0.42, 0.2), 0.06, BLACK)
+		end
+		add("Port", V(0.02, 0.13, 0.4), C(0.13, 0.62, -0.5), BLACK, M.Metal)
+		add("PortShell", V(0.022, 0.06, 0.24), C(0.132, 0.62, -0.5), BRASS, M.Metal)
+		add("Charge", V(0.24, 0.05, 0.12), C(0, 0.72, 0.46), BLACK, M.Metal)
+		tube(add, "Barrel", V(0, 0.6, -2.38), V(0, 0.6, -3.05), 0.12, BLACK)
+		add("GasBlock", V(0.16, 0.24, 0.16), C(0, 0.64, -2.55), BLACK, M.Metal)
+		tube(add, "Brake", V(0, 0.6, -3), V(0, 0.6, -3.28), 0.18, BLACK)
+		for i = 0, 2 do
+			tube(add, "BrakeSlot", V(0, 0.6, -3.06 - i * 0.07), V(0, 0.6, -3.09 - i * 0.07), 0.185, STEEL)
+		end
+		tube(add, "Bore", V(0, 0.6, -3.25), V(0, 0.6, -3.285), 0.1, 0x050506, M.SmoothPlastic)
+		tube(add, "ForeGrip", V(0, 0.44, -1.72), V(0, 0.02, -1.62), 0.17, tanDark, M.Rubber)
+		-- קת מתכווננת
+		tube(add, "Buffer", V(0, 0.56, 0.44), V(0, 0.56, 1.25), 0.18, BLACK)
+		rbeam(add, "Stock", V(0, 0.58, 0.75), V(0, 0.56, 1.5), 0.22, 0.28, tan)
+		rbeam(add, "StockLow", V(0, 0.4, 0.85), V(0, 0.14, 1.46), 0.16, 0.13, tan)
+		rbeam(add, "StockPad", V(0, 0.76, 1.52), V(0, 0.02, 1.52), 0.24, 0.12, RUBBER, M.Rubber, V(1, 0, 0))
+	end,
+
+	sniper = function(add)
+		local green = 0x4b5540
+		gunGrip(add, BLACK)
+		rbeam(add, "Body", V(0, 0.62, 0.5), V(0, 0.62, -1.2), 0.25, 0.26, BLACK, M.Metal)
+		rbeam(add, "Chassis", V(0, 0.42, 0.45), V(0, 0.42, -2.2), 0.28, 0.24, green)
+		for _, s in { -1, 1 } do
+			for i = 0, 3 do
+				rbeam(add, "Slot", V(s * 0.138, 0.43, -1.3 - i * 0.22), V(s * 0.138, 0.43, -1.42 - i * 0.22), 0.02, 0.09, 0x0b0c0e)
+			end
+			-- רגליות מקופלות לאורך הקנה
+			tube(add, "Bipod", V(s * 0.13, 0.27, -2.05), V(s * 0.09, 0.3, -3.1), 0.07, STEEL)
+			tube(add, "BipodFoot", V(s * 0.09, 0.3, -3.08), V(s * 0.09, 0.3, -3.2), 0.1, RUBBER, M.Rubber)
+		end
+		add("BipodBase", V(0.32, 0.1, 0.16), C(0, 0.27, -2.05), BLACK, M.Metal)
+		rbeam(add, "Mag", V(0, 0.34, -0.85), V(0, -0.12, -0.88), 0.18, 0.44, BLACK, M.Metal, V(1, 0, 0))
+		add("MagBase", V(0.22, 0.06, 0.48), C(0, -0.14, -0.88), RUBBER)
+		-- קנה כבד עם חריצים ובלם לוע
+		tube(add, "Barrel", V(0, 0.64, -1.18), V(0, 0.64, -4.1), 0.17, GRAPHITE)
+		for i = 0, 4 do
+			local a = math.rad(i * 45)
+			tube(add, "Flute", V(math.cos(a) * 0.08, 0.64 + math.sin(a) * 0.08, -2.3), V(math.cos(a) * 0.08, 0.64 + math.sin(a) * 0.08, -3.8), 0.03, BLACK)
+		end
+		add("Brake", V(0.3, 0.2, 0.34), C(0, 0.64, -4.2), BLACK, M.Metal)
+		for i = 0, 1 do
+			add("BrakeSlot", V(0.31, 0.1, 0.06), C(0, 0.64, -4.13 - i * 0.13), 0x050506)
+		end
+		tube(add, "Bore", V(0, 0.64, -4.34), V(0, 0.64, -4.375), 0.1, 0x050506, M.SmoothPlastic)
+		-- בריח
+		tube(add, "Bolt", V(0.1, 0.62, 0.08), V(0.32, 0.5, 0.14), 0.07, STEEL)
+		add("BoltKnob", V(0.14, 0.14, 0.14), C(0.35, 0.48, 0.15), BLACK, nil, "Ball")
+		add("Port", V(0.02, 0.12, 0.46), C(0.126, 0.64, -0.45), STEEL, M.Metal)
+		-- כוונת טלסקופית
+		rail(add, 0.77, -1.15, 0.4)
+		for _, z in { -0.75, 0 } do
+			add("ScopeRing", V(0.26, 0.3, 0.11), C(0, 0.93, z), BLACK, M.Metal)
+		end
+		tube(add, "Scope", V(0, 1.02, 0.45), V(0, 1.02, -1.15), 0.2, BLACK)
+		tube(add, "ScopeBell", V(0, 1.02, -1.1), V(0, 1.02, -1.65), 0.34, BLACK)
+		tube(add, "ScopeBell", V(0, 1.02, -1), V(0, 1.02, -1.12), 0.27, BLACK)
+		tube(add, "ScopeEye", V(0, 1.02, 0.4), V(0, 1.02, 0.72), 0.29, BLACK)
+		tube(add, "ScopeRim", V(0, 1.02, -1.62), V(0, 1.02, -1.68), 0.36, green)
+		tube(add, "ScopeGlass", V(0, 1.02, -1.66), V(0, 1.02, -1.69), 0.3, 0x4f7fd0, M.Glass)
+		tube(add, "ScopeGlass", V(0, 1.02, 0.7), V(0, 1.02, 0.73), 0.24, 0x35506e, M.Glass)
+		tube(add, "Knob", V(0, 1.08, -0.38), V(0, 1.26, -0.38), 0.17, GRAPHITE)
+		tube(add, "Knob", V(0.08, 1.02, -0.38), V(0.24, 1.02, -0.38), 0.17, GRAPHITE)
+		-- קת עם לחי
+		rbeam(add, "Stock", V(0, 0.5, 0.42), V(0, 0.52, 1.72), 0.2, 0.22, green)
+		rbeam(add, "StockLow", V(0, 0.32, 0.7), V(0, 0.02, 1.68), 0.17, 0.16, green)
+		rbeam(add, "Cheek", V(0, 0.7, 0.75), V(0, 0.7, 1.4), 0.2, 0.16, BLACK, M.Rubber)
+		rbeam(add, "StockPad", V(0, 0.74, 1.76), V(0, -0.14, 1.76), 0.24, 0.13, RUBBER, M.Rubber, V(1, 0, 0))
 	end,
 }
+
+-- הלוע, מקום פליטת התרמיל והיד השנייה. hold: זווית הנשק ביד
+local GUN = {
+	bat = { hold = 55 },
+	pistol = { muzzle = V(0, 0.53, -1.15), eject = V(0.14, 0.58, -0.3) },
+	smg = { muzzle = V(0, 0.56, -2.08), eject = V(0.16, 0.6, -0.45), left = V(0, 0.2, -1.42) },
+	shotgun = { muzzle = V(0, 0.64, -3.18), eject = V(0.15, 0.58, -0.45), left = V(0, 0.3, -1.45) },
+	rifle = { muzzle = V(0, 0.6, -3.3), eject = V(0.15, 0.62, -0.5), left = V(0, 0.2, -1.66) },
+	sniper = { muzzle = V(0, 0.64, -4.4), eject = V(0.15, 0.64, -0.45), left = V(0, 0.28, -1.4) },
+}
+function B.gun(parent, id)
+	local tool, at = B.tool(parent, id, "weapon", B.weapons[id]), GUN[id]
+	tool:SetAttribute("Weapon", id)
+	local handle = tool:FindFirstChild("Handle")
+	-- הידית מסובבת בדגם, לכן מיישרים את האחיזה כדי שהקנה יפנה קדימה ולא לצד
+	tool.Grip = (R(at.hold or 0) * handle.CFrame):Inverse()
+	for name, spot in { Muzzle = at.muzzle, Eject = at.eject, LeftHand = at.left } do
+		local mark = Instance.new("Attachment")
+		mark.Name = name
+		mark.CFrame = handle.CFrame:Inverse() * C(spot)
+		mark.Parent = handle
+	end
+	return tool
+end
 
 return B

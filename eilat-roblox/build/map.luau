@@ -499,15 +499,20 @@ return function(workspace)
 	box(arms, "Counter", -62, -24, 0.5, 3.8, -38, -35.5, 0x7a5a38, M.WoodPlanks)
 	box(arms, "CounterTop", -62.4, -23.6, 3.8, 4.1, -38.4, -35, 0x2b2620, M.Wood)
 	box(arms, "Rack", -62, -24, 4.5, 11.5, -45, -44.6, 0xd8c09a, M.Wood)
-	for i, id in { "bat", "pistol", "smg", "rifle" } do
-		local x = -57.5 + (i - 1) * 9.7
+	box(arms, "RackFrame", -62.4, -23.6, 11.5, 11.8, -45, -44.4, 0x2b2620, M.Wood)
+	box(arms, "RackShelf", -62, -24, 7.9, 8.05, -44.6, -44.1, 0x2b2620, M.Wood)
+	box(arms, "RackLight", -61, -25, 11.35, 11.5, -44.4, -44.2, 0xfff0d0, M.Neon, { collide = false, shadow = false })
+	-- שלושה טורים בשתי שורות, לפי סדר השלטים על הדלפק
+	for i, id in { "bat", "pistol", "smg", "shotgun", "rifle", "sniper" } do
+		local at = C(-55.5 + math.floor((i - 1) / 2) * 12.8, i % 2 == 1 and 9.5 or 5.9, -44)
 		local show = folder(arms, "Display_" .. id, "Model")
 		B.weapons[id](function(name, size, offset, color, material, shape)
 			local s = 1.5
-			part(show, name, size * s, C(x + 0.8, 8, -44) * R(0, 90) * (C(offset.Position * s) * offset.Rotation), color, material, { shape = shape, collide = false })
+			part(show, name, size * s, at * R(0, 90) * (C(offset.Position * s) * offset.Rotation), color, material, { shape = shape ~= "Wedge" and shape or nil, wedge = shape == "Wedge", collide = false, shadow = false })
 		end)
-		local tag = part(arms, "Tag", V(5, 0.3, 2), C(x, 4.25, -36.4), 0xffc83d)
+		local tag = part(arms, "Tag", V(4.6, 0.3, 2), C(-59 + (i - 1) * 6.4, 4.25, -36.4), 0xffc83d)
 		B.priceTag(tag, 1.9)
+		tag.PriceTag.MaxDistance, tag.PriceTag.PriceLabel.TextSize = 32, 14
 		B.prompt(tag, "weapon", id)
 	end
 

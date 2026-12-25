@@ -90,7 +90,7 @@ local isa = {
 	Frame = { "GuiObject" }, ImageLabel = { "GuiObject" }, ScrollingFrame = { "GuiObject" },
 }
 local signals = { "AttributeChanged", "Activated", "Deactivated", "Equipped", "Unequipped", "Destroying", "ChildAdded",
-	"InputBegan", "InputChanged", "InputEnded", "Died", "Seated", "CharacterAdded", "CharacterAppearanceLoaded", "PlayerAdded", "PlayerRemoving",
+	"ChildRemoved", "InputBegan", "InputChanged", "InputEnded", "Died", "Seated", "CharacterAdded", "CharacterAppearanceLoaded", "PlayerAdded", "PlayerRemoving",
 	"PromptTriggered", "RenderStepped", "Heartbeat", "OnServerEvent", "OnClientEvent" }
 local M, meta = {}, {}
 local function new(class, realInstance)
@@ -247,6 +247,13 @@ function M:Sit(humanoid) -- Seat:Sit
 	humanoid.SeatPart = self
 	humanoid.Seated:Fire(true, self)
 end
+function M:Emit() end
+function M:PreloadAsync() end
+function M:IsDescendantOf(other)
+	local n = self.Parent
+	while n and n ~= other do n = n.Parent end
+	return n ~= nil
+end
 function M:Play() self._p.IsPlaying = true end
 function M:Stop() self._p.IsPlaying = false end
 function M:EquipTool(tool) -- Humanoid
@@ -266,6 +273,9 @@ local function convert(r)
 		o._p.Position = r.CFrame.Position
 		o._p.AssemblyLinearVelocity, o._p.AssemblyAngularVelocity = roblox.Vector3.new(0, 0, 0), roblox.Vector3.new(0, 0, 0)
 	end
+	if r:IsA("Attachment") then
+		o._p.WorldCFrame, o._p.WorldPosition = r.CFrame, r.CFrame.Position
+	end
 	for k, v in r:GetAttributes() do o._a[k] = v end
 	for _, c in r:GetChildren() do convert(c).Parent = o end
 	if r.ClassName == "Model" and r.PrimaryPart then
@@ -279,7 +289,7 @@ local services = {}
 for _, name in { "Lighting", "Workspace", "ReplicatedStorage", "ServerStorage", "Teams", "ServerScriptService" } do
 	services[name] = convert(real:GetService(name))
 end
-for _, name in { "Players", "ProximityPromptService", "PhysicsService", "RunService", "UserInputService", "TweenService", "Debris", "TextService", "DataStoreService", "StarterGui" } do
+for _, name in { "Players", "ProximityPromptService", "PhysicsService", "RunService", "UserInputService", "TweenService", "Debris", "TextService", "DataStoreService", "StarterGui", "ContentProvider" } do
 	services[name] = new(name)
 end
 local coreShown
@@ -763,7 +773,7 @@ local wallet = guest:GetAttribute("Money")
 use(guest, promptFor("weapon", "pistol"))
 local gun = equip(guest, "אקדח")
 check("קניית אקדח", gun ~= nil and guest:GetAttribute("Money") == wallet - 1000)
-rayHit = { Position = admin.Character.Head.Position, Instance = admin.Character.Head }
+rayHit = { Position = admin.Character.Head.Position, Instance = admin.Character.UpperTorso }
 gun.Activated:Fire()
 advance(0.5)
 check("ירייה פוגעת ומורידה כדור", admin.Character.Humanoid.Health == 78 and gun:GetAttribute("Ammo") == 11)
@@ -780,6 +790,83 @@ check("אפשר להרוג", admin.Character.Humanoid.Health == 0)
 advance(6)
 check("חוזרים לחיים אחרי 5 שניות", admin.Character ~= before and admin.Character.Humanoid.Health == 100)
 check("עם נשק ביד התעודה נסגרת", ui(guest, "Card").Visible == false)
+do -- הנשקים החדשים
+	local function near(d) return { Position = admin.Character.Head.Position + roblox.Vector3.new(d or 0, 0, 0), Instance = admin.Character.Head } end
+	local target = admin.Character.Humanoid
+	local function shoot(tool, aiming)
+		target.Health = 100
+		advance(2)
+		shared.Shoot.OnServerEvent:Fire(guest, admin.Character.Head.Position, aiming)
+		return 100 - target.Health
+	end
+	rayHit = near()
+	check("פגיעה בראש חזקה יותר", shoot(gun) == 35)
+	admin:SetAttribute("Helmet", true)
+	check("קסדה מגינה על הראש", shoot(gun) == 22)
+	admin:SetAttribute("Helmet", nil)
+	rayHit = { Position = guest.Character.Head.Position + roblox.Vector3.new(0, 0, 250), Instance = admin.Character.UpperTorso }
+	check("מרחוק הנזק יורד לחצי", shoot(gun) == 11)
+	check("מופיע מספר נזק", workspace.Terrain:FindFirstChild("Damage") ~= nil)
+	-- כוונת, זום וריצה
+	services.RunService.RenderStepped:Fire(1 / 60)
+	check("כוונת על המסך כשהנשק ביד", ui(guest, "Crosshair").Visible and services.UserInputService.MouseIconEnabled == false)
+	local input = services.UserInputService
+	input.InputBegan:Fire({ UserInputType = roblox.Enum.UserInputType.MouseButton2, KeyCode = roblox.Enum.KeyCode.Unknown }, false)
+	for _ = 1, 60 do services.RunService.RenderStepped:Fire(1 / 60) end
+	check("קליק ימני עושה זום", math.abs(workspace.CurrentCamera.FieldOfView - Config.Weapons.pistol.Zoom) < 1)
+	input.InputEnded:Fire({ UserInputType = roblox.Enum.UserInputType.MouseButton2, KeyCode = roblox.Enum.KeyCode.Unknown })
+	for _ = 1, 90 do services.RunService.RenderStepped:Fire(1 / 60) end
+	check("ומשחררים והזום חוזר", workspace.CurrentCamera.FieldOfView == 70)
+	local shift = { UserInputType = roblox.Enum.UserInputType.Keyboard, KeyCode = roblox.Enum.KeyCode.LeftShift }
+	local me = guest.Character.Humanoid
+	me.WalkSpeed = 16
+	input.InputBegan:Fire(shift, false)
+	check("רצים עם Shift", me.WalkSpeed == Config.RunSpeed)
+	input.InputEnded:Fire(shift)
+	check("ועוצרים", me.WalkSpeed == 16)
+	me.WalkSpeed = 0
+	input.InputBegan:Fire(shift, false)
+	check("אזוק או קפוא לא יכול לרוץ", me.WalkSpeed == 0)
+	input.InputEnded:Fire(shift)
+	me.WalkSpeed = 16
+	-- רובה ציד וצלפים: נותנים זמנית דרך אותו כלי
+	for id, want in { shotgun = 88, sniper = 70, smg = 13, rifle = 24 } do
+		gun:SetAttribute("Weapon", id)
+		gun:SetAttribute("Ammo", 5)
+		rayHit = { Position = guest.Character.Head.Position + roblox.Vector3.new(3, 0, 0), Instance = admin.Character.UpperTorso, Normal = roblox.Vector3.new(0, 0, 1) }
+		check("נזק של " .. id, shoot(gun) == want and gun:GetAttribute("Ammo") == 4)
+	end
+	gun:SetAttribute("Weapon", "pistol")
+	gun:SetAttribute("Ammo", 12)
+	-- פגיעה בקיר לא מורידה חיים ומשאירה חור
+	rayHit = { Position = roblox.Vector3.new(0, 5, 0), Instance = workspace.Map, Normal = roblox.Vector3.new(0, 0, 1) }
+	check("קיר עוצר כדור", shoot(gun) == 0)
+	-- הרג מופיע אצל כולם
+	rayHit = near()
+	target.Health = 5
+	advance(1)
+	shared.Shoot.OnServerEvent:Fire(guest, admin.Character.Head.Position)
+	check("הודעת הרג אצל שניהם", ui(guest, "Kill") ~= nil and ui(admin, "Kill") ~= nil)
+	check("הנפגע רואה מאיפה ירו", ui(admin, "KillFeed") ~= nil and target.Health == 0)
+	services.RunService.RenderStepped:Fire(1 / 60)
+	snap(admin, "gun_hurt")
+	advance(8)
+	shared.Shoot.OnServerEvent:Fire(guest, "reload")
+	advance(3)
+	services.UserInputService.InputEnded:Fire(shift)
+	-- כל נשק: לוע, אחיזה ישרה, קול ופרטים
+	for id, info in Config.Weapons do
+		local template = real:GetService("ServerStorage").Tools:FindFirstChild(id)
+		local handle = template and template:FindFirstChild("Handle")
+		local n = template and #template:GetChildren() or 0
+		check("הנשק " .. id .. " שלם (" .. n .. " חלקים)", handle ~= nil and n < 200 and (info.Melee or handle:FindFirstChild("Muzzle") ~= nil) and Config.WeaponSounds[id] ~= nil
+			and workspace.Map:FindFirstChild("Display_" .. id, true) ~= nil)
+		if handle and not info.Melee then -- הקנה פונה קדימה ביד: האחיזה מבטלת את הסיבוב של הידית
+			local way = template.Grip:Inverse() * handle:FindFirstChild("Muzzle").CFrame.Position
+			check("הקנה של " .. id .. " פונה קדימה", way.Z < -1 and math.abs(way.X) < 0.05 and math.abs(way.Y) < 0.7)
+		end
+	end
+end
 snap(guest, "gun")
 rayHit = nil
 
