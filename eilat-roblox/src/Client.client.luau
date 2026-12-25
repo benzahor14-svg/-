@@ -421,6 +421,7 @@ end
 
 local adminWindow, adminList = listWindow("Admin", "פאנל אדמין", 480, 460)
 local refreshAdmin
+local gift = Config.AdminMoney.Quick[1] -- הסכום שהאדמין בחר
 function refreshAdmin()
 	clear(adminList)
 	local raining = workspace:GetAttribute("Rain") == true
@@ -429,8 +430,31 @@ function refreshAdmin()
 		task.wait(0.2)
 		refreshAdmin()
 	end)
+	-- כמה כסף להוסיף: בוחרים סכום מוכן או כותבים
+	local money = frame(adminList, 0, 0, 430, 96, WHITE, 10)
+	text(money, 150, 8, 268, 36, "כמה כסף להוסיף?", 17, INK)
+	local amountBox = make("TextBox", {
+		Name = "Amount", Parent = money, Position = UDim2.fromOffset(10, 8), Size = UDim2.fromOffset(150, 36),
+		BackgroundColor3 = SAND, BorderSizePixel = 0, Text = tostring(gift), PlaceholderText = "סכום", ClearTextOnFocus = false,
+		TextSize = 19, TextColor3 = INK, Font = Enum.Font.GothamBold,
+	}, { corner(8) })
+	amountBox:GetPropertyChangedSignal("Text"):Connect(function()
+		gift = tonumber((string.gsub(amountBox.Text, "[^%d]", ""))) or 0
+	end)
+	for i, amount in Config.AdminMoney.Quick do
+		button(money, 10 + (i - 1) * 138, 52, 132, 36, "₪" .. amount, SEA_DARK, function()
+			amountBox.Text = tostring(amount)
+		end)
+	end
 	for _, other in Players:GetPlayers() do
-		local row = frame(adminList, 0, 0, 430, 58, WHITE, 10)
+		local row = frame(adminList, 0, 0, 430, 104, WHITE, 10)
+		local balance = text(row, 170, 60, 248, 32, "₪" .. tostring(other:GetAttribute("Money") or 0), 19, SEA_DARK)
+		button(row, 10, 55, 150, 40, "להוסיף כסף", CORAL, function()
+			if ask("giveMoney", { userId = other.UserId, amount = gift }).ok then
+				task.wait(0.2)
+				balance.Text = "₪" .. tostring(other:GetAttribute("Money") or 0)
+			end
+		end)
 		local isPolice = other:GetAttribute("IsPolice") == true
 		text(row, 170, 6, 248, 26, tostring(other:GetAttribute("RpName") or "עוד בלי תעודה"), 17, INK)
 		text(row, 170, 30, 248, 22, "@" .. other.Name, 13, GREY, "Right", true)

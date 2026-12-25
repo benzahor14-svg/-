@@ -840,6 +840,33 @@ function actions.setPolice(player, payload)
 	return { ok = true }
 end
 
+-- אדמין מוסיף כסף לשחקן (גם לעצמו)
+function actions.giveMoney(player, payload)
+	local target = targetFrom(payload)
+	if not isAdmin(player) or not target or not profiles[target] then
+		return { ok = false, message = "אין הרשאה" }
+	end
+	local amount, limits = payload.amount, Config.AdminMoney
+	if type(amount) ~= "number" or amount % 1 ~= 0 or amount < 1 or amount > limits.MaxGift then
+		return { ok = false, message = "הסכום צריך להיות בין 1 ל-" .. limits.MaxGift }
+	end
+	local data = profiles[target]
+	amount = math.min(amount, limits.MaxBalance - data.money)
+	if amount < 1 then
+		return { ok = false, message = "לשחקן כבר יש את הסכום המקסימלי" }
+	end
+	data.money += amount
+	addTo(data.log, { text = "כסף מההנהלה", amount = amount, at = os.time() }, 20)
+	dirty[target] = true
+	publish(target)
+	if target ~= player then
+		notify(target, "קיבלת ₪" .. amount .. " מההנהלה")
+	end
+	Push:FireClient(target, "phone")
+	print("[אילת] " .. player.Name .. " הוסיף ₪" .. amount .. " ל-" .. target.Name)
+	return { ok = true, message = "הוספת ₪" .. amount .. " ל-" .. target.Name }
+end
+
 local weatherLeft = 0
 local function setRain(on)
 	workspace:SetAttribute("Rain", on)

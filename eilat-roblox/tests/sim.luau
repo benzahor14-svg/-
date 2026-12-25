@@ -767,6 +767,21 @@ r = shared.Request.OnServerInvoke(guest, "setPolice", { userId = 2, value = true
 check("מי שלא אדמין לא יכול למנות שוטר", r.ok == false and guest:GetAttribute("IsPolice") == false)
 press(admin, "Status", "פאנל אדמין")
 snap(admin, "admin")
+do -- אדמין מוסיף כסף
+	local function give(p, id, amount) return shared.Request.OnServerInvoke(p, "giveMoney", { userId = id, amount = amount }).ok end
+	local had = guest:GetAttribute("Money")
+	check("מי שלא אדמין לא יכול להוסיף כסף", not give(guest, 2, 1000) and guest:GetAttribute("Money") == had)
+	local refused = true
+	for _, bad in { 0, -500, 1.5, 0 / 0, math.huge, "1000", Config.AdminMoney.MaxGift + 1 } do refused = refused and not give(admin, 2, bad) end
+	advance(1.1)
+	check("סכום לא תקין נדחה", refused and not give(admin, 999, 10) and guest:GetAttribute("Money") == had)
+	check("אדמין מוסיף כסף לשחקן", give(admin, 2, 2500) and guest:GetAttribute("Money") == had + 2500)
+	local mine = admin:GetAttribute("Money")
+	ui(admin, "Amount").Text = "7,000"
+	press(admin, "Admin", "להוסיף כסף")
+	advance(0.3)
+	check("הכפתור בפאנל מוסיף את הסכום שנכתב", admin:GetAttribute("Money") + guest:GetAttribute("Money") == mine + had + 2500 + 7000)
+end
 shared.Request.OnServerInvoke(admin, "setPolice", { userId = 1, value = true })
 check("אדמין ממנה שוטר, והוא מקבל אזיקים", admin:GetAttribute("IsPolice") and admin.Backpack:FindFirstChild("אזיקים"))
 r = shared.Request.OnServerInvoke(guest, "spawnVehicle", { id = "policecar" })
