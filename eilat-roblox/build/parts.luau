@@ -105,109 +105,291 @@ local function R(x, y, z)
 end
 B.R = R
 
-local function wheel(add, z, d, w, rim)
-	add("Tire", V(w, d, d), C(0, d / 2, z), 0x17181b, M.Rubber, "Cylinder")
-	add("Rim", V(w + 0.06, d * 0.62, d * 0.62), C(0, d / 2, z), rim, M.Metal, "Cylinder")
-	add("Hub", V(w + 0.3, d * 0.2, d * 0.2), C(0, d / 2, z), 0x33363c, M.Metal, "Cylinder")
+-- CFrame.lookAt של Lune 0.10 מחזיר סיבוב הפוך (transposed), לכן מחשבים לבד
+function B.lookAt(from, to)
+	local look = (to - from).Unit
+	local right = look:Cross(V(0, 1, 0)).Unit
+	local up = right:Cross(look)
+	return CFrame.new(from.X, from.Y, from.Z,
+		right.X, up.X, -look.X, right.Y, up.Y, -look.Y, right.Z, up.Z, -look.Z)
 end
 
-local function kick(add, o)
-	local w = o.wheel
-	wheel(add, -2.5, w, o.tire, o.rim)
-	wheel(add, 2.4, w, o.tire, o.rim)
-	add("Deck", V(o.width, 0.35, 3.5), C(0, 1, 0.1), o.body, M.Metal)
-	add("Grip", V(o.width - 0.15, 0.06, 3.3), C(0, 1.2, 0.1), 0x202226, M.Fabric)
-	add("Stripe", V(o.width + 0.05, 0.1, 3.3), C(0, 1, 0.1), o.accent, M.Neon)
-	add("RearGuard", V(o.tire + 0.25, 0.12, 1.4), C(0, w + 0.12, 2.3) * R(8), o.body)
-	add("FrontGuard", V(o.tire + 0.2, 0.12, 1.1), C(0, w + 0.12, -2.55), o.accent)
-	add("Neck", V(0.4, 0.4, 1.1), C(0, 1.3, -1.9) * R(35), o.body, M.Metal)
-	add("Stem", V(0.32, 3.6, 0.32), C(0, 2.95, -2.05) * R(10), o.stem, M.Metal)
-	add("Bar", V(2.3, 0.18, 0.18), C(0, 4.75, -1.74), 0x202226, M.Metal)
-	add("GripL", V(0.5, 0.26, 0.26), C(-1.05, 4.75, -1.74), o.accent, M.Rubber)
-	add("GripR", V(0.5, 0.26, 0.26), C(1.05, 4.75, -1.74), o.accent, M.Rubber)
-	add("Screen", V(0.6, 0.1, 0.4), C(0, 4.92, -1.76) * R(25), 0x6ff0ff, M.Neon)
-	add("Lamp", V(0.45, 0.45, 0.2), C(0, 3.5, -2.4), 0xfff6d6, M.Neon)
-	add("TailLamp", V(0.5, 0.15, 0.1), C(0, 1.05, 1.92), 0xff2b2b, M.Neon)
-	if o.springs then
-		for _, x in { -0.45, 0.45 } do
-			add("SpringF", V(0.9, 0.24, 0.24), C(x, 1.5, -2.35) * R(0, 0, 90), o.accent, M.Metal, "Cylinder")
-			add("ArmF", V(0.14, 0.2, 1.1), C(x, 1, -2.1) * R(-15), o.stem, M.Metal)
-			add("ArmR", V(0.14, 0.2, 1.2), C(x, 1, 2) * R(8), o.stem, M.Metal)
+-- קורה בין שתי נקודות (עוזר לבנות שלדות, מזלגות וזרועות)
+local function beam(add, name, a, b, w, h, color, material, round)
+	local cf = B.lookAt((a + b) / 2, b)
+	local len = (b - a).Magnitude
+	if round then
+		add(name, V(len, w, h), cf * R(0, 90), color, material or M.Metal, "Cylinder")
+	else
+		add(name, V(w, h, len), cf, color, material or M.SmoothPlastic)
+	end
+end
+
+-- גלגל: צמיג, חישוק, חישורים ודיסק בלם
+local function wheel(add, x, z, d, w, o)
+	o = o or {}
+	local c = C(x, d / 2, z)
+	add("Tire", V(w, d, d), c, 0x17181b, M.Rubber, "Cylinder")
+	add("RimEdge", V(w + 0.04, d * 0.74, d * 0.74), c, o.edge or 0x9aa0a8, M.Metal, "Cylinder")
+	add("RimWell", V(w + 0.07, d * 0.66, d * 0.66), c, 0x25272c, M.Metal, "Cylinder")
+	for i = 1, o.spokes or 3 do
+		add("Spoke", V(w + 0.1, d * 0.68, o.spokeWidth or 0.12), c * R(i * 180 / (o.spokes or 3)), o.spoke or 0x9aa0a8, M.Metal)
+	end
+	add("Disc", V(w + 0.13, d * 0.36, d * 0.36), c, 0xc3c8ce, M.Metal, "Cylinder")
+	add("Hub", V(w + 0.24, d * 0.15, d * 0.15), c, 0x17181b, M.Metal, "Cylinder")
+	if o.knobs then
+		for i = 0, 15 do
+			add("Knob", V(w + 0.08, 0.13, 0.17), c * R(i * 22.5) * C(0, d / 2, 0), 0x17181b, M.Rubber)
 		end
 	end
 end
 
-local function dirt(add)
-	wheel(add, -2.6, 2.4, 0.4, 0xd8a531)
-	wheel(add, 2.5, 2.4, 0.45, 0xd8a531)
-	add("Battery", V(0.75, 1.5, 1.5), C(0, 2.1, -0.2) * R(-12), 0x22252b, M.Metal)
-	add("FrameTop", V(0.5, 0.25, 2.6), C(0, 2.95, -0.4) * R(-10), 0x1c8f6d, M.Metal)
-	add("FrameL", V(0.12, 0.25, 2.4), C(-0.42, 2.1, -0.1) * R(-35), 0x1c8f6d, M.Metal)
-	add("FrameR", V(0.12, 0.25, 2.4), C(0.42, 2.1, -0.1) * R(-35), 0x1c8f6d, M.Metal)
-	add("Motor", V(0.8, 0.9, 0.9), C(0, 1.35, 0.7), 0x8b9096, M.Metal, "Cylinder")
-	add("Swing", V(0.65, 0.22, 2.1), C(0, 1.3, 1.6), 0xb9bec4, M.Metal)
-	add("Saddle", V(0.75, 0.35, 2.5), C(0, 3, 1.3) * R(5), 0x17181b, M.Fabric)
-	add("Tail", V(0.6, 0.12, 1.5), C(0, 3.1, 2.7) * R(14), 0xe9ecef)
-	add("ForkL", V(0.16, 2.8, 0.16), C(-0.34, 2.45, -2.2) * R(18), 0xd8a531, M.Metal)
-	add("ForkR", V(0.16, 2.8, 0.16), C(0.34, 2.45, -2.2) * R(18), 0xd8a531, M.Metal)
-	add("Fender", V(0.5, 0.1, 1.8), C(0, 2.65, -2.7) * R(-8), 0xe9ecef)
-	add("Plate", V(0.8, 0.8, 0.12), C(0, 3.5, -2.1) * R(18), 0xe9ecef)
-	add("Lamp", V(0.4, 0.35, 0.1), C(0, 3.5, -2.2) * R(18), 0xfff6d6, M.Neon)
-	add("Bar", V(2.4, 0.16, 0.16), C(0, 4.05, -1.7), 0x202226, M.Metal)
-	add("TailLamp", V(0.4, 0.12, 0.08), C(0, 3.2, 3.45), 0xff2b2b, M.Neon)
-end
-
-local function maxi(add, o)
-	wheel(add, -3, 2, 0.6, 0x8b9096)
-	wheel(add, 2.7, 2, 0.75, 0x8b9096)
-	add("Floor", V(1.5, 0.5, 2.2), C(0, 1.15, -0.4), 0x26282d)
-	add("Tunnel", V(0.6, 0.6, 1.8), C(0, 1.65, -0.5), o.body)
-	add("Rear", V(1.5, 1.2, 3), C(0, 1.95, 1.9) * R(6), o.body, M.SmoothPlastic)
-	add("RearAccent", V(1.56, 0.2, 2.8), C(0, 1.9, 1.9) * R(6), o.accent)
-	add("Saddle", V(1.3, 0.4, 1.7), C(0, 2.75, 0.9), 0x17181b, M.Fabric)
-	add("SaddleBack", V(1.25, 0.4, 1.5), C(0, 3, 2.4) * R(4), 0x17181b, M.Fabric)
-	add("Shield", V(1.55, 2, 0.6), C(0, 2.3, -1.8) * R(18), o.body)
-	add("Nose", V(1.3, 1.1, 1.2), C(0, 2.75, -2.4) * R(20), o.body)
-	add("NoseAccent", V(1.34, 0.18, 1.2), C(0, 2.45, -2.5) * R(20), o.accent)
-	add("LampL", V(0.45, 0.2, 0.12), C(-0.4, 2.75, -3.02) * R(20, 12), 0xfff6d6, M.Neon)
-	add("LampR", V(0.45, 0.2, 0.12), C(0.4, 2.75, -3.02) * R(20, -12), 0xfff6d6, M.Neon)
-	add("Fender", V(0.8, 0.15, 1.9), C(0, 2.1, -3), o.body)
-	add("Forks", V(0.85, 1.3, 0.25), C(0, 1.5, -2.75) * R(18), 0x33363c, M.Metal)
-	add("Windshield", V(1.3, 1.4, 0.08), C(0, 4, -2) * R(28), 0x9fd8e8, M.Glass, nil, 0.45)
-	add("Bar", V(2.3, 0.18, 0.18), C(0, 3.65, -1.35), 0x202226, M.Metal)
-	add("MirrorL", V(0.45, 0.3, 0.08), C(-1.1, 4.2, -1.6), 0x202226)
-	add("MirrorR", V(0.45, 0.3, 0.08), C(1.1, 4.2, -1.6), 0x202226)
-	add("Exhaust", V(1.7, 0.4, 0.4), C(0.85, 1.25, 2.6) * R(0, 90, 0), 0x6c7178, M.Metal, "Cylinder")
-	add("TailLamp", V(1.1, 0.16, 0.1), C(0, 2.3, 3.45), 0xff2b2b, M.Neon)
-	if o.police then
-		add("Box", V(1.4, 1, 1), C(0, 3.6, 3.3), 0xf2f4f7)
-		add("SirenBlue", V(0.6, 0.35, 0.4), C(-0.35, 4.28, 3.3), 0x2a6bff, M.Neon)
-		add("SirenRed", V(0.6, 0.35, 0.4), C(0.35, 4.28, 3.3), 0xff2b2b, M.Neon)
+-- כידון משותף לכל הדו-גלגליים
+local function handlebar(add, y, z, half, grip)
+	beam(add, "Bar", V(-half, y, z), V(half, y, z), 0.14, 0.14, 0x202226, M.Metal, true)
+	for _, s in { -1, 1 } do
+		beam(add, "Grip", V(s * (half - 0.5), y, z), V(s * (half + 0.03), y, z), 0.23, 0.23, grip, M.Rubber, true)
+		beam(add, "Lever", V(s * (half - 0.65), y - 0.02, z - 0.12), V(s * (half - 0.08), y - 0.05, z - 0.28), 0.06, 0.06, 0x9aa0a8)
 	end
 end
 
+local function kick(add, o)
+	local w, r = o.wheel, o.wheel / 2
+	wheel(add, 0, -2.75, w, o.tire, { edge = o.rim, spokes = 3 })
+	wheel(add, 0, 2.75, w, o.tire, { edge = o.rim, spokes = 3 })
+	local hw = o.width / 2
+	-- סיפון עם גוף סוללה, פסי אחיזה ותאורה צדדית
+	add("Battery", V(o.width - 0.1, 0.42, 3.3), C(0, 0.92, 0.15), o.body, M.Metal)
+	add("Deck", V(o.width + 0.08, 0.1, 3.5), C(0, 1.16, 0.15), 0x2b2e34, M.DiamondPlate)
+	for i = -1, 1 do
+		add("GripLine", V(o.width * 0.22, 0.03, 2.9), C(i * o.width * 0.29, 1.22, 0.2), i == 0 and o.accent or 0x17181b, M.Fabric)
+	end
+	for _, s in { -1, 1 } do
+		add("SideLight", V(0.05, 0.08, 2.6), C(s * hw, 0.98, 0.15), o.glow, M.Neon)
+		-- זרועות מתלה
+		beam(add, "ArmFront", V(s * (o.tire / 2 + 0.16), 0.95, -1.4), V(s * (o.tire / 2 + 0.16), r, -2.75), 0.14, 0.32, o.arm, M.Metal)
+		beam(add, "ArmRear", V(s * (o.tire / 2 + 0.16), 0.95, 1.7), V(s * (o.tire / 2 + 0.16), r, 2.75), 0.14, 0.32, o.arm, M.Metal)
+		add("Pivot", V(0.2, 0.34, 0.34), C(s * (o.tire / 2 + 0.18), 0.95, -1.4), 0x17181b, M.Metal, "Cylinder")
+		add("Pivot", V(0.2, 0.34, 0.34), C(s * (o.tire / 2 + 0.18), 0.95, 1.7), 0x17181b, M.Metal, "Cylinder")
+	end
+	-- צוואר משופע ומשענת רגל אחורית
+	beam(add, "Neck", V(0, 1.05, -1.1), V(0, 2, -2.1), o.width * 0.6, 0.5, o.body, M.Metal)
+	beam(add, "NeckTrim", V(0, 1.38, -1.12), V(0, 2.2, -1.95), o.width * 0.3, 0.12, o.accent)
+	beam(add, "Kick", V(0, 1.2, 1.8), V(0, 1.85, 2.55), o.width * 0.8, 0.12, o.body, M.Metal)
+	-- מוט
+	beam(add, "StemBase", V(0, 1.6, -2.15), V(0, 2.5, -2.02), 0.52, 0.52, 0x33363c, M.Metal)
+	beam(add, "Stem", V(0, 2.3, -2.05), V(0, 4.7, -1.62), o.stemWidth, o.stemWidth, o.body, M.Metal, o.roundStem)
+	add("Clamp", V(0.62, 0.22, 0.62), C(0, 2.5, -2.02) * R(10), o.accent, M.Metal)
+	handlebar(add, 4.75, -1.62, 1.2, 0x17181b)
+	add("Screen", V(0.55, 0.08, 0.36), C(0, 4.9, -1.66) * R(25), o.glow, M.Neon)
+	add("Lamp", V(0.42, 0.3, 0.16), C(0, 4.3, -1.93) * R(10), 0xfff6d6, M.Neon)
+	add("TailLamp", V(o.width * 0.6, 0.1, 0.08), C(0, 0.95, 1.86), 0xff2b2b, M.Neon)
+	beam(add, "Stand", V(-hw + 0.1, 0.75, 0.3), V(-hw - 0.35, 0.05, 0.5), 0.1, 0.1, 0x33363c, M.Metal)
+	if o.springs then
+		for _, z in { { -1.75, 1.75, -2.45, 0.75 }, { 1.95, 1.65, 2.55, 0.8 } } do
+			beam(add, "Shock", V(0, z[2], z[1]), V(0, w + 0.05, z[3]), 0.16, 0.16, 0x9aa0a8, M.Metal, true)
+			for i = 1, 4 do
+				local p = V(0, z[2], z[1]):Lerp(V(0, w + 0.05, z[3]), i / 5)
+				add("Coil", V(0.34, 0.07, 0.34), C(p), o.accent, M.Metal)
+			end
+		end
+		add("GuardF", V(o.tire + 0.2, 0.08, 1.3), C(0, w + 0.1, -2.8) * R(6), o.body)
+		add("GuardR", V(o.tire + 0.2, 0.08, 1.4), C(0, w + 0.14, 2.9) * R(-6), o.body)
+	end
+end
+
+local function dirt(add)
+	local frame, dark = 0x2c2f35, 0x17181b
+	wheel(add, 0, -2.85, 2.5, 0.42, { edge = 0x3a3e46, spokes = 9, spokeWidth = 0.035, spoke = 0xc3c8ce, knobs = true })
+	wheel(add, 0, 2.75, 2.5, 0.48, { edge = 0x3a3e46, spokes = 9, spokeWidth = 0.035, spoke = 0xc3c8ce, knobs = true })
+	-- שלדה כפולה סביב הסוללה
+	for _, s in { -1, 1 } do
+		local x = s * 0.42
+		beam(add, "FrameUp", V(x, 3.55, -1.55), V(x, 2.55, 0.05), 0.14, 0.34, frame, M.Metal)
+		beam(add, "FrameMid", V(x, 2.65, 0), V(x, 1.2, 0.75), 0.14, 0.32, frame, M.Metal)
+		beam(add, "FrameDown", V(x, 3.2, -1.5), V(x, 1.3, -0.65), 0.14, 0.26, frame, M.Metal)
+		beam(add, "FrameLow", V(x, 1.25, -0.7), V(x, 1.15, 0.8), 0.14, 0.24, frame, M.Metal)
+		beam(add, "SubFrame", V(x * 0.8, 2.6, 0.2), V(x * 0.7, 3.05, 1.9), 0.1, 0.18, frame, M.Metal)
+		beam(add, "Strut", V(x * 0.8, 1.9, 0.5), V(x * 0.7, 2.95, 1.5), 0.1, 0.14, frame, M.Metal)
+		beam(add, "Swing", V(x, 1.3, 0.85), V(x, 1.25, 2.75), 0.12, 0.3, frame, M.Metal)
+		beam(add, "Fork", V(s * 0.36, 3.65, -1.7), V(s * 0.36, 2.2, -2.35), 0.17, 0.17, 0x9aa0a8, M.Metal, true)
+		beam(add, "ForkLow", V(s * 0.36, 2.4, -2.26), V(s * 0.36, 1.2, -2.85), 0.25, 0.25, dark, M.Metal, true)
+		beam(add, "Peg", V(s * 0.45, 1.15, 0.6), V(s * 0.95, 1.15, 0.6), 0.12, 0.22, 0x9aa0a8, M.Metal)
+	end
+	add("Battery", V(0.66, 1.55, 1.05), C(0, 2.25, -0.55) * R(-12), 0x3b3f47, M.Metal)
+	for i = -1, 1 do
+		add("Rib", V(0.7, 1.4, 0.06), C(0, 2.25, -0.55) * R(-12) * C(0, 0, i * 0.3), dark, M.Metal)
+	end
+	add("Cover", V(0.6, 0.18, 1.2), C(0, 3.2, -0.55) * R(-14), dark)
+	add("CoverStripe", V(0.62, 0.06, 0.7), C(0, 3.3, -0.55) * R(-14), 0x28c7d9, M.Neon)
+	add("Motor", V(0.95, 0.85, 0.85), C(0, 1.3, 0.25), 0x24262b, M.Metal, "Cylinder")
+	add("MotorCap", V(1.02, 0.45, 0.45), C(0, 1.3, 0.25), 0x9aa0a8, M.Metal, "Cylinder")
+	beam(add, "ShockRear", V(0, 2.4, 0.5), V(0, 1.45, 1.2), 0.18, 0.18, 0x9aa0a8, M.Metal, true)
+	for i = 1, 5 do
+		add("Coil", V(0.4, 0.08, 0.4), C(V(0, 2.4, 0.5):Lerp(V(0, 1.45, 1.2), i / 6)) * R(-36), 0x28c7d9, M.Metal)
+	end
+	beam(add, "Chain", V(0.52, 1.5, 0.4), V(0.4, 1.5, 2.7), 0.06, 0.07, 0xc9a24a)
+	beam(add, "ChainLow", V(0.52, 1.05, 0.4), V(0.4, 1, 2.7), 0.06, 0.07, 0xc9a24a)
+	-- מושב דק שעולה לאחור
+	beam(add, "Saddle", V(0, 2.95, 0.1), V(0, 3.05, 1.5), 0.62, 0.28, dark, M.Fabric)
+	beam(add, "SaddleBack", V(0, 3.04, 1.4), V(0, 3.3, 2.5), 0.56, 0.24, dark, M.Fabric)
+	beam(add, "Tail", V(0, 3.25, 2.4), V(0, 3.45, 3.4), 0.42, 0.07, dark)
+	beam(add, "RearGuard", V(0, 1.9, 1.35), V(0, 2.75, 1.85), 0.5, 0.08, dark)
+	add("TailLamp", V(0.36, 0.1, 0.08), C(0, 3.22, 2.9), 0xff2b2b, M.Neon)
+	add("FrontGuard", V(0.46, 0.08, 1.5), C(0, 2.72, -2.85) * R(-6), dark)
+	add("Yoke", V(1, 0.14, 0.4), C(0, 3.62, -1.72) * R(24), frame, M.Metal)
+	add("Lamp", V(0.5, 0.36, 0.16), C(0, 3.35, -2.08) * R(20), 0xfff6d6, M.Neon)
+	beam(add, "Riser", V(0, 3.65, -1.7), V(0, 4.1, -1.55), 0.3, 0.16, 0x9aa0a8, M.Metal)
+	handlebar(add, 4.15, -1.52, 1.25, 0x6c7178)
+	beam(add, "Stand", V(-0.45, 1.1, 0.7), V(-0.85, 0.05, 0.9), 0.1, 0.1, 0x33363c, M.Metal)
+end
+
+local function maxi(add, o)
+	local dark = 0x1f2126
+	wheel(add, 0, -3.05, 2.1, 0.6, { spokes = 5, spokeWidth = 0.13, spoke = 0x3a3e46 })
+	wheel(add, 0, 2.75, 2.1, 0.75, { spokes = 5, spokeWidth = 0.13, spoke = 0x3a3e46 })
+	-- מרכז: מדרסים, מנהרה ומנוע
+	add("Floor", V(1.7, 0.3, 2.3), C(0, 1, -0.35), dark)
+	add("Tunnel", V(0.8, 1.2, 2.2), C(0, 1.7, -0.35), dark)
+	add("Engine", V(1.1, 0.8, 1.6), C(0, 1.1, 1.3), 0x3a3e46, M.Metal)
+	add("Gearbox", V(1.2, 0.6, 0.6), C(0, 1.1, 1.6), 0x8b9096, M.Metal, "Cylinder")
+	for _, s in { -1, 1 } do
+		beam(add, "SkirtLow", V(s * 0.78, 0.95, -1.4), V(s * 0.72, 0.85, 1.1), 0.14, 0.3, o.body)
+		beam(add, "SidePanel", V(s * 0.72, 1.75, -1.5), V(s * 0.68, 1.95, 1.4), 0.16, 0.8, dark)
+		-- זנב שמתחדד כלפי מעלה
+		beam(add, "TailSide", V(s * 0.62, 2.3, 0.7), V(s * 0.4, 2.85, 3.3), 0.3, 0.62, o.body)
+		beam(add, "TailTrim", V(s * 0.79, 2.18, 0.8), V(s * 0.55, 2.65, 3.2), 0.05, 0.12, o.accent)
+		-- מגן קדמי
+		beam(add, "Cheek", V(s * 0.6, 1.4, -1.6), V(s * 0.42, 3.1, -2.5), 0.4, 0.95, o.body)
+		beam(add, "CheekTrim", V(s * 0.83, 1.5, -1.7), V(s * 0.65, 2.8, -2.35), 0.05, 0.14, o.accent)
+		beam(add, "Eye", V(s * 0.14, 2.62, -3.05), V(s * 0.62, 2.95, -2.72), 0.1, 0.16, 0xfff6d6, M.Neon)
+		beam(add, "Fork", V(s * 0.42, 2, -2.6), V(s * 0.42, 1.05, -3.05), 0.18, 0.18, o.accent, M.Metal, true)
+		beam(add, "MirrorArm", V(s * 0.6, 3.5, -1.9), V(s * 1.15, 4.05, -1.75), 0.07, 0.07, dark, M.Metal)
+		add("Mirror", V(0.5, 0.28, 0.1), C(s * 1.2, 4.12, -1.73) * R(0, s * -10), dark)
+	end
+	add("Chest", V(0.95, 1.7, 0.5), C(0, 2.2, -1.75) * R(25), dark)
+	beam(add, "Nose", V(0, 3.2, -2.05), V(0, 2.35, -3.1), 0.85, 0.5, o.body)
+	beam(add, "Beak", V(0, 2.5, -2.85), V(0, 2.2, -3.2), 0.4, 0.3, dark)
+	add("Fender", V(0.75, 0.12, 1.9), C(0, 2.2, -3.05) * R(-4), o.body)
+	add("Dash", V(1.1, 0.12, 0.6), C(0, 3.4, -1.85) * R(20), dark)
+	add("Screen", V(0.6, 0.06, 0.34), C(0, 3.5, -1.82) * R(28), 0x6ff0ff, M.Neon)
+	beam(add, "Windshield", V(0, 3.2, -2.45), V(0, 4.75, -1.75), 1.15, 0.06, 0xbfe3ea, M.Glass)
+	-- מושב דו-מפלסי
+	beam(add, "Saddle", V(0, 2.62, 0), V(0, 2.68, 1.45), 1.05, 0.36, dark, M.Fabric)
+	beam(add, "BackRest", V(0, 2.8, 1.4), V(0, 3.1, 1.65), 1, 0.3, dark, M.Fabric)
+	beam(add, "SaddleBack", V(0, 3, 1.6), V(0, 3.05, 2.85), 0.9, 0.3, dark, M.Fabric)
+	beam(add, "GrabRail", V(0, 2.95, 2.9), V(0, 3.1, 3.5), 0.8, 0.12, o.body)
+	beam(add, "Swing", V(-0.5, 1.2, 1.5), V(-0.5, 1.05, 2.75), 0.16, 0.36, 0x3a3e46, M.Metal)
+	beam(add, "Exhaust", V(0.62, 0.95, 1.3), V(0.72, 1.35, 3.2), 0.42, 0.42, 0x33363c, M.Metal, true)
+	beam(add, "ExhaustTip", V(0.72, 1.35, 3.18), V(0.73, 1.38, 3.32), 0.3, 0.3, 0xc3c8ce, M.Metal, true)
+	add("RearGuard", V(0.7, 0.1, 1.1), C(0, 2.2, 3.35) * R(20), dark)
+	add("TailLamp", V(0.8, 0.12, 0.1), C(0, 2.78, 3.55), 0xff2b2b, M.Neon)
+	handlebar(add, 3.6, -1.35, 1.15, 0x17181b)
+	if o.police then
+		add("Box", V(1.3, 0.9, 0.9), C(0, 3.6, 3.4), 0xf2f4f7)
+		add("SirenBlue", V(0.55, 0.3, 0.4), C(-0.32, 4.2, 3.4), 0x2a6bff, M.Neon)
+		add("SirenRed", V(0.55, 0.3, 0.4), C(0.32, 4.2, 3.4), 0xff2b2b, M.Neon)
+	end
+end
+
+-- ניידת: מכונית ארבע דלתות בעיצוב מקורי
+local function patrol(add)
+	local navy, white, dark = 0x15181f, 0xf2f4f7, 0x1f2126
+	for _, x in { -2.85, 2.85 } do
+		for _, z in { -4.6, 4.5 } do
+			wheel(add, x, z, 2.5, 0.8, { spokes = 5, spokeWidth = 0.24, spoke = 0xc3c8ce })
+		end
+	end
+	add("Floor", V(5.4, 0.5, 14), C(0, 1.15, 0), dark)
+	add("Middle", V(6.3, 0.9, 6.4), C(0, 1.65, 0), navy)
+	add("FrontEnd", V(4.6, 1.7, 3.2), C(0, 2, -5), navy)
+	add("RearEnd", V(4.6, 1.8, 3.2), C(0, 2.1, 4.8), navy)
+	for _, s in { -1, 1 } do
+		add("DoorSide", V(0.3, 1.2, 6.4), C(s * 3, 2.6, 0), navy)
+		-- כנפיים מעל הגלגלים
+		add("FenderF", V(1, 0.6, 3.6), C(s * 2.65, 2.85, -4.8), navy)
+		add("FenderR", V(1, 0.75, 3.6), C(s * 2.65, 2.9, 4.8), navy)
+		add("BumperSideF", V(1, 1.7, 0.7), C(s * 2.6, 1.8, -6.45), navy)
+		add("BumperSideR", V(1, 1.7, 0.7), C(s * 2.6, 1.8, 6.35), navy)
+		local face = s < 0 and "Left" or "Right"
+		add("Band", V(0.08, 1.15, 6.3), C(s * 3.18, 2.55, 0), white)
+		add("DoorText", V(0.04, 0.95, 4.6), C(s * 3.23, 2.6, 0), white, nil, nil, nil, { "משטרת אילת", 0x15181f, face })
+		add("Sill", V(0.1, 0.12, 6.3), C(s * 3.2, 1.85, 0), 0x2a6bff, M.Neon)
+		add("DoorGap", V(0.1, 1.9, 0.05), C(s * 3.17, 2.3, 0.1), dark)
+		for _, z in { -0.5, 2.6 } do
+			add("DoorHandle", V(0.14, 0.12, 0.6), C(s * 3.2, 3.22, z), 0xc3c8ce, M.Metal)
+		end
+		beam(add, "Lamp", V(s * 1.5, 2.45, -6.88), V(s * 2.95, 2.6, -6.7), 0.16, 0.36, 0xfff6d6, M.Neon)
+		beam(add, "TailLamp", V(s * 1.4, 2.75, 6.72), V(s * 2.95, 2.85, 6.66), 0.14, 0.34, 0xff2b2b, M.Neon)
+		add("Mirror", V(0.6, 0.45, 0.4), C(s * 3.4, 3.7, -2.5), navy)
+		-- עמודי הגג וחלונות הצד
+		beam(add, "PillarA", V(s * 2.85, 3.3, -3.3), V(s * 2.35, 5.65, -1.5), 0.2, 0.24, navy)
+		beam(add, "PillarC", V(s * 2.85, 3.4, 4.1), V(s * 2.35, 5.65, 2.5), 0.2, 0.5, navy)
+		beam(add, "PillarB", V(s * 2.95, 3.2, 0.5), V(s * 2.4, 5.65, 0.5), 0.2, 0.28, navy)
+		add("SideGlass", V(0.06, 2.4, 4.4), C(s * 2.65, 4.45, 0.5) * R(0, 0, s * 12), 0x5b7d8c, M.Glass, nil, 0.55)
+	end
+	beam(add, "Hood", V(0, 3.2, -3.1), V(0, 2.75, -6.7), 4.6, 0.3, navy)
+	beam(add, "HoodStripe", V(0, 3.37, -3.2), V(0, 2.93, -6.6), 1.1, 0.03, white)
+	add("Grille", V(2.7, 0.6, 0.12), C(0, 2.3, -6.68), dark, M.DiamondPlate)
+	add("GrilleBar", V(2.7, 0.08, 0.16), C(0, 2.3, -6.72), 0xc3c8ce, M.Metal)
+	add("BumperF", V(4.6, 0.9, 0.7), C(0, 1.4, -6.5), dark)
+	add("BumperR", V(4.6, 0.9, 0.7), C(0, 1.4, 6.4), dark)
+	add("Plate", V(1.7, 0.42, 0.06), C(0, 1.95, 6.45), 0xffd23d)
+	beam(add, "Trunk", V(0, 3.25, 4), V(0, 3.15, 6.6), 4.6, 0.3, navy)
+	beam(add, "Windshield", V(0, 3.3, -3.35), V(0, 5.65, -1.5), 4.9, 0.06, 0x7fa3b2, M.Glass, false)
+	beam(add, "RearGlass", V(0, 3.4, 4.1), V(0, 5.65, 2.5), 4.9, 0.06, 0x7fa3b2, M.Glass, false)
+	add("Roof", V(4.8, 0.22, 4.1), C(0, 5.75, 0.5), navy)
+	add("SirenBase", V(3.6, 0.14, 0.8), C(0, 5.95, 0.3), dark)
+	add("SirenBlue", V(1.6, 0.4, 0.7), C(-0.95, 6.2, 0.3), 0x2a6bff, M.Neon)
+	add("SirenRed", V(1.6, 0.4, 0.7), C(0.95, 6.2, 0.3), 0xff2b2b, M.Neon)
+	add("SirenMid", V(0.3, 0.4, 0.7), C(0, 6.2, 0.3), white)
+	for _, x in { -1.35, 1.35 } do
+		add("SeatBase", V(1.7, 0.4, 1.7), C(x, 1.75, 0), dark, M.Fabric)
+		add("SeatBack", V(1.7, 2.4, 0.4), C(x, 3, 1.05) * R(8), dark, M.Fabric)
+	end
+	add("BackSeat", V(4.6, 0.5, 1.6), C(0, 1.8, 2.7), dark, M.Fabric)
+	add("Dashboard", V(5, 0.7, 0.8), C(0, 3, -2.7), dark)
+	add("SteeringWheel", V(0.12, 1.1, 1.1), C(-1.35, 3.2, -2) * R(0, 90, 0) * R(0, 0, 25), 0x17181b, M.Rubber, "Cylinder")
+end
+
 B.vehicles = {
-	inoko = { seat = 2.7, draw = function(add)
-		kick(add, { wheel = 1.3, tire = 0.4, width = 1.1, body = 0xe8eaed, accent = 0xff7a1a, stem = 0x33363c, rim = 0xff7a1a })
+	inoko = { seat = 2.75, draw = function(add)
+		kick(add, { wheel = 1.6, tire = 0.5, width = 1.15, body = 0x24262b, accent = 0x3fe08f, arm = 0x3fe08f, glow = 0x3fe08f, rim = 0xc3c8ce, stemWidth = 0.4 })
 	end },
-	nami = { seat = 2.7, draw = function(add)
-		kick(add, { wheel = 1.7, tire = 0.6, width = 1.4, body = 0x1d1f24, accent = 0x22b8ff, stem = 0x3d4149, rim = 0x50555e, springs = true })
+	nami = { seat = 2.75, draw = function(add)
+		kick(add, { wheel = 1.8, tire = 0.65, width = 1.4, body = 0x17181b, accent = 0x22a8ff, arm = 0x2f3238, glow = 0x22a8ff, rim = 0x3a3e46, stemWidth = 0.34, roundStem = true, springs = true })
 	end },
-	soron = { seat = 3.1, draw = dirt },
-	tmaxa = { seat = 2.9, passenger = C(0, 3.15, 2.4), draw = function(add)
-		maxi(add, { body = 0x2b2f38, accent = 0xe0a63a })
+	soron = { seat = 3.15, draw = dirt },
+	tmaxa = { seat = 2.9, passenger = C(0, 3.2, 2.2), draw = function(add)
+		maxi(add, { body = 0x8fa6b3, accent = 0xe0a63a })
 	end },
-	police = { seat = 2.9, passenger = C(0, 3.15, 2.2), draw = function(add)
+	police = { seat = 2.9, passenger = C(0, 3.2, 2.2), draw = function(add)
 		maxi(add, { body = 0xf2f4f7, accent = 0x1f4fd8, police = true })
 	end },
+	policecar = { seat = 1.95, driver = C(-1.35, 1.85, 0), passenger = C(1.35, 1.85, 0), draw = patrol,
+		chassis = V(6, 2.4, 13.4), skids = { V(-2.2, 1, -5), V(2.2, 1, -5), V(-2.2, 1, 5), V(2.2, 1, 5) } },
 }
+
+-- מצייר את הדגם. each מקבל כל חלק שנוצר
+local function drawVehicle(model, id, cf, each)
+	B.vehicles[id].draw(function(name, size, offset, color, material, shape, t, label)
+		if material == M.Glass and not t then
+			t = 0.5
+		end
+		local p = B.part(model, name, size, cf * offset, color, material, { shape = shape, t = t, collide = false })
+		if label then
+			B.sign(p, label[1], label[2], label[3])
+		end
+		if each then
+			each(p)
+		end
+	end)
+end
 
 -- תצוגה בחנות: רק צורה, מעוגן במקום
 function B.displayVehicle(parent, id, cf)
 	local model = B.folder(parent, "Display_" .. id, "Model")
-	B.vehicles[id].draw(function(name, size, offset, color, material, shape, t)
-		B.part(model, name, size, cf * offset, color, material, { shape = shape, t = t, collide = false })
-	end)
+	drawVehicle(model, id, cf)
 	return model
 end
 
@@ -216,7 +398,7 @@ function B.driveVehicle(parent, id)
 	local spec = B.vehicles[id]
 	local model = B.folder(parent, id, "Model")
 	local slick = PhysicalProperties.new(1, 0, 0, 100, 100)
-	local chassis = B.part(model, "Chassis", V(1.3, 1.6, 4.2), C(0, 2.2, 0), 0xffffff, nil, { t = 1, shadow = false })
+	local chassis = B.part(model, "Chassis", spec.chassis or V(1.3, 1.6, 4.2), C(0, 2.2, 0), 0xffffff, nil, { t = 1, shadow = false })
 	chassis.CustomPhysicalProperties = slick
 	chassis.RootPriority = 100
 	chassis.PivotOffset = C(0, -2.2, 0)
@@ -229,13 +411,12 @@ function B.driveVehicle(parent, id)
 		weld.Part1 = p
 		weld.Parent = p
 	end
-	for i, z in { -2.4, 2.3 } do -- שני כדורים חלקים במקום גלגלים, כדי לעלות על מדרכות
-		local ball = B.part(model, "Skid" .. i, V(2, 2, 2), C(0, 1, z), 0xffffff, nil, { t = 1, shape = "Ball", shadow = false })
+	for i, at in spec.skids or { V(0, 1, -2.4), V(0, 1, 2.3) } do -- כדורים חלקים במקום גלגלים, כדי לעלות על מדרכות
+		local ball = B.part(model, "Skid" .. i, V(2, 2, 2), C(at), 0xffffff, nil, { t = 1, shape = "Ball", shadow = false })
 		ball.CustomPhysicalProperties = slick
 		attach(ball)
 	end
-	spec.draw(function(name, size, offset, color, material, shape, t)
-		local p = B.part(model, name, size, offset, color, material, { shape = shape, t = t, collide = false })
+	drawVehicle(model, id, C(0, 0, 0), function(p)
 		p.Massless = true
 		attach(p)
 	end)
@@ -255,7 +436,7 @@ function B.driveVehicle(parent, id)
 		s.Parent = model
 		attach(s)
 	end
-	seat("VehicleSeat", "DriverSeat", C(0, spec.seat - 0.1, spec.passenger and 0.7 or 0.6))
+	seat("VehicleSeat", "DriverSeat", spec.driver or C(0, spec.seat - 0.1, spec.passenger and 0.7 or 0.6))
 	if spec.passenger then
 		seat("Seat", "PassengerSeat", spec.passenger)
 	end
@@ -278,10 +459,13 @@ function B.driveVehicle(parent, id)
 	drive.PrimaryTangentAxis = V(1, 0, 0)
 	drive.SecondaryTangentAxis = V(0, 0, 1)
 	drive.PlaneVelocity = roblox.Vector2.new(0, 0)
-	drive.MaxForce = 12000
+	drive.MaxForce = spec.chassis and 90000 or 12000
 	drive.Parent = chassis
 
 	B.prompt(chassis, "ride", nil, "לעלות", 0)
+	local space = spec.chassis or V(4, 4, 8)
+	model:SetAttribute("Space", V(space.X + 1, 4, space.Z + 1))
+	model:SetAttribute("Car", spec.chassis ~= nil)
 	return model
 end
 

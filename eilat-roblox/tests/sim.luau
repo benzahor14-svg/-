@@ -540,12 +540,27 @@ snap(guest, "gun")
 rayHit = nil
 
 -- משטרה
+for id in Config.Vehicles do
+	check("יש דגם נהיגה ל-" .. id, services.ServerStorage.Vehicles:FindFirstChild(id) ~= nil)
+end
 local r = shared.Request.OnServerInvoke(guest, "setPolice", { userId = 2, value = true })
 check("מי שלא אדמין לא יכול למנות שוטר", r.ok == false and guest:GetAttribute("IsPolice") == false)
 press(admin, "Status", "פאנל אדמין")
 snap(admin, "admin")
 shared.Request.OnServerInvoke(admin, "setPolice", { userId = 1, value = true })
 check("אדמין ממנה שוטר, והוא מקבל אזיקים", admin:GetAttribute("IsPolice") and admin.Backpack:FindFirstChild("אזיקים"))
+r = shared.Request.OnServerInvoke(guest, "spawnVehicle", { id = "policecar" })
+check("אזרח לא יכול להזמין ניידת", r.ok == false)
+rayHit = { Position = roblox.Vector3.new(90, 0.3, 5), Material = roblox.Enum.Material.Concrete }
+r = shared.Request.OnServerInvoke(admin, "spawnVehicle", { id = "policecar" })
+rayHit = nil
+local car = workspace.ActiveVehicles:FindFirstChild("policecar")
+check("שוטר מזמין ניידת", r.ok and car ~= nil)
+use(admin, car.Chassis.ProximityPrompt)
+use(guest, car.Chassis.ProximityPrompt)
+check("נהג ונוסע בניידת", car.DriverSeat.Occupant == admin.Character.Humanoid and car.PassengerSeat.Occupant == guest.Character.Humanoid)
+admin.Character.Humanoid.Sit, guest.Character.Humanoid.Sit = false, false
+advance(1)
 r = shared.Request.OnServerInvoke(guest, "cuff", { userId = 1 })
 check("אזרח לא יכול לאזוק", r.ok == false)
 local cuffs = equip(admin, "אזיקים")

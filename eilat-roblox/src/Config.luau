@@ -20,6 +20,7 @@ Config.Vehicles = {
 	soron = { Name = "סורון", Price = 8000, Speed = 85, Accel = 55, Turn = 2.3, Order = 3 },
 	tmaxa = { Name = "טי-מקסה", Price = 15000, Speed = 110, Accel = 60, Turn = 2.0, Order = 4 },
 	police = { Name = "אופנוע משטרה", Price = 0, Speed = 120, Accel = 70, Turn = 2.1, PoliceOnly = true, Order = 5 },
+	policecar = { Name = "ניידת משטרה", Price = 0, Speed = 125, Accel = 60, Turn = 1.7, PoliceOnly = true, NoLean = true, Order = 6 },
 }
 
 Config.Weapons = {

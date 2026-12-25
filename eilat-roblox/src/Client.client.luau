@@ -685,7 +685,7 @@ RunService.Heartbeat:Connect(function(dt)
 	d.speed += math.clamp(target - d.speed, -step, step)
 	local grip = math.clamp(math.abs(d.speed) / 12, 0, 1) * (1 - 0.45 * math.clamp(math.abs(d.speed) / info.Speed, 0, 1))
 	d.yaw -= steer * info.Turn * grip * dt * (d.speed < 0 and -1 or 1)
-	d.lean += (-steer * math.clamp(d.speed / info.Speed, 0, 1) * 0.42 - d.lean) * math.min(dt * 8, 1)
+	d.lean = info.NoLean and 0 or d.lean + (-steer * math.clamp(d.speed / info.Speed, 0, 1) * 0.42 - d.lean) * math.min(dt * 8, 1)
 	look = CFrame.Angles(0, d.yaw, 0).LookVector
 	d.chassis.Drive.PlaneVelocity = Vector2.new(look.X * d.speed, look.Z * d.speed)
 	d.chassis.Align.CFrame = CFrame.Angles(0, d.yaw, 0) * CFrame.Angles(0, 0, d.lean)

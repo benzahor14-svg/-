@@ -18,7 +18,7 @@ workspace.Gravity = 196.2
 Instance.new("Terrain").Parent = workspace
 buildMap(workspace)
 local camera = Instance.new("Camera")
-camera.CFrame = CFrame.lookAt(Vector3.new(90, 70, 190), Vector3.new(60, 10, 0))
+camera.CFrame = B.lookAt(Vector3.new(90, 70, 190), Vector3.new(60, 10, 0))
 camera.Parent = workspace
 workspace.CurrentCamera = camera
 

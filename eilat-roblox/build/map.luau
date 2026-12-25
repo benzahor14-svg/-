@@ -331,7 +331,8 @@ return function(workspace)
 		box(police, "Line", -158 + i * 10.6, -157.6 + i * 10.6, 0.42, 0.46, 24, 46, 0xffffff, nil, { collide = false, shadow = false })
 	end
 	B.displayVehicle(police, "police", C(-147, 0.42, 34) * R(0, 180))
-	B.displayVehicle(police, "police", C(-136.5, 0.42, 34) * R(0, 180))
+	B.displayVehicle(police, "policecar", C(-131.2, 0.42, 34) * R(0, 180))
+	B.displayVehicle(police, "policecar", C(-120.6, 0.42, 34) * R(0, 180))
 
 	-- גינה ליד חנות הנשקים
 	box(city, "Lawn", -80, -20, 0.36, 0.5, 6, 50, 0x6db35a, M.Grass)

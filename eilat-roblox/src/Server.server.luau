@@ -416,6 +416,16 @@ local function watchSeat(model, seat)
 			local _, yaw = model.Chassis.CFrame:ToOrientation()
 			model.Chassis.Align.CFrame = CFrame.Angles(0, yaw, 0)
 		end
+		if left and model:GetAttribute("Car") then
+			-- יוצאים מהניידת דרך הדלת ולא דרך הגג
+			task.delay(0.05, function()
+				local h = left.Parent and left:FindFirstChildOfClass("Humanoid")
+				local root = left.Parent and left:FindFirstChild("HumanoidRootPart")
+				if h and root and h.Health > 0 and not h.SeatPart and model.Parent and (root.Position - seat.Position).Magnitude < 10 then
+					left:PivotTo(model.Chassis.CFrame * CFrame.new(seat:IsA("VehicleSeat") and -5.5 or 5.5, 2, 0))
+				end
+			end)
+		end
 		if left then
 			task.delay(0.4, function()
 				local h = left.Parent and left:FindFirstChildOfClass("Humanoid")
@@ -450,7 +460,7 @@ local function spawnVehicle(player, id, cframe)
 	return model
 end
 
-local function findSpace(player): CFrame?
+local function findSpace(player, space): CFrame?
 	local root = rootOf(player)
 	if not root then
 		return nil
@@ -461,12 +471,13 @@ local function findSpace(player): CFrame?
 	overlap.FilterDescendantsInstances = { player.Character }
 	local _, yaw = root.CFrame:ToOrientation()
 	local facing = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
-	for _, offset in { Vector3.new(0, 0, -9), Vector3.new(8, 0, 0), Vector3.new(-8, 0, 0), Vector3.new(0, 0, 9) } do
+	local ahead, side = space.Z / 2 + 5, space.X / 2 + 6
+	for _, offset in { Vector3.new(0, 0, -ahead), Vector3.new(side, 0, 0), Vector3.new(-side, 0, 0), Vector3.new(0, 0, ahead) } do
 		local spot = facing * CFrame.new(offset)
 		local hit = workspace:Raycast(spot.Position + Vector3.new(0, 3, 0), Vector3.new(0, -14, 0), params)
 		if hit and hit.Material ~= Enum.Material.Water and hit.Position.Y > -1 then
 			local ground = CFrame.new(hit.Position) * CFrame.Angles(0, yaw, 0)
-			if #workspace:GetPartBoundsInBox(ground * CFrame.new(0, 3.2, 0), Vector3.new(4, 4, 8), overlap) == 0 then
+			if #workspace:GetPartBoundsInBox(ground * CFrame.new(0, 3.2, 0), space, overlap) == 0 then
 				return ground
 			end
 		end
@@ -610,7 +621,7 @@ function actions.spawnVehicle(player, payload)
 	if humanoid and humanoid.SeatPart then
 		return { ok = false, message = "קודם רד מהרכב" }
 	end
-	local spot = findSpace(player)
+	local spot = findSpace(player, VehicleFolder[id]:GetAttribute("Space"))
 	if not spot then
 		return { ok = false, message = "אין פה מקום לרכב, זוז למקום פתוח" }
 	end
@@ -625,7 +636,7 @@ function actions.setPolice(player, payload)
 		return { ok = false, message = "אין הרשאה" }
 	end
 	profiles[target].police = payload.value == true
-	if not profiles[target].police and vehicles[target] and vehicles[target].Name == "police" then
+	if not profiles[target].police and vehicles[target] and Config.Vehicles[vehicles[target].Name].PoliceOnly then
 		vehicles[target]:Destroy()
 		vehicles[target] = nil
 	end
