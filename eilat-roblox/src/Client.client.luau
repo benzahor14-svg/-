@@ -550,51 +550,282 @@ local function refreshGarage()
 	end
 end
 
-local adminWindow, adminList = listWindow("Admin", "פאנל אדמין", 480, 460)
-local refreshAdmin
-local gift = Config.AdminMoney.Quick[1] -- הסכום שהאדמין בחר
-function refreshAdmin()
-	clear(adminList)
-	local raining = workspace:GetAttribute("Rain") == true
-	button(adminList, 0, 0, 430, 46, raining and "להפסיק את הגשם" or "להוריד גשם", SEA, function()
-		ask("setRain", { value = not raining })
-		task.wait(0.2)
-		refreshAdmin()
-	end)
-	-- כמה כסף להוסיף: בוחרים סכום מוכן או כותבים
-	local money = frame(adminList, 0, 0, 430, 96, WHITE, 10)
-	text(money, 150, 8, 268, 36, "כמה כסף להוסיף?", 17, INK)
-	local amountBox = make("TextBox", {
-		Name = "Amount", Parent = money, Position = UDim2.fromOffset(10, 8), Size = UDim2.fromOffset(150, 36),
-		BackgroundColor3 = SAND, BorderSizePixel = 0, Text = tostring(gift), PlaceholderText = "סכום", ClearTextOnFocus = false,
-		TextSize = 19, TextColor3 = INK, Font = Enum.Font.GothamBold,
+---- פאנל הניהול. נבנה רק אצל מי שה-ID שלו ברשימה Config.Admins, וגם השרת בודק כל פעולה
+local adminPanel: any = {}
+function adminPanel.hide()
+	if adminPanel.window then
+		adminPanel.window.Visible = false
+	end
+end
+function adminPanel.build()
+	local LINE, GREEN, RED, ORANGE = hex(0xe6dcc6), hex(0x2f9e5b), hex(0xc8202a), hex(0xd9822b)
+	local win = window("Admin", 720, 500)
+	adminPanel.window = win
+	frame(win, 0, 0, 720, 58, NAVY, 16)
+	frame(win, 0, 30, 720, 28, NAVY)
+	text(win, 440, 10, 262, 38, "פאנל ניהול", 25, WHITE)
+	closeButton(win)
+	local pages, tabs = {}, {}
+	local function openPage(name)
+		for id, page in pages do
+			page.Visible = id == name
+			tabs[id].BackgroundColor3 = id == name and SEA or hex(0x2c4fa8)
+		end
+	end
+	for i, tab in { { "players", "שחקנים" }, { "server", "שרת" } } do
+		local page = frame(win, 0, 58, 720, 442, SAND)
+		page.Name, page.BackgroundTransparency = "Page_" .. tab[1], 1
+		pages[tab[1]] = page
+		tabs[tab[1]] = button(win, 66 + (i - 1) * 128, 11, 120, 36, tab[2], NAVY, function()
+			openPage(tab[1])
+		end)
+		tabs[tab[1]].Name = "Tab_" .. tab[1]
+	end
+	openPage("players")
+
+	local selected -- השחקן שבחרו
+	local gift = Config.AdminMoney.Quick[1]
+	local watch -- מאזין לשינויים אצל השחקן שבחרו
+	local side = frame(pages.players, 488, 12, 218, 418, WHITE, 12)
+	local search = make("TextBox", {
+		Name = "Search", Parent = side, Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(202, 36), BackgroundColor3 = SAND,
+		BorderSizePixel = 0, Text = "", PlaceholderText = "🔎 חיפוש שחקן", TextSize = 16, TextColor3 = INK, Font = Enum.Font.GothamMedium,
+		ClearTextOnFocus = false,
 	}, { corner(8) })
-	amountBox:GetPropertyChangedSignal("Text"):Connect(function()
-		gift = tonumber((string.gsub(amountBox.Text, "[^%d]", ""))) or 0
-	end)
-	for i, amount in Config.AdminMoney.Quick do
-		button(money, 10 + (i - 1) * 138, 52, 132, 36, "₪" .. amount, SEA_DARK, function()
-			amountBox.Text = tostring(amount)
-		end)
+	local list = make("ScrollingFrame", {
+		Name = "List", Parent = side, Position = UDim2.fromOffset(8, 52), Size = UDim2.fromOffset(202, 358), BackgroundTransparency = 1,
+		BorderSizePixel = 0, ScrollBarThickness = 5, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	}, { make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	local detail = frame(pages.players, 14, 12, 462, 418, SAND)
+	detail.Name, detail.BackgroundTransparency = "Detail", 1
+
+	local function stateOf(other)
+		local jail = other:GetAttribute("Jail") or 0
+		return not other:GetAttribute("IdNumber") and "עוד בלי תעודה" or jail > 0 and string.format("במעצר %d:%02d", jail // 60, jail % 60)
+			or other:GetAttribute("Cuffed") and "אזוק" or other:GetAttribute("Frozen") and "קפוא" or other:GetAttribute("IsPolice") and "שוטר" or "אזרח"
 	end
-	for _, other in Players:GetPlayers() do
-		local row = frame(adminList, 0, 0, 430, 104, WHITE, 10)
-		local balance = text(row, 170, 60, 248, 32, "₪" .. tostring(other:GetAttribute("Money") or 0), 19, SEA_DARK)
-		button(row, 10, 55, 150, 40, "להוסיף כסף", CORAL, function()
-			if ask("giveMoney", { userId = other.UserId, amount = gift }).ok then
-				task.wait(0.2)
-				balance.Text = "₪" .. tostring(other:GetAttribute("Money") or 0)
+
+	local function showDetail()
+		clear(detail)
+		if watch then
+			watch:Disconnect()
+			watch = nil
+		end
+		local other = selected
+		if not other or other.Parent == nil then
+			text(detail, 0, 180, 462, 40, "בוחרים שחקן מהרשימה", 20, GREY, "Center")
+			return
+		end
+		local id = other.UserId
+		local function act(name, extra)
+			local payload = extra or {}
+			payload.act, payload.userId = name, id
+			return ask("manage", payload)
+		end
+		-- מי זה
+		local head = frame(detail, 0, 0, 462, 68, WHITE, 12)
+		text(head, 190, 7, 260, 30, tostring(other:GetAttribute("RpName") or other.DisplayName), 21, INK)
+		text(head, 190, 38, 260, 22, "@" .. other.Name .. " · " .. id, 13, GREY, "Right", true)
+		local balance = text(head, 12, 7, 170, 30, "", 21, SEA_DARK, "Left")
+		local state = text(head, 12, 38, 170, 22, "", 14, NAVY, "Left")
+		-- כסף
+		local money = frame(detail, 0, 76, 462, 98, WHITE, 12)
+		local amountBox = make("TextBox", {
+			Name = "Amount", Parent = money, Position = UDim2.fromOffset(302, 8), Size = UDim2.fromOffset(150, 38),
+			BackgroundColor3 = SAND, BorderSizePixel = 0, Text = tostring(gift), PlaceholderText = "סכום", ClearTextOnFocus = false,
+			TextSize = 19, TextColor3 = INK, Font = Enum.Font.GothamBold,
+		}, { corner(8) })
+		amountBox:GetPropertyChangedSignal("Text"):Connect(function()
+			gift = tonumber((string.gsub(amountBox.Text, "[^%d]", ""))) or 0
+		end)
+		button(money, 156, 8, 138, 38, "➕ להוסיף כסף", GREEN, function()
+			ask("giveMoney", { userId = id, amount = gift })
+		end)
+		button(money, 10, 8, 138, 38, "➖ להוריד כסף", RED, function()
+			act("takeMoney", { amount = gift })
+		end)
+		for i, amount in Config.AdminMoney.Quick do
+			button(money, 10 + (i - 1) * 149, 53, 144, 36, "₪" .. amount, SEA_DARK, function()
+				amountBox.Text = tostring(amount)
+			end)
+		end
+		-- פעולות
+		local toggles = {}
+		local function cell(i, name, color, onClick)
+			local b = button(detail, (i - 1) % 3 * 156, 182 + (i - 1) // 3 * 46, 150, 40, name, color, onClick)
+			b.TextSize = 16
+			return b
+		end
+		toggles.police = cell(1, "", NAVY, function()
+			ask("setPolice", { userId = id, value = other:GetAttribute("IsPolice") ~= true })
+		end)
+		cell(2, "🧲 להביא אליי", SEA, function()
+			act("bring")
+		end)
+		cell(3, "🏃 ללכת אליו", SEA, function()
+			act("goto")
+		end)
+		toggles.jail = cell(4, "", ORANGE, function()
+			act("jail")
+		end)
+		toggles.freeze = cell(5, "", ORANGE, function()
+			act("freeze")
+		end)
+		toggles.speed = cell(6, "", SEA, function()
+			act("speed")
+		end)
+		cell(7, "❤️ לרפא", GREEN, function()
+			act("heal")
+		end)
+		cell(8, "🔄 להחזיר להתחלה", SEA_DARK, function()
+			act("respawn")
+		end)
+		cell(9, "🔫 כל הנשקים", SEA_DARK, function()
+			act("weapons")
+		end)
+		-- לתת רכב
+		local bar = frame(detail, 0, 322, 462, 46, WHITE, 12)
+		text(bar, 380, 8, 74, 30, "לתת רכב", 14, INK)
+		local ids = {}
+		for vehicle, info in Config.Vehicles do
+			if not info.PoliceOnly then
+				table.insert(ids, vehicle)
 			end
+		end
+		table.sort(ids, function(a, b)
+			return Config.Vehicles[a].Order < Config.Vehicles[b].Order
 		end)
-		local isPolice = other:GetAttribute("IsPolice") == true
-		text(row, 170, 6, 248, 26, tostring(other:GetAttribute("RpName") or "עוד בלי תעודה"), 17, INK)
-		text(row, 170, 30, 248, 22, "@" .. other.Name, 13, GREY, "Right", true)
-		button(row, 10, 9, 150, 40, isPolice and "להוריד משוטר" or "למנות לשוטר", isPolice and GREY or NAVY, function()
-			ask("setPolice", { userId = other.UserId, value = not isPolice })
-			task.wait(0.2)
-			refreshAdmin()
+		local cars = {}
+		for i, vehicle in ids do
+			local b = button(bar, 6 + (#ids - i) * 93, 6, 89, 34, Config.Vehicles[vehicle].Name, NAVY, function()
+				act("vehicle", { id = vehicle })
+			end)
+			b.TextSize = 13
+			cars[vehicle] = b
+		end
+		-- הוצאה מהשרת: רק בלחיצה שנייה, כדי שלא יקרה בטעות
+		local sure = false
+		button(detail, 0, 376, 462, 40, "⛔ להוציא מהשרת", hex(0x8b2a2a), function(b)
+			if sure then
+				act("kick")
+				return
+			end
+			sure = true
+			b.Text = "בטוח? לחיצה נוספת מוציאה את " .. other.Name
+			task.delay(3, function()
+				sure = false
+				b.Text = "⛔ להוציא מהשרת"
+			end)
 		end)
+
+		local function paint()
+			local police, frozen, boost = other:GetAttribute("IsPolice") == true, other:GetAttribute("Frozen") == true, other:GetAttribute("Boost") == true
+			local held = (other:GetAttribute("Jail") or 0) > 0 or other:GetAttribute("Cuffed") == true
+			balance.Text = "₪" .. tostring(other:GetAttribute("Money") or 0)
+			state.Text = stateOf(other)
+			toggles.police.Text = police and "👮 להוריד משוטר" or "👮 למנות לשוטר"
+			toggles.police.BackgroundColor3 = police and GREY or NAVY
+			toggles.jail.Text = held and "🔓 לשחרר" or "🔒 למעצר"
+			toggles.jail.BackgroundColor3 = held and GREEN or ORANGE
+			toggles.freeze.Text = frozen and "☀️ להפשיר" or "❄️ להקפיא"
+			toggles.freeze.BackgroundColor3 = frozen and GREEN or ORANGE
+			toggles.speed.Text = boost and "⚡ מהירות רגילה" or "⚡ ריצה מהירה"
+			toggles.speed.BackgroundColor3 = boost and GREY or SEA
+			local owned = string.split(other:GetAttribute("Vehicles") or "", ",")
+			for vehicle, b in cars do
+				b.BackgroundColor3 = table.find(owned, vehicle) and GREY or NAVY
+			end
+		end
+		paint()
+		watch = other.AttributeChanged:Connect(paint)
 	end
+
+	local function showList()
+		clear(list)
+		local wanted = string.lower(search.Text)
+		for i, other in Players:GetPlayers() do
+			local name = tostring(other:GetAttribute("RpName") or other.DisplayName)
+			if wanted == "" or string.find(string.lower(name .. " " .. other.Name), wanted, 1, true) then
+				local on = other == selected
+				local row = button(list, 0, 0, 194, 50, "", on and SEA or LINE, function()
+					selected = other
+					showList()
+					showDetail()
+				end)
+				row.Name, row.LayoutOrder = "Pick_" .. other.UserId, i
+				text(row, 8, 4, 178, 24, (other:GetAttribute("IsPolice") and "👮 " or "") .. name, 16, on and WHITE or INK)
+				text(row, 8, 27, 178, 18, "@" .. other.Name, 12, on and WHITE or GREY, "Right", true)
+			end
+		end
+	end
+	search:GetPropertyChangedSignal("Text"):Connect(showList)
+
+	-- השרת כולו
+	local server = pages.server
+	local weather = frame(server, 14, 12, 692, 92, WHITE, 12)
+	text(weather, 440, 8, 240, 28, "מזג אוויר ושעה", 18, INK)
+	local rainButton = button(weather, 10, 44, 160, 40, "", SEA, function()
+		ask("setRain", { value = workspace:GetAttribute("Rain") ~= true })
+	end)
+	local parts = {}
+	for i, part in { { "auto", "🔁 לבד" }, { "day", "☀️ יום" }, { "sunset", "🌇 שקיעה" }, { "night", "🌙 לילה" } } do
+		parts[part[1]] = button(weather, 178 + (4 - i) * 127, 44, 121, 40, part[2], NAVY, function()
+			ask("server", { act = "time", value = part[1] })
+		end)
+		parts[part[1]].Name = "Time_" .. part[1]
+	end
+	local function paintServer()
+		rainButton.Text = workspace:GetAttribute("Rain") and "🌤️ להפסיק גשם" or "🌧️ להוריד גשם"
+		for id, b in parts do
+			b.BackgroundColor3 = (workspace:GetAttribute("DayPart") or "auto") == id and SEA or NAVY
+		end
+	end
+	paintServer()
+	workspace:GetAttributeChangedSignal("Rain"):Connect(paintServer)
+	workspace:GetAttributeChangedSignal("DayPart"):Connect(paintServer)
+
+	local news = frame(server, 14, 114, 692, 100, WHITE, 12)
+	text(news, 380, 8, 300, 28, "הודעה לכל השחקנים", 18, INK)
+	local words = make("TextBox", {
+		Name = "Words", Parent = news, Position = UDim2.fromOffset(140, 46), Size = UDim2.fromOffset(540, 42), BackgroundColor3 = SAND,
+		BorderSizePixel = 0, Text = "", PlaceholderText = "מה לכתוב לכולם?", TextSize = 17, TextColor3 = INK, Font = Enum.Font.GothamMedium,
+		ClearTextOnFocus = false,
+	}, { corner(8) })
+	button(news, 10, 46, 122, 42, "📣 לשלוח", CORAL, function()
+		if ask("server", { act = "announce", text = words.Text }).ok then
+			words.Text = ""
+		end
+	end)
+	button(server, 366, 224, 340, 50, "❤️ לרפא את כולם", GREEN, function()
+		ask("server", { act = "healAll" })
+	end)
+	button(server, 14, 224, 340, 50, "🧹 לנקות רכבים ריקים", SEA_DARK, function()
+		ask("server", { act = "clearCars" })
+	end)
+	local count = text(server, 14, 290, 692, 28, "", 16, GREY, "Center")
+
+	local function refresh()
+		count.Text = "שחקנים בשרת: " .. #Players:GetPlayers()
+		if not selected or selected.Parent == nil then
+			selected = player
+			showDetail()
+		end
+		showList()
+	end
+	Players.PlayerAdded:Connect(refresh)
+	Players.PlayerRemoving:Connect(function(gone)
+		if selected == gone then
+			selected = nil
+		end
+		task.defer(refresh)
+	end)
+	win:GetPropertyChangedSignal("Visible"):Connect(function()
+		if win.Visible then
+			cardWindow.Visible = false
+			refresh()
+		end
+	end)
+	refresh()
 end
 
 ------------------------------------------------------------------ תצוגה קבועה
@@ -614,10 +845,6 @@ local phoneButton = button(status, 0, 104, 170, 44, "טלפון (P)", hex(0x2b2f
 end)
 local helmetButton = button(status, 0, 156, 170, 44, "לשים קסדה (G)", SEA_DARK, function()
 	ask("helmet")
-end)
-local adminButton = button(status, 0, 208, 170, 44, "פאנל אדמין", NAVY, function()
-	adminWindow.Visible = not adminWindow.Visible
-	refreshAdmin()
 end)
 
 local banner = scaled(make("TextLabel", {
@@ -684,7 +911,12 @@ local hitMark = make("TextLabel", {
 local function refreshStatus()
 	status.Visible = player:GetAttribute("IdNumber") ~= nil
 	moneyLabel.Text = "₪" .. tostring(player:GetAttribute("Money") or 0)
-	adminButton.Visible = player:GetAttribute("IsAdmin") == true
+	if player:GetAttribute("IsAdmin") and not adminPanel.window then
+		adminPanel.build()
+		button(status, 0, 208, 170, 44, "🛠️ פאנל ניהול", NAVY, function()
+			adminPanel.window.Visible = not adminPanel.window.Visible
+		end)
+	end
 	helmetButton.Text = player:GetAttribute("Helmet") and "להוריד קסדה (G)" or "לשים קסדה (G)"
 	local jail = player:GetAttribute("Jail") or 0
 	banner.Visible = not documentWindow.Visible and (jail > 0 or player:GetAttribute("Cuffed") == true)
@@ -692,7 +924,7 @@ local function refreshStatus()
 end
 
 documentWindow:GetPropertyChangedSignal("Visible"):Connect(refreshStatus)
-for _, win in { garageWindow, adminWindow, arrestWindow, upgradeWindow } do
+for _, win in { garageWindow, arrestWindow, upgradeWindow } do
 	win:GetPropertyChangedSignal("Visible"):Connect(function()
 		if win.Visible then
 			cardWindow.Visible = false
@@ -721,7 +953,8 @@ phone = require(ReplicatedStorage:WaitForChild("Phone"))({
 		phoneButton.Text = count > 0 and "טלפון · " .. count .. " חדשות" or "טלפון (P)"
 	end,
 	onOpen = function()
-		cardWindow.Visible, garageWindow.Visible, adminWindow.Visible, upgradeWindow.Visible = false, false, false, false
+		cardWindow.Visible, garageWindow.Visible, upgradeWindow.Visible = false, false, false
+		adminPanel.hide()
 	end,
 })
 
@@ -1842,6 +2075,10 @@ do
 		night = { clock = 20.6, bright = 1.4, outdoor = 0x3b4668, ambient = 0x2b3044, tint = 0xdfe6ff, air = 0x2c3856, decay = 0x141b30, haze = 0.8, sat = 0.08, contrast = 0.12 },
 	}
 	local function partOfDay()
+		local chosen = workspace:GetAttribute("DayPart") -- נבחר בפאנל הניהול
+		if chosen and chosen ~= "auto" then
+			return chosen
+		end
 		local minutes = workspace:GetServerTimeNow() / 60 % (Config.Day.DayMinutes + Config.Day.SunsetMinutes + Config.Day.NightMinutes)
 		return minutes < Config.Day.DayMinutes and "day" or minutes < Config.Day.DayMinutes + Config.Day.SunsetMinutes and "sunset" or "night"
 	end
@@ -2049,8 +2286,19 @@ Push.OnClientEvent:Connect(function(kind, data)
 		cardWindow.Visible = false
 		garageWindow.Visible = false
 		upgradeWindow.Visible = false
-		adminWindow.Visible = false
+		adminPanel.hide()
 		showDocument(data)
+	elseif kind == "announce" then
+		local old = gui:FindFirstChild("News")
+		if old then
+			old:Destroy()
+		end
+		local news = scaled(make("TextLabel", {
+			Name = "News", Parent = gui, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 66), Size = UDim2.fromOffset(560, 74),
+			BackgroundColor3 = CORAL, TextColor3 = WHITE, TextSize = 20, Text = "📣 " .. data.text, TextWrapped = true, Font = Enum.Font.GothamBold,
+			BorderSizePixel = 0, ZIndex = 30,
+		}, { corner(14) }))
+		Debris:AddItem(news, 9)
 	elseif kind == "closeDocument" then
 		documentToken += 1
 		documentWindow.Visible = false

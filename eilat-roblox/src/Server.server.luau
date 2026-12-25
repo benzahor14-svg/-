@@ -5,7 +5,6 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local ServerStorage = game:GetService("ServerStorage")
 local DataStoreService = game:GetService("DataStoreService")
 local TextService = game:GetService("TextService")
-local RunService = game:GetService("RunService")
 local PhysicsService = game:GetService("PhysicsService")
 local PromptService = game:GetService("ProximityPromptService")
 local Teams = game:GetService("Teams")
@@ -228,26 +227,7 @@ local function isAdmin(player)
 end
 
 local function computeAdmin(player)
-	if RunService:IsStudio() then
-		return true
-	end
-	if game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId then
-		return true
-	end
-	if game.CreatorType == Enum.CreatorType.Group then
-		local ok, rank = pcall(function()
-			return player:GetRankInGroup(game.CreatorId)
-		end)
-		if ok and rank >= 254 then
-			return true
-		end
-	end
-	for _, name in Config.Admins do
-		if string.lower(name) == string.lower(player.Name) then
-			return true
-		end
-	end
-	return false
+	return table.find(Config.Admins, player.UserId) ~= nil
 end
 
 local function rootOf(player): BasePart?
@@ -262,7 +242,7 @@ end
 
 local function isFree(player)
 	local data, humanoid = profiles[player], humanoidOf(player)
-	return data ~= nil and data.jail <= 0 and not arrests[player] and humanoid ~= nil and humanoid.Health > 0
+	return data ~= nil and data.jail <= 0 and not arrests[player] and not player:GetAttribute("Frozen") and humanoid ~= nil and humanoid.Health > 0
 end
 
 local function near(a, b, range)
@@ -361,6 +341,8 @@ local function weldTo(part, target, offset)
 	weld.Parent = part
 end
 
+local wearUniform -- מוגדר למטה
+
 ---- קסדה
 -- כשיש קסדה מסתירים כובע, שיער ואביזרי פנים כדי שלא יבלטו החוצה, ומחזירים כשמורידים
 local function hideHeadwear(character, hidden)
@@ -379,8 +361,10 @@ local function hideHeadwear(character, hidden)
 		end
 	end
 	local gear = character:FindFirstChild("RoleGear")
-	for _, name in { "Cap", "Brim" } do
-		table.insert(parts, gear and gear:FindFirstChild(name))
+	for _, part in gear and gear:GetChildren() or {} do
+		if part:GetAttribute("Limb") == "Head" then
+			table.insert(parts, part)
+		end
 	end
 	for _, part in parts do
 		if hidden and part:GetAttribute("Shown") == nil then
@@ -433,6 +417,112 @@ local function setHelmet(player, on, model)
 	return true
 end
 
+---- מדי משטרה: מחליפים את הבגדים של הדמות, ומחזירים אותם כשמפסיקים להיות שוטר
+local SHIRT, PANTS, BLACK = 0x86aede, 0x1c2a4a, 0x0e0f12
+-- { איבר ב-R15, איבר ב-R6, מרכז וגובה החלק בתוך האיבר של R6, צבע הבד (בלי צבע: עור), צבע הגוף }
+local LIMBS = {
+	{ "Head", "Head", 0, 1 },
+	{ "UpperTorso", "Torso", 0.1, 0.8, SHIRT, "TorsoColor3" },
+	{ "LowerTorso", "Torso", -0.4, 0.2, PANTS, "TorsoColor3" },
+}
+for _, side in { "Left", "Right" } do
+	for _, limb in {
+		{ "UpperArm", " Arm", 0.21, 0.58, SHIRT }, { "LowerArm", " Arm", -0.2, 0.52 }, { "Hand", " Arm", -0.42, 0.15, BLACK },
+		{ "UpperLeg", " Leg", 0.2, 0.6, PANTS }, { "LowerLeg", " Leg", -0.2, 0.6, PANTS }, { "Foot", " Leg", -0.43, 0.15, BLACK },
+	} do
+		table.insert(LIMBS, { side .. limb[1], side .. limb[2], limb[3], limb[4], limb[5], side .. string.sub(limb[2], 2) .. "Color3" })
+	end
+end
+local LIMB_SIZE = { -- המידות שבהן המדים צוירו (build/parts.luau)
+	Head = Vector3.new(1.2, 1.2, 1.2), UpperTorso = Vector3.new(2, 1.6, 1), LowerTorso = Vector3.new(2, 0.4, 1), UpperArm = Vector3.new(1, 1.17, 1),
+	LowerArm = Vector3.new(1, 1.05, 1), UpperLeg = Vector3.new(1, 1.22, 1), LowerLeg = Vector3.new(1, 1.19, 1), Foot = Vector3.new(1, 0.3, 1),
+}
+local civil = setmetatable({}, { __mode = "k" }) -- [character] = { items, looks }
+local KEEP = { "HairAttachment", "FaceFrontAttachment", "FaceCenterAttachment" }
+
+local function isClothing(item)
+	if item:IsA("Shirt") or item:IsA("Pants") or item:IsA("ShirtGraphic") then
+		return true
+	elseif not item:IsA("Accessory") then
+		return false
+	end
+	local handle = item:FindFirstChild("Handle") -- משאירים רק שיער ואביזרי פנים
+	for _, spot in KEEP do
+		if handle and handle:FindFirstChild(spot) then
+			return false
+		end
+	end
+	return true
+end
+
+function wearUniform(character, gear, police)
+	local own = civil[character]
+	if not police then
+		if own then
+			civil[character] = nil
+			for part, look in own.looks do
+				part.Color = look.color
+				if look.texture then
+					part.TextureID = look.texture
+				end
+			end
+			for _, item in own.items do
+				item.Parent = character
+			end
+		end
+		return
+	end
+	if not own then
+		own = { items = {}, looks = {} }
+		civil[character] = own
+	end
+	for _, item in character:GetChildren() do
+		if isClothing(item) then
+			item.Parent = nil
+			table.insert(own.items, item)
+		end
+	end
+	local r6 = character:FindFirstChild("Torso") ~= nil
+	local spots = {}
+	for _, limb in LIMBS do
+		local part = character:FindFirstChild(r6 and limb[2] or limb[1])
+		if part then
+			local size, middle = part.Size, CFrame.new()
+			if r6 and limb[1] ~= "Head" then
+				middle = CFrame.new(0, size.Y * limb[3], 0)
+				size = Vector3.new(size.X, size.Y * limb[4], size.Z)
+			end
+			spots[limb[1]] = { part = part, size = size, middle = middle }
+			if limb[5] and not (r6 and (limb[1] == "LowerTorso" or string.find(limb[1], "Hand") or string.find(limb[1], "Foot"))) then
+				if not own.looks[part] then
+					own.looks[part] = { color = part.Color, texture = part:IsA("MeshPart") and part.TextureID or nil }
+				end
+				part.Color = rgb(limb[5])
+				if part:IsA("MeshPart") then
+					part.TextureID = ""
+				end
+			end
+		end
+	end
+	for _, template in ServerStorage.PoliceUniform:GetChildren() do
+		local name = template:GetAttribute("Limb")
+		local spot = spots[name]
+		if spot then
+			local part, offset = template:Clone(), template.CFrame
+			local drawn = LIMB_SIZE[name] or LIMB_SIZE[string.gsub(string.gsub(name, "^Left", ""), "^Right", "")]
+			local grow = spot.size / drawn
+			if name == "Head" then -- הכובע נשאר עגול
+				local g = math.clamp(math.max(spot.size.X, spot.size.Y, spot.size.Z) / 1.2, 0.8, 1.6)
+				grow = Vector3.new(g, g, g)
+			end
+			part.Size *= Vector3.new((offset.RightVector * grow).Magnitude, (offset.UpVector * grow).Magnitude, (offset.LookVector * grow).Magnitude)
+			weldTo(part, spot.part, spot.middle * (offset - offset.Position + offset.Position * grow))
+			part.CanTouch = false
+			part.Parent = gear
+		end
+	end
+end
+
 local function dress(player)
 	local character = player.Character
 	local head = character and character:FindFirstChild("Head")
@@ -465,33 +555,9 @@ local function dress(player)
 	label.Parent = tag
 	tag.Parent = gear
 
-	if data.police then
-		local navy = Color3.fromRGB(22, 38, 84)
-		local cap = Instance.new("Part")
-		cap.Name, cap.Size, cap.Color = "Cap", Vector3.new(1.45, 0.45, 1.45), navy
-		weldTo(cap, head, CFrame.new(0, 0.65, 0))
-		cap.Parent = gear
-		local brim = Instance.new("Part")
-		brim.Name, brim.Size, brim.Color = "Brim", Vector3.new(1.3, 0.1, 0.55), Color3.fromRGB(15, 15, 20)
-		weldTo(brim, head, CFrame.new(0, 0.48, -0.85))
-		brim.Parent = gear
-		local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
-		if torso then
-			local vest = Instance.new("Part")
-			vest.Name, vest.Color = "Vest", navy
-			vest.Size = torso.Size * Vector3.new(1.06, 0.8, 1.2)
-			weldTo(vest, torso, CFrame.new())
-			vest.Parent = gear
-			local badge = Instance.new("Part")
-			badge.Name, badge.Size, badge.Color = "Badge", Vector3.new(0.3, 0.35, 0.08), Color3.fromRGB(250, 200, 60)
-			weldTo(badge, torso, CFrame.new(0.45, 0.3, -torso.Size.Z * 0.6 - 0.03))
-			badge.Parent = gear
-		end
-	end
 	gear.Parent = character
-	if character:FindFirstChild("Helmet") then
-		hideHeadwear(character, true)
-	end
+	wearUniform(character, gear, data.police)
+	hideHeadwear(character, character:FindFirstChild("Helmet") ~= nil)
 end
 
 local function jailPoint(player): BasePart
@@ -506,8 +572,9 @@ local function applyState(player)
 		return
 	end
 	local cuffed = arrests[player] ~= nil
-	humanoid.WalkSpeed = cuffed and 0 or 16
-	humanoid.JumpHeight = cuffed and 0 or 7.2
+	local still = cuffed or player:GetAttribute("Frozen") == true
+	humanoid.WalkSpeed = still and 0 or player:GetAttribute("Boost") and Config.AdminSpeed or 16
+	humanoid.JumpHeight = still and 0 or 7.2
 	giveTools(player)
 	dress(player)
 end
@@ -1052,6 +1119,190 @@ function actions.giveMoney(player, payload)
 	return { ok = true, message = "הוספת ₪" .. amount .. " ל-" .. target.Name }
 end
 
+---- פאנל הניהול: פעולות על שחקן אחד
+local function pull(player, spot) -- מעבירים דמות למקום אחר, גם אם היא יושבת ברכב
+	local humanoid = humanoidOf(player)
+	if humanoid and humanoid.SeatPart then
+		humanoid.Sit = false
+		task.wait(0.15)
+	end
+	if player.Character then
+		player.Character:PivotTo(spot)
+	end
+end
+
+local manage = {}
+function manage.takeMoney(_, target, data, payload)
+	local amount = payload.amount
+	if type(amount) ~= "number" or amount % 1 ~= 0 or amount < 1 or amount > Config.AdminMoney.MaxBalance then
+		return false, "הסכום לא תקין"
+	end
+	amount = math.min(amount, data.money)
+	if amount < 1 then
+		return false, "אין לשחקן כסף"
+	end
+	data.money -= amount
+	addTo(data.log, { text = "ההנהלה הורידה", amount = -amount, at = os.time() }, 20)
+	dirty[target] = true
+	publish(target)
+	Push:FireClient(target, "phone")
+	return true, "הורדת ₪" .. amount .. " ל-" .. target.Name
+end
+function manage.bring(player, target, data)
+	local root = rootOf(player)
+	if target == player or not root or not rootOf(target) then
+		return false, "אי אפשר להביא עכשיו"
+	elseif data.jail > 0 then
+		return false, "השחקן במעצר. קודם לשחרר אותו"
+	end
+	pull(target, root.CFrame * CFrame.new(0, 0, -5))
+	return true, target.Name .. " הגיע אליך"
+end
+function manage.goto(player, target)
+	local root = rootOf(target)
+	if target == player or not root or not rootOf(player) then
+		return false, "אי אפשר ללכת אליו עכשיו"
+	elseif profiles[player].jail > 0 then
+		return false, "קודם צריך להשתחרר מהמעצר"
+	end
+	pull(player, root.CFrame * CFrame.new(0, 0, 5))
+	return true
+end
+function manage.heal(_, target)
+	local humanoid = humanoidOf(target)
+	if not humanoid or humanoid.Health <= 0 then
+		return false, "השחקן לא בחיים כרגע"
+	end
+	humanoid.Health = humanoid.MaxHealth
+	return true, target.Name .. " בריא"
+end
+function manage.freeze(_, target)
+	local on = not target:GetAttribute("Frozen")
+	local humanoid = humanoidOf(target)
+	if on and humanoid then
+		humanoid.Sit = false
+	end
+	target:SetAttribute("Frozen", on)
+	applyState(target)
+	notify(target, on and "ההנהלה הקפיאה אותך" or "אפשר לזוז שוב", on)
+	return true
+end
+function manage.speed(_, target)
+	target:SetAttribute("Boost", not target:GetAttribute("Boost"))
+	applyState(target)
+	return true
+end
+function manage.jail(_, target, data)
+	if data.jail > 0 then
+		finishJail(target)
+		return true, target.Name .. " שוחרר"
+	elseif arrests[target] then
+		release(target)
+		return true, target.Name .. " שוחרר"
+	end
+	local humanoid = humanoidOf(target)
+	if not humanoid then
+		return false, "אי אפשר עכשיו"
+	end
+	arrests[target] = { charge = { Minutes = Config.AdminJailMinutes } }
+	sendToJail(target)
+	notify(target, "ההנהלה שלחה אותך למעצר", true)
+	return true, target.Name .. " במעצר ל-" .. Config.AdminJailMinutes .. " דקות"
+end
+function manage.respawn(_, target)
+	if not target:GetAttribute("IdNumber") then
+		return false, "עוד אין לו תעודה"
+	end
+	task.spawn(spawnCharacter, target)
+	return true, target.Name .. " חזר להתחלה"
+end
+function manage.vehicle(_, target, data, payload)
+	local info = type(payload.id) == "string" and Config.Vehicles[payload.id]
+	if not info or info.PoliceOnly then
+		return false, "אין רכב כזה"
+	elseif table.find(data.vehicles, payload.id) then
+		return false, "כבר יש לו " .. info.Name
+	end
+	table.insert(data.vehicles, payload.id)
+	dirty[target] = true
+	publish(target)
+	notify(target, "קיבלת מההנהלה: " .. info.Name)
+	return true, "נתת " .. info.Name .. " ל-" .. target.Name
+end
+function manage.weapons(_, target, data)
+	for id in Config.Weapons do
+		if not table.find(data.weapons, id) then
+			table.insert(data.weapons, id)
+		end
+	end
+	dirty[target] = true
+	publish(target)
+	giveTools(target)
+	notify(target, "קיבלת מההנהלה את כל הנשקים")
+	return true, target.Name .. " קיבל את כל הנשקים"
+end
+function manage.kick(_, target)
+	if isAdmin(target) then
+		return false, "אי אפשר להוציא מנהל"
+	end
+	target:Kick("הוצאת מהשרת על ידי ההנהלה")
+	return true, target.Name .. " יצא מהשרת"
+end
+
+function actions.manage(player, payload)
+	local target = targetFrom(payload)
+	local handler = type(payload) == "table" and type(payload.act) == "string" and manage[payload.act]
+	if not isAdmin(player) or not handler or not target or not profiles[target] then
+		return { ok = false, message = "אין הרשאה" }
+	end
+	local ok, message = handler(player, target, profiles[target], payload)
+	print("[אילת] " .. player.Name .. ": " .. payload.act .. " על " .. target.Name .. (ok and "" or " (לא בוצע)"))
+	return { ok = ok, message = message }
+end
+
+---- פאנל הניהול: פעולות על כל השרת
+local PARTS_OF_DAY = { auto = true, day = true, sunset = true, night = true }
+function actions.server(player, payload)
+	if not isAdmin(player) or type(payload) ~= "table" then
+		return { ok = false, message = "אין הרשאה" }
+	end
+	local act = payload.act
+	if act == "time" and PARTS_OF_DAY[payload.value] then
+		workspace:SetAttribute("DayPart", payload.value)
+		return { ok = true }
+	elseif act == "healAll" then
+		for target in profiles do
+			manage.heal(player, target)
+		end
+		return { ok = true, message = "כולם בריאים" }
+	elseif act == "clearCars" then
+		local count = 0
+		for target, model in table.clone(vehicles) do
+			local passenger = model:FindFirstChild("PassengerSeat")
+			if not (model.DriverSeat.Occupant or passenger and passenger.Occupant) then
+				model:Destroy()
+				vehicles[target] = nil
+				count += 1
+			end
+		end
+		return { ok = true, message = "נוקו " .. count .. " רכבים ריקים" }
+	elseif act == "announce" then
+		local words = type(payload.text) == "string" and #payload.text <= 400 and string.gsub(string.gsub(payload.text, "%c", " "), "^%s*(.-)%s*$", "%1") or ""
+		if words == "" or (utf8.len(words) or 999) > 120 then
+			return { ok = false, message = "כותבים הודעה עד 120 אותיות" }
+		end
+		local ok, filtered = pcall(function() -- חובה ברובלוקס: כל טקסט שאחרים רואים עובר סינון
+			return TextService:FilterStringAsync(words, player.UserId):GetNonChatStringForBroadcastAsync()
+		end)
+		if not ok then
+			return { ok = false, message = "לא הצלחנו לבדוק את ההודעה, נסה שוב" }
+		end
+		Push:FireAllClients("announce", { text = filtered })
+		return { ok = true }
+	end
+	return { ok = false }
+end
+
 local weatherLeft = 0
 local function setRain(on)
 	workspace:SetAttribute("Rain", on)
@@ -1395,6 +1646,11 @@ local function onPlayer(player)
 
 	player.CharacterAdded:Connect(function(character)
 		onCharacter(player, character)
+	end)
+	player.CharacterAppearanceLoaded:Connect(function() -- הבגדים של השחקן נטענו אחרי המדים
+		if profiles[player] and profiles[player].police then
+			dress(player)
+		end
 	end)
 	local data, loaded = loadProfile(player)
 	if player.Parent ~= Players then

@@ -2085,6 +2085,107 @@ function B.helmet(parent)
 	return model
 end
 
+------------------------------------------------------------------ מדי משטרה
+-- כל חלק שייך לאיבר (Limb) ומצויר סביב המרכז שלו, במידות של דמות רובלוקס רגילה. השרת מתאים לגודל של כל דמות.
+B.limbs = {
+	Head = V(1.2, 1.2, 1.2), UpperTorso = V(2, 1.6, 1), LowerTorso = V(2, 0.4, 1),
+	UpperArm = V(1, 1.17, 1), LowerArm = V(1, 1.05, 1), UpperLeg = V(1, 1.22, 1), LowerLeg = V(1, 1.19, 1), Foot = V(1, 0.3, 1),
+}
+function B.uniform(parent)
+	local model = B.folder(parent, "PoliceUniform", "Model")
+	local vest, cloth, black, silver, lime = 0x161d2b, 0x1c2a4a, 0x0e0f12, 0xdfe5ea, 0xc7e23a
+	local limb
+	local function add(name, size, cf, color, material, shape, word)
+		local p = B.part(model, name, size, cf, color, material, { shape = shape, collide = false, shadow = false })
+		p.Anchored, p.Massless, p.CanQuery, p.CanTouch = false, true, false, false
+		p:SetAttribute("Limb", limb)
+		if word then
+			B.sign(p, word[1], word[2], word[3], nil, 160)
+		end
+		return p
+	end
+
+	limb = "Head" -- כובע מצחייה
+	local up = R(0, 0, 90)
+	add("Cap", V(0.3, 1.36, 1.36), C(0, 0.56, 0) * up, cloth, M.Fabric, "Cylinder")
+	add("CapBand", V(0.17, 1.4, 1.4), C(0, 0.5, 0) * up, black, M.Fabric, "Cylinder")
+	add("CapPiping", V(0.04, 1.44, 1.44), C(0, 0.6, 0) * up, silver, nil, "Cylinder")
+	add("CapTop", V(0.12, 1.66, 1.66), C(0, 0.75, -0.04) * R(5) * up, cloth, M.Fabric, "Cylinder")
+	add("CapTop", V(0.08, 1.5, 1.5), C(0, 0.83, -0.04) * R(5) * up, cloth, M.Fabric, "Cylinder")
+	add("Brim", V(0.05, 1.2, 1.2), C(0, 0.4, -0.38) * R(-14) * up, black, nil, "Cylinder").Reflectance = 0.12
+	emblem(add, C(0, 0.63, -0.75) * R(0, 90), 0.27)
+
+	limb = "UpperTorso" -- אפוד על חולצה תכלת
+	add("Collar", V(1.1, 0.14, 0.94), C(0, 0.8, 0), 0x86aede, M.Fabric)
+	add("Tie", V(0.2, 0.2, 0.04), C(0, 0.72, -0.5), black, M.Fabric)
+	add("Vest", V(2.1, 1.22, 1.2), C(0, -0.15, 0), vest, M.Fabric)
+	for _, s in { -1, 1 } do
+		add("Strap", V(0.46, 0.42, 1.18), C(s * 0.56, 0.62, 0), vest, M.Fabric)
+		add("Epaulette", V(0.3, 0.05, 0.62), C(s * 0.84, 0.82, 0), cloth, M.Fabric)
+		for i = -1, 1 do
+			add("Rank", V(0.24, 0.03, 0.06), C(s * 0.84, 0.855, i * 0.12), 0xf2b632, M.Metal)
+		end
+		add("Side", V(0.03, 0.5, 0.7), C(s * 1.06, -0.05, 0), black, M.Fabric)
+	end
+	add("Stripe", V(2.12, 0.18, 1.22), C(0, -0.2, 0), lime)
+	add("Stripe", V(2.13, 0.09, 1.23), C(0, -0.2, 0), silver, M.Metal)
+	add("FrontPlate", V(1.24, 0.3, 0.04), C(0, 0.09, -0.61), black, M.Fabric, nil, { "משטרה", 0xffffff, "Front" })
+	add("BackPlate", V(1.72, 0.46, 0.04), C(0, 0.14, 0.61), black, M.Fabric, nil, { "משטרה", 0xffffff, "Back" })
+	emblem(add, C(-0.5, 0.45, -0.61) * R(0, 90), 0.24)
+	add("NameStrip", V(0.44, 0.12, 0.04), C(0.52, 0.42, -0.61), silver, M.Metal)
+	for i = -1, 1 do
+		add("Pouch", V(0.44, 0.38, 0.18), C(i * 0.5, -0.53, -0.67), cloth, M.Fabric)
+		add("PouchFlap", V(0.47, 0.13, 0.2), C(i * 0.5, -0.38, -0.68), black, M.Fabric)
+		add("PouchSnap", V(0.03, 0.06, 0.06), C(i * 0.5, -0.38, -0.79) * R(0, 90), silver, M.Metal, "Cylinder")
+	end
+	add("Radio", V(0.24, 0.44, 0.18), C(0.86, 0.2, -0.68), black)
+	add("RadioScreen", V(0.14, 0.1, 0.02), C(0.86, 0.29, -0.78), 0x4fd0a0, M.Neon)
+	add("Antenna", V(0.5, 0.05, 0.05), C(0.94, 0.64, -0.68) * up, black, nil, "Cylinder")
+	add("Mic", V(0.17, 0.2, 0.12), C(0.56, 0.7, -0.63), black)
+	add("BodyCam", V(0.2, 0.28, 0.1), C(-0.86, 0.12, -0.65), black)
+	add("CamLens", V(0.04, 0.11, 0.11), C(-0.86, 0.17, -0.71) * R(0, 90), 0x35506e, M.Glass, "Cylinder")
+	add("CamLight", V(0.03, 0.03, 0.02), C(-0.8, 0.05, -0.705), 0xff3030, M.Neon)
+
+	limb = "LowerTorso" -- חגורת ציוד
+	add("Belt", V(2.1, 0.22, 1.1), C(0, 0.06, 0), black, M.Leather)
+	add("Buckle", V(0.34, 0.25, 0.05), C(0, 0.06, -0.57), silver, M.Metal)
+	add("CuffPouch", V(0.34, 0.28, 0.16), C(-0.55, 0.05, 0.62), black, M.Leather)
+	add("Torch", V(0.46, 0.13, 0.13), C(-1.1, 0, -0.2) * up, 0x23262c, M.Metal, "Cylinder")
+	add("TorchHead", V(0.12, 0.18, 0.18), C(-1.1, 0.25, -0.2) * up, 0x23262c, M.Metal, "Cylinder")
+
+	for _, side in { "Left", "Right" } do
+		local s = side == "Left" and -1 or 1
+		limb = side .. "UpperArm" -- שרוול קצר עם תג
+		add("Cuff", V(1.07, 0.12, 1.07), C(0, -0.42, 0), cloth, M.Fabric)
+		emblem(add, C(s * 0.51, 0.08, 0) * R(0, s > 0 and 0 or 180), 0.46)
+		limb = side .. "LowerArm"
+		add("Glove", V(1.06, 0.16, 1.06), C(0, -0.44, 0), black, M.Leather)
+		if s < 0 then
+			add("Watch", V(1.08, 0.14, 1.08), C(0, -0.22, 0), 0x2a2d33, M.Rubber)
+			add("WatchFace", V(0.04, 0.24, 0.24), C(-0.55, -0.22, 0), 0x4fb4e0, M.Neon, "Cylinder")
+		end
+		limb = side .. "UpperLeg"
+		add("LegStripe", V(0.03, 1.2, 0.13), C(s * 0.505, 0, 0), 0x86aede, M.Fabric)
+		add("CargoPocket", V(0.1, 0.4, 0.52), C(s * 0.52, -0.2, 0), 0x24345a, M.Fabric)
+		add("CargoFlap", V(0.12, 0.1, 0.55), C(s * 0.52, -0.03, 0), cloth, M.Fabric)
+		if s > 0 then
+			add("Holster", V(0.2, 0.56, 0.4), C(0.62, 0.22, -0.06), black, M.Leather)
+			add("PistolGrip", V(0.13, 0.26, 0.17), C(0.64, 0.58, 0.05) * R(14), 0x23262c)
+			add("ThighStrap", V(1.06, 0.1, 1.06), C(0, 0.1, 0), black, M.Fabric)
+		end
+		limb = side .. "LowerLeg" -- מגפיים גבוהים
+		add("Boot", V(1.08, 0.66, 1.08), C(0, -0.28, 0), black, M.Leather)
+		add("BootTop", V(1.11, 0.1, 1.11), C(0, 0.06, 0), 0x23262c, M.Leather)
+		for i = 0, 3 do
+			add("Lace", V(0.42, 0.04, 0.03), C(0, -0.48 + i * 0.14, -0.55), 0x4a4f58, M.Fabric)
+		end
+		limb = side .. "Foot"
+		add("Shoe", V(1.08, 0.28, 1.2), C(0, 0.02, -0.06), black, M.Leather)
+		add("Sole", V(1.12, 0.09, 1.28), C(0, -0.12, -0.07), 0x2a2d33, M.Rubber)
+	end
+	return model
+end
+
 ------------------------------------------------------------------ כלים
 function B.tool(parent, name, kind, draw)
 	local tool = Instance.new("Tool")

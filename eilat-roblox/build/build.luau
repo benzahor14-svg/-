@@ -93,6 +93,7 @@ for id in B.vehicles do
 	B.vehicleDetails(details, id, B.driveVehicle(vehicles, id))
 end
 local helmet = B.helmet(serverStorage)
+local uniform = B.uniform(serverStorage)
 local tools = B.folder(serverStorage, "Tools")
 local C, V = CFrame.new, Vector3.new
 for id, draw in B.weapons do
@@ -215,6 +216,16 @@ if process.args[1] then
 		})
 	end
 	fs.writeFile(process.args[1] .. ".helmet", serde.encode("json", shell))
+	local suit = {}
+	for _, p in uniform:GetChildren() do
+		local gui = p:FindFirstChildOfClass("SurfaceGui")
+		table.insert(suit, {
+			n = p.Name, s = { p.Size.X, p.Size.Y, p.Size.Z }, c = { p.CFrame:GetComponents() }, k = p.Shape.Name, limb = p:GetAttribute("Limb"),
+			col = { p.Color.R, p.Color.G, p.Color.B }, m = p.Material.Name, text = gui and gui:FindFirstChildOfClass("TextLabel").Text, face = gui and gui.Face.Name,
+		})
+	end
+	fs.writeFile(process.args[1] .. ".uniform", serde.encode("json", suit))
+	print("uniform:", #suit)
 	print("parts:", #out)
 end
 print("built Eilat.rbxl")

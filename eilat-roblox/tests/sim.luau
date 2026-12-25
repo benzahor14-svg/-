@@ -90,7 +90,7 @@ local isa = {
 	Frame = { "GuiObject" }, ImageLabel = { "GuiObject" }, ScrollingFrame = { "GuiObject" },
 }
 local signals = { "AttributeChanged", "Activated", "Deactivated", "Equipped", "Unequipped", "Destroying", "ChildAdded",
-	"InputBegan", "InputChanged", "InputEnded", "Died", "Seated", "CharacterAdded", "PlayerAdded", "PlayerRemoving",
+	"InputBegan", "InputChanged", "InputEnded", "Died", "Seated", "CharacterAdded", "CharacterAppearanceLoaded", "PlayerAdded", "PlayerRemoving",
 	"PromptTriggered", "RenderStepped", "Heartbeat", "OnServerEvent", "OnClientEvent" }
 local M, meta = {}, {}
 local function new(class, realInstance)
@@ -368,6 +368,8 @@ for name in Config.Sounds do
 end
 Config.Sounds.inoko_run, Config.Sounds.start_electric = "rbxassetid://111", 222 -- שתי הצורות מותרות
 Config.Sounds.policecar_run, Config.Sounds.car_idle, Config.Sounds.siren_wail = "333", " 444 ", "555"
+assert(#Config.Admins == 2 and table.find(Config.Admins, 8575753551) and table.find(Config.Admins, 10341326641), "רשימת המנהלים")
+Config.Admins = { 1 }
 local shared = services.ReplicatedStorage.Remotes
 local clientRemotes = {}
 for _, name in { "Push", "Effect" } do
@@ -561,7 +563,7 @@ check("שם שהסינון חוסם נדחה", admin:GetAttribute("IdNumber") ==
 enter(admin, "דני", "ים")
 check("תעודה נוצרה והדמות נכנסה", admin:GetAttribute("RpName") == "דני ים" and admin.Character ~= nil)
 check("תעודת זהות ורישיון בסרגל", admin.Backpack:FindFirstChild("תעודת זהות") and admin.Backpack:FindFirstChild("רישיון נהיגה"))
-check("יוצר המשחק הוא אדמין", admin:GetAttribute("IsAdmin") == true)
+check("מי שה-ID שלו ברשימה הוא אדמין", admin:GetAttribute("IsAdmin") == true)
 advance(5)
 do
 	local board = admin.PlayerGui:FindFirstChild("LogoSign")
@@ -571,7 +573,7 @@ snap(admin, "idcard")
 
 local guest = join(2, "GuestDemo")
 enter(guest, "נועה", "גל")
-check("שחקן רגיל לא אדמין", guest:GetAttribute("IsAdmin") == false)
+check("שחקן רגיל לא אדמין, והפאנל לא קיים אצלו", guest:GetAttribute("IsAdmin") == false and ui(guest, "Admin") == nil and ui(admin, "Admin") ~= nil)
 
 -- רכבים
 use(guest, promptFor("vehicle", "tmaxa"))
@@ -829,7 +831,8 @@ for id in Config.Vehicles do
 end
 r = shared.Request.OnServerInvoke(guest, "setPolice", { userId = 2, value = true })
 check("מי שלא אדמין לא יכול למנות שוטר", r.ok == false and guest:GetAttribute("IsPolice") == false)
-press(admin, "Status", "פאנל אדמין")
+press(admin, "Status", "פאנל ניהול")
+ui(admin, "Pick_2").Activated:Fire()
 snap(admin, "admin")
 do -- אדמין מוסיף כסף
 	local function give(p, id, amount) return shared.Request.OnServerInvoke(p, "giveMoney", { userId = id, amount = amount }).ok end
@@ -846,7 +849,66 @@ do -- אדמין מוסיף כסף
 	advance(0.3)
 	check("הכפתור בפאנל מוסיף את הסכום שנכתב", admin:GetAttribute("Money") + guest:GetAttribute("Money") == mine + had + 2500 + 7000)
 end
+do -- שאר הפאנל
+	local function act(p, name, extra)
+		local payload = extra or {}
+		payload.act, payload.userId = name, payload.userId or 2
+		local result = shared.Request.OnServerInvoke(p, "manage", payload)
+		advance(1.1)
+		return result.ok
+	end
+	local before, all = guest:GetAttribute("Money"), true
+	for _, name in { "takeMoney", "bring", "goto", "heal", "freeze", "speed", "jail", "respawn", "weapons", "kick" } do
+		all = all and not act(guest, name, { userId = 1, amount = 5 })
+	end
+	for _, name in { "announce", "healAll", "clearCars", "time" } do
+		all = all and not shared.Request.OnServerInvoke(guest, "server", { act = name, text = "היי", value = "night" }).ok
+	end
+	check("מי שלא אדמין לא יכול לעשות שום פעולת ניהול", all and workspace:GetAttribute("DayPart") == nil)
+	check("הורדת כסף", act(admin, "takeMoney", { amount = 500 }) and guest:GetAttribute("Money") == before - 500 and not act(admin, "takeMoney", { amount = -5 }))
+	check("הקפאה", act(admin, "freeze") and guest.Character.Humanoid.WalkSpeed == 0)
+	snap(admin, "admin_frozen")
+	check("הפשרה וריצה מהירה", act(admin, "freeze") and act(admin, "speed") and guest.Character.Humanoid.WalkSpeed == Config.AdminSpeed)
+	act(admin, "speed")
+	guest.Character.Humanoid.Health = 40
+	check("ריפוי", guest.Character.Humanoid.WalkSpeed == 16 and act(admin, "heal") and guest.Character.Humanoid.Health == 100)
+	admin.Character:PivotTo(roblox.CFrame.new(300, 5, 300))
+	check("להביא שחקן", act(admin, "bring") and (guest.Character.HumanoidRootPart.Position - roblox.Vector3.new(300, 5, 295)).Magnitude < 0.1)
+	guest.Character:PivotTo(roblox.CFrame.new(80, 3, 14))
+	check("ללכת לשחקן", act(admin, "goto") and (admin.Character.HumanoidRootPart.Position - roblox.Vector3.new(80, 3, 19)).Magnitude < 0.1)
+	check("לתת רכב", act(admin, "vehicle", { id = "soron" }) and string.find(guest:GetAttribute("Vehicles"), "soron") ~= nil and not act(admin, "vehicle", { id = "policecar" }))
+	check("מעצר מהפאנל ושחרור", act(admin, "jail") and guest:GetAttribute("Jail") > 100 and act(admin, "jail") and guest:GetAttribute("Jail") == 0)
+	check("הודעה לכולם", shared.Request.OnServerInvoke(admin, "server", { act = "announce", text = "אירוע בחוף" }).ok and string.find(ui(guest, "News").Text, "אירוע בחוף") ~= nil)
+	press(admin, "Admin", "לילה")
+	check("בחירת לילה", workspace:GetAttribute("DayPart") == "night")
+	press(admin, "Admin", "לבד")
+	ui(admin, "Tab_server").Activated:Fire()
+	advance(10)
+	snap(admin, "admin_server")
+	ui(admin, "Tab_players").Activated:Fire()
+	local kicked
+	rawset(guest, "Kick", function() kicked = true end)
+	press(admin, "Admin", "להוציא מהשרת")
+	local once = kicked
+	press(admin, "Admin", "בטוח")
+	check("הוצאה מהשרת רק בלחיצה שנייה", not once and kicked)
+	check("אי אפשר להוציא מנהל", not act(admin, "kick", { userId = 1 }))
+	guest.Character:PivotTo(roblox.CFrame.new(92, 3, 14))
+	admin.Character:PivotTo(roblox.CFrame.new(91, 3, 14))
+end
+-- מדים
+local own = new("Shirt")
+own.Parent = admin.Character
+local skin = admin.Character.UpperTorso.Color
 shared.Request.OnServerInvoke(admin, "setPolice", { userId = 1, value = true })
+do
+	local gear = admin.Character.RoleGear
+	check("שוטר לובש מדים במקום הבגדים שלו", gear:FindFirstChild("Vest") and gear:FindFirstChild("Cap") and gear.Vest.Weld.Part0 == admin.Character.UpperTorso
+		and own.Parent == nil and gear:FindFirstChild("Boot") == nil)
+	shared.Request.OnServerInvoke(admin, "setPolice", { userId = 1, value = false })
+	check("מפסיק להיות שוטר: הבגדים חוזרים", own.Parent == admin.Character and admin.Character.RoleGear:FindFirstChild("Vest") == nil and admin.Character.UpperTorso.Color == skin)
+	shared.Request.OnServerInvoke(admin, "setPolice", { userId = 1, value = true })
+end
 check("אדמין ממנה שוטר, והוא מקבל אזיקים", admin:GetAttribute("IsPolice") and admin.Backpack:FindFirstChild("אזיקים"))
 r = shared.Request.OnServerInvoke(guest, "spawnVehicle", { id = "policecar" })
 check("אזרח לא יכול להזמין ניידת", r.ok == false)
@@ -984,7 +1046,7 @@ check("מוות לא משחרר מהתא", inCell(guest) and guest:GetAttribute(
 leave(guest)
 guest = join(2, "GuestDemo")
 advance(1)
-check("יציאה וכניסה: נשמרו שם, רכב, נשק וזמן מאסר", guest:GetAttribute("RpName") == "נועה גל" and guest:GetAttribute("Vehicles") == "inoko"
+check("יציאה וכניסה: נשמרו שם, רכב, נשק וזמן מאסר", guest:GetAttribute("RpName") == "נועה גל" and guest:GetAttribute("Vehicles") == "inoko,soron"
 	and guest:GetAttribute("Weapons") == "pistol" and guest:GetAttribute("Jail") > 0)
 advance(120)
 check("משתחררים בסוף הזמן והנשק חוזר", guest:GetAttribute("Jail") == 0 and not inCell(guest) and guest.Backpack:FindFirstChild("אקדח"))
