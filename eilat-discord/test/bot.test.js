@@ -22,13 +22,13 @@ function fakeGuild() {
   guild.channels = { cache: new Collection(), async fetch() {}, async create(o) { const c = channel(o); c.messages.of = c.id; this.cache.set(c.id, c); return c; } };
   guild.roles = {
     cache: new Collection(), async fetch() {}, async setPositions(x) { this.positions = x; },
-    async create(o) { const r = { id: String(++n), editable: true, managed: false, members: new Collection(), ...o, async edit(x) { Object.assign(this, x); return this; } }; this.cache.set(r.id, r); return r; },
+    async create(o) { const r = { id: String(++n), editable: true, managed: false, members: new Collection(), ...o, comparePositionTo: () => (guild.sorted ? 1 : -1), async edit(x) { Object.assign(this, x); return this; } }; this.cache.set(r.id, r); return r; },
   };
   const members = new Map();
   guild.member = (id, { keys = [], perms = 0n, position = 1 } = {}) => {
     const roles = new Set(keys.map((k) => data(guild.id).roles[k]));
     const m = {
-      id, guild, displayName: id, dms: [], roles: { cache: roles, highest: { position }, async add(r) { [r].flat().forEach((x) => roles.add(x)); } },
+      id, guild, displayName: id, dms: [], roles: { cache: roles, highest: { position, comparePositionTo(o) { return position - o.position; } }, async add(r) { [r].flat().forEach((x) => roles.add(x)); } },
       permissions: { has: (p) => !!(perms & (p | P.Administrator)) }, async setNickname(x) { this.nick = x; }, async send(x) { this.dms.push(x); },
       moderatable: true, manageable: true, async timeout(ms) { this.muted = ms; }, async kick() { this.kicked = true; }, toString: () => `<@${id}>`,
     };
@@ -80,6 +80,18 @@ test('setup: בונה הכול, והרצה שנייה לא מכפילה', async 
   assert.equal(welcome.sent[0].edits, 1);
   assert.equal(new Set(CATEGORIES.flatMap((c) => c.channels).map((c) => c.key)).size, CATEGORIES.flatMap((c) => c.channels).length);
   assert.equal(g.roles.positions[0].role, data(g.id).roles.owner);
+});
+
+test('setup: ממשיך גם אם דיסקורד לא נותן לסדר רולים', async () => {
+  const g = fakeGuild();
+  g.roles.setPositions = async () => { throw new Error('Missing Permissions'); };
+  const r = await buildServer(g);
+  assert.equal(r.problems.length, 1);
+  assert.ok(data(g.id).channels.viproom);
+  const sorted = fakeGuild();
+  sorted.sorted = true;
+  await buildServer(sorted);
+  assert.equal(sorted.roles.positions, undefined);
 });
 
 test('גישות', async () => {

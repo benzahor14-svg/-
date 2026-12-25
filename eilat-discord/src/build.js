@@ -38,9 +38,14 @@ async function buildRoles(guild, saved, report) {
     old ? report.updated++ : report.created++;
   }
   await guild.roles.fetch();
-  const highest = guild.members.me.roles.highest.position;
   const mine = ROLES.map((r) => guild.roles.cache.get(saved.roles[r.key])).filter((x) => x?.editable);
-  await guild.roles.setPositions(mine.map((x, i) => ({ role: x.id, position: Math.max(1, highest - 1 - i) })));
+  if (mine.every((x, i) => !i || mine[i - 1].comparePositionTo(x) > 0)) return; // כבר בסדר הנכון
+  const highest = guild.members.me.roles.highest.position;
+  try {
+    await guild.roles.setPositions(mine.map((x, i) => ({ role: x.id, position: Math.max(1, highest - 1 - i) })));
+  } catch (e) {
+    report.problems.push(`לא הצלחתי לסדר את הרולים (${e.message}). גררו את הרול של הבוט לראש הרשימה והריצו שוב.`);
+  }
 }
 
 async function buildChannels(guild, saved, report) {

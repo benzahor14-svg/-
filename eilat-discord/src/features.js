@@ -49,7 +49,7 @@ export const COMMANDS = [
 export function mayPunish(by, target, guild) {
   if (target.id === by.id) return 'אי אפשר על עצמך.';
   if (target.id === guild.ownerId) return 'אי אפשר על בעל השרת.';
-  if (by.id !== guild.ownerId && target.roles.highest.position >= by.roles.highest.position) return 'הרול שלו שווה או גבוה משלך.';
+  if (by.id !== guild.ownerId && target.roles.highest.comparePositionTo(by.roles.highest) >= 0) return 'הרול שלו שווה או גבוה משלך.';
   return null;
 }
 
