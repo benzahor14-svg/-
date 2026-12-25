@@ -866,7 +866,8 @@ do -- קולות וסירנה
 	end
 	check("בהאצה הסלד עולה ויש 4 החלפות הילוך", run.IsPlaying and not idle.IsPlaying and pitch > 1.2 and pitch < 1.7 and drops >= 4 and drops <= 24)
 	check("כפתור הסירנה רק אצל הנהג", ui(admin, "SirenPanel").Visible and not ui(guest, "SirenPanel").Visible)
-	shared.Request.OnServerInvoke(guest, "siren")
+	local refused = shared.Request.OnServerInvoke(guest, "siren")
+	check("מי שלא יכול להפעיל סירנה מקבל הסבר", not refused.ok and refused.message ~= nil)
 	drive(20, 2)
 	check("נוסע לא מפעיל סירנה", not siren.IsPlaying)
 	ui(admin, "Siren").Activated:Fire()
@@ -891,6 +892,17 @@ do -- קולות וסירנה
 	ui(admin, "Siren_yelp").Activated:Fire()
 	drive(20, 2)
 	check("מחליפים צליל סירנה", yelp.IsPlaying and not siren.IsPlaying)
+	local store = Config.SirenSounds.yelp
+	check("סירנה בלי קובץ מנגנת הקלטה מהחנות", yelp.SoundId == "rbxassetid://" .. store.Id and yelp.PlaybackRegionsEnabled
+		and math.abs(yelp.LoopRegion.Min - store.From) < 0.01 and math.abs(yelp.LoopRegion.Max - store.To) < 0.01 and yelp.Volume > 0.6)
+	yelp.IsLoaded = false
+	local lowest = 9
+	for _ = 1, 400 do
+		drive(20, 1)
+		if yelp.SoundId == "rbxasset://sounds/volume_slider.ogg" then lowest = math.min(lowest, yelp.PlaybackSpeed) end
+	end
+	check("הקלטה שלא נטענה מוחלפת בצפצוף", yelp.SoundId == "rbxasset://sounds/volume_slider.ogg" and yelp.IsPlaying
+		and not yelp.PlaybackRegionsEnabled and lowest > 0.8 and lowest < 9)
 	shared.Request.OnServerInvoke(admin, "siren", { mode = "hack" })
 	ui(admin, "Horn").Activated:Fire()
 	drive(20, 2)

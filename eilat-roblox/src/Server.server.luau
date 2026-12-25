@@ -925,8 +925,10 @@ function actions.siren(player, payload)
 	local humanoid = humanoidOf(player)
 	local seat = humanoid and humanoid.SeatPart
 	local model = seat and seat.Name == "DriverSeat" and seat.Parent
-	if not model or model.Parent ~= ActiveVehicles or not Config.Engines[model.Name].Siren or not profiles[player].police then
-		return { ok = false }
+	if not model or model.Parent ~= ActiveVehicles or not Config.Engines[model.Name].Siren then
+		return { ok = false, message = "הסירנה עובדת רק כשנוהגים ברכב משטרה" }
+	elseif not profiles[player].police then
+		return { ok = false, message = "רק שוטר יכול להפעיל סירנה. מנהל ממנה שוטרים בפאנל הניהול" }
 	end
 	local mode = type(payload) == "table" and payload.mode
 	if mode == "horn" then

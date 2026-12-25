@@ -1089,7 +1089,7 @@ do
 	end
 
 	-- כל עוד לא העלו את הקבצים, משתמשים בקולות שכבר נמצאים בכל משחק רובלוקס
-	local basic = {} -- [sound] = { chug, siren }
+	local basic = {} -- [sound] = { chug, siren, store, wait }
 	local function builtIn(name)
 		if string.find(name, "siren") then
 			return "rbxasset://sounds/volume_slider.ogg" -- צפצוף קצר. הרשימה המלאה של הקבצים שקיימים: BUILT_IN ב-tests/sim
@@ -1112,10 +1112,14 @@ do
 			RollOffMode = Enum.RollOffMode.InverseTapered, RollOffMinDistance = 14, RollOffMaxDistance = reach,
 		})
 		if not own then
-			basic[sound] = { siren = string.match(name, "^siren_(%a+)") }
-			if basic[sound].siren then
-				make("DistortionSoundEffect", { Parent = sound, Level = 0.6, Priority = 1 })
-				make("EqualizerSoundEffect", { Parent = sound, LowGain = -10, MidGain = 8, HighGain = 2, Priority = 2 })
+			local kind = string.match(name, "^siren_(%a+)")
+			local store = kind and Config.SirenSounds[kind]
+			basic[sound] = { siren = kind, store = store, wait = 0 }
+			if store then
+				sound.SoundId = "rbxassetid://" .. store.Id
+				sound.PlaybackRegionsEnabled = true
+				sound.PlaybackRegion = NumberRange.new(store.From, store.To)
+				sound.LoopRegion = NumberRange.new(store.From, store.To)
 			end
 			if string.find(name, "_run") or string.find(name, "_idle") then
 				-- רעש רוח שהופך לנהמה של מנוע: בס, עיוות ורטט בקצב הבוכנות
@@ -1153,6 +1157,23 @@ do
 		}
 	end
 
+	-- ההקלטה מהחנות לא נטענה: עוברים לצפצוף שנמצא בכל משחק, כדי שהסירנה לא תשתוק
+	local function rescueSiren(sound, dt)
+		local plain = basic[sound]
+		if not plain or not plain.store or sound.IsLoaded then
+			return
+		end
+		plain.wait += dt
+		if plain.wait > 4 then
+			plain.store = nil
+			sound:Stop()
+			sound.PlaybackRegionsEnabled = false
+			sound.SoundId = builtIn(sound.Name)
+			make("DistortionSoundEffect", { Parent = sound, Level = 0.6, Priority = 1 })
+			make("EqualizerSoundEffect", { Parent = sound, LowGain = -10, MidGain = 8, HighGain = 2, Priority = 2 })
+		end
+	end
+
 	local SWEEP = { wail = 4, yelp = 0.33, phaser = 0.1 } -- שניות לעלייה וירידה
 	local function setSound(sound, volume, pitch)
 		if not sound then
@@ -1160,7 +1181,9 @@ do
 		end
 		local plain = basic[sound]
 		sound.Volume = volume
-		if plain and plain.siren then
+		if plain and plain.store then
+			sound.PlaybackSpeed = (pitch or 1) * (plain.store.Speed or 1)
+		elseif plain and plain.siren then
 			-- הקול הזמני: צליל אחד שהגובה שלו עולה ויורד בקצב של הסירנה
 			local sweep = SWEEP[plain.siren]
 			sound.PlaybackSpeed = (pitch or 1) * (sweep and 1.2 + 1.3 * math.sin(math.pi * (os.clock() / sweep % 1)) or 0.7)
@@ -1202,6 +1225,9 @@ do
 				shift = math.clamp(1 - chassis.AssemblyLinearVelocity:Dot(away.Unit) / 1000, 0.88, 1.12)
 			end
 			for name, siren in sounds.sirens do
+				if name == mode then
+					rescueSiren(siren, dt)
+				end
 				setSound(siren, name == mode and Config.SoundVolume.Siren or 0, shift)
 			end
 		end

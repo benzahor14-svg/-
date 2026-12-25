@@ -122,7 +122,16 @@ Config.Sounds = {
 	suspension = "",
 	skid = "",
 }
-Config.SoundVolume = { Engine = 0.6, Siren = 0.45, Suspension = 0.5, Skid = 0.35 } -- 0 שקט, 1 חזק
+Config.SoundVolume = { Engine = 0.6, Siren = 0.85, Suspension = 0.5, Skid = 0.35 } -- 0 שקט, 1 חזק
+
+-- הקלטות ציבוריות מהחנות של רובלוקס (ProSoundEffects), לסירנה שלא העלו לה קובץ.
+-- From ו-To: השניות בהקלטה שחוזרות בלולאה. Speed: מהירות הנגינה
+Config.SirenSounds = {
+	wail = { Id = 9119165140, From = 20.19, To = 25.86 },
+	yelp = { Id = 9119165419, From = 15.4, To = 18.2 },
+	phaser = { Id = 9119165419, From = 15.4, To = 18.2, Speed = 2 },
+	horn = { Id = 9114075938, From = 1.1, To = 2.09 },
+}
 
 -- מצבי הסירנה, לפי סדר הכפתורים
 Config.Sirens = {
