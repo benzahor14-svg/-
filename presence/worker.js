@@ -6,10 +6,14 @@ import { openToken } from './open.js';
 const MINUTE = 60_000;
 const running = new Map();
 const started = Date.now();
+let listed = null;
 
 async function sync() {
   const file = await get('online.json', { access: 'private', useCache: false });
   const wanted = file ? await new Response(file.stream).json() : {};
+  const count = Object.keys(wanted).length;
+  if (count !== listed) console.log(`bots to keep online: ${count}`);
+  listed = count;
   for (const [id, bot] of running) {
     if (wanted[id] === bot.sealed) continue;
     bot.stop();
@@ -40,4 +44,7 @@ process.on('SIGTERM', () => {
 });
 
 console.log('presence worker started');
+fetch('https://discord.com/api/v10/gateway')
+  .then((res) => console.log(`discord reachable: ${res.status}`))
+  .catch((err) => console.error('discord unreachable', err.cause?.message ?? err.message));
 loop();
