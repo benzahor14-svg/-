@@ -291,10 +291,12 @@ local services = {}
 for _, name in { "Lighting", "Workspace", "ReplicatedStorage", "ServerStorage", "Teams", "ServerScriptService" } do
 	services[name] = convert(real:GetService(name))
 end
-for _, name in { "Players", "ProximityPromptService", "PhysicsService", "RunService", "UserInputService", "TweenService", "Debris", "TextService", "DataStoreService", "StarterGui", "ContentProvider" } do
+for _, name in { "Players", "ProximityPromptService", "PhysicsService", "RunService", "UserInputService", "TweenService", "Debris", "TextService", "DataStoreService", "StarterGui", "ContentProvider", "VoiceChatService" } do
 	services[name] = new(name)
 end
 local coreShown
+local voice = {} -- [UserId] = האם יש לו קול. nil = רובלוקס לא ענתה
+rawset(services.VoiceChatService, "IsVoiceEnabledForUserIdAsync", function(_, id) assert(voice[id] ~= nil, "http") return voice[id] end)
 rawset(services.StarterGui, "SetCoreGuiEnabled", function(_, kind, on)
 	coreShown = on
 end)
@@ -1365,8 +1367,43 @@ check("הקוד במשחק זהה לקוד של הבוט", Codes.make("test-key"
 local ask = function(...) return shared.Request.OnServerInvoke(guest, ...) end
 local mine, others = Codes.make("test-key", 2), Codes.make("test-key", 1)
 check("לכל שחקן קוד אחר", mine ~= others)
-check("בלי מפתח אין קודים", ask("gift", { code = mine }).ok == false)
+leave(guest)
 services.ServerScriptService.CodeKey.Value = "test-key"
+voice[2] = false
+guest = join(2, "GuestDemo")
+advance(9)
+local function shows(name, words)
+	if not ui(guest, name).Visible then return false end
+	for _, x in ui(guest, name):GetDescendants() do if x.Text and string.find(x.Text, words, 1, true) then return true end end
+	return false
+end
+check("הקוד שלי קופץ על המסך", shows("GiftCard", mine) and not shows("GiftCard", others))
+snap(guest, "gift")
+advance(400)
+check("כל עוד המתנה על המסך אין הודעה אחרת", ui(guest, "GiftCard").Visible and not ui(guest, "Tip").Visible)
+press(guest, "GiftCard", "X")
+for _ = 1, 16 do
+	if ui(guest, "Tip").Visible then break end
+	advance(10)
+end
+check("מי שאין לו קול רואה את ההודעה", shows("Tip", "לדבר פה בקול"))
+snap(guest, "tip")
+advance(26)
+check("וההודעה נעלמת לבד", not ui(guest, "Tip").Visible)
+for _, state in { true, "error" } do -- יש לו קול, או שרובלוקס לא ענתה
+	leave(guest)
+	voice[2] = state == true or nil
+	guest = join(2, "GuestDemo")
+	advance(9)
+	check("המתנה חוזרת בכל כניסה עד שמשתמשים", ui(guest, "GiftCard").Visible)
+	press(guest, "GiftCard", "X")
+	local told = false
+	for _ = 1, 80 do
+		advance(10)
+		told = told or shows("Tip", "לדבר פה בקול")
+	end
+	check("מי שיש לו קול לא רואה", not told)
+end
 local cash0 = guest:GetAttribute("Money")
 check("קוד של שחקן אחר לא עובד", ask("gift", { code = others }).ok == false and guest:GetAttribute("Money") == cash0)
 check("קלט משונה לא מפיל", ask("gift", { code = {} }).ok == false and ask("gift").ok == false and ask("wear", { id = 5 }).ok == false)
@@ -1381,6 +1418,8 @@ check("נשמר מיד", stored(2).gift == true and stored(2).money == cash0 + 1
 leave(guest)
 guest = join(2, "GuestDemo")
 advance(1)
+advance(10)
+check("אחרי שהשתמשו הקוד לא מוצג יותר", not ui(guest, "GiftCard").Visible and guest:GetAttribute("GiftCode") == "")
 check("גם אחרי חזרה לשרת אי אפשר שוב", ask("gift", { code = mine }).ok == false)
 for _ = 1, 6 do
 	r = shared.Request.OnServerInvoke(admin, "gift", { code = "EILAT-AAAAA-AAAAA" })

@@ -269,6 +269,15 @@ local function upgradeText(data, id)
 end
 
 -- מעתיק את מצב השחקן ל-Attributes, ומשם הלקוח קורא
+-- קוד המתנה מחושב ממספר השחקן, לכן לכל שחקן קוד אחר והוא לא עובד אצל אף אחד אחר
+local Codes = (require :: any)(ServerScriptService:WaitForChild("Codes"))
+local giftCodes = {}
+local function giftCode(player): string
+	local key = ServerScriptService:WaitForChild("CodeKey").Value
+	giftCodes[player] = giftCodes[player] or Codes.make(key ~= "" and key or "eilat-city", player.UserId)
+	return giftCodes[player]
+end
+
 local function publish(player)
 	local data = profiles[player]
 	if not data then
@@ -284,6 +293,7 @@ local function publish(player)
 	player:SetAttribute("Worn", table.concat(data.worn, ","))
 	player:SetAttribute("Rockets", data.rockets)
 	player:SetAttribute("Gift", data.gift == true)
+	player:SetAttribute("GiftCode", data.gift and "" or giftCode(player))
 	local carried = 0
 	for _, amount in data.bag do
 		carried += amount
@@ -1666,16 +1676,11 @@ function actions.wear(player, payload)
 	return { ok = true }
 end
 
--- הקוד מחושב ממספר השחקן ומפתח סודי, לכן לכל שחקן קוד אחר והוא לא עובד אצל אף אחד אחר
-local Codes = (require :: any)(ServerScriptService:WaitForChild("Codes"))
 function actions.gift(player, payload)
 	local data, gift = profiles[player], Config.Gift
 	local text = type(payload) == "table" and payload.code
-	local key = ServerScriptService:WaitForChild("CodeKey").Value
 	if type(text) ~= "string" or #text > 40 or not data.first then
 		return { ok = false, message = "הקוד לא תקין" }
-	elseif key == "" then
-		return { ok = false, message = "קודי המתנה עוד לא הופעלו" }
 	elseif data.gift then
 		return { ok = false, message = "כבר קיבלת את המתנה" }
 	elseif not canSave[player] then
@@ -1689,7 +1694,7 @@ function actions.gift(player, payload)
 	tries.count += 1
 	if tries.count > gift.Tries then
 		return { ok = false, message = "יותר מדי ניסיונות, חכה דקה" }
-	elseif Codes.clean(text) ~= Codes.clean(Codes.make(key, player.UserId)) then
+	elseif Codes.clean(text) ~= Codes.clean(giftCode(player)) then
 		return { ok = false, message = "הקוד לא נכון. כל קוד עובד רק אצל השחקן שקיבל אותו" }
 	end
 	data.gift = true
@@ -2051,7 +2056,7 @@ local function closeProfile(player)
 		vehicles[player]:Destroy()
 	end
 	local save = canSave[player]
-	for _, map in { profiles, arrests, vehicles, lastSpawn, lastShot, requestCount, lastMessage, lastReport, lastSave, lastFine, lastCrime, giftTries, dirty, restored } do
+	for _, map in { profiles, arrests, vehicles, lastSpawn, lastShot, requestCount, lastMessage, lastReport, lastSave, lastFine, lastCrime, giftTries, giftCodes, dirty, restored } do
 		map[player] = nil
 	end
 	if save then

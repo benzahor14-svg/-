@@ -125,19 +125,21 @@ return function(kit)
 		PlaceholderText = "EILAT-XXXXX-XXXXX", Text = "", TextSize = 18, Font = Enum.Font.GothamBold, ClearTextOnFocus = false, BorderSizePixel = 0,
 	}, { corner(8) })
 	local sending = false
-	local send
-	send = button(gift, 14, 54, 300, 36, "לקבל את המתנה", CORAL, function()
-		if sending or box.Text == "" then
+	local function claim(from)
+		if sending or from.Text == "" then
 			return
 		end
 		sending = true
-		kit.ask("gift", { code = box.Text })
+		kit.ask("gift", { code = from.Text })
 		sending = false
+	end
+	local send
+	send = button(gift, 14, 54, 300, 36, "לקבל את המתנה", CORAL, function()
+		claim(box)
 	end)
 	local function refresh()
 		local done = player:GetAttribute("Gift") == true
-		-- ברובלוקס אסור לכתוב קישור לדיסקורד בתוך המשחק, לכן מפנים לעמוד המשחק
-		help.Text = done and "כבר קיבלת את המתנה. תהנה!" or "כל שחקן מקבל קוד אישי בשרת הקהילה שלנו. הקישור בעמוד המשחק."
+		help.Text = done and "כבר קיבלת את המתנה. תהנה!" or "הקוד שלך: " .. (player:GetAttribute("GiftCode") or "") .. "\nמקלידים אותו כאן, פעם אחת."
 		box.Visible, send.Visible = not done, not done
 		if win.Visible then
 			draw()
@@ -152,10 +154,89 @@ return function(kit)
 		refresh()
 	end
 	button(kit.status, 0, 208, 170, 44, "הדברים שלי (B)", CORAL, play.toggle)
-	for _, name in { "Items", "Worn", "Rockets", "Bag", "Gift" } do
+	for _, name in { "Items", "Worn", "Rockets", "Bag", "Gift", "GiftCode" } do
 		player:GetAttributeChangedSignal(name):Connect(refresh)
 	end
 	refresh()
+
+	------------------------------------------------------------ הודעות קופצות: קוד המתנה וטיפים
+	local function notice(name, height, color)
+		local f = kit.scaled(make("Frame", {
+			Name = name, Parent = gui, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -108), Size = UDim2.fromOffset(470, height),
+			BackgroundColor3 = color, BorderSizePixel = 0, Visible = false, Active = true, ZIndex = 4,
+		}, { corner(16) }))
+		button(f, 12, 12, 30, 30, "X", hex(0x8b3a2a), function()
+			f.Visible = false
+		end)
+		return f
+	end
+	local card = notice("GiftCard", 176, hex(0x3b3f9e))
+	text(card, 50, 10, 404, 30, "🎁 מתנה בשבילך: ₪" .. Config.Gift.Amount, 22, GOLD)
+	text(card, 50, 42, 404, 22, "מקלידים את הקוד ומקבלים את הכסף. פעם אחת.", 15, WHITE, "Right", true)
+	local code = text(frame(card, 16, 72, 438, 42, INK, 10), 0, 0, 438, 42, "", 25, GOLD, "Center")
+	local typed = make("TextBox", {
+		Name = "GiftType", Parent = card, Position = UDim2.fromOffset(154, 124), Size = UDim2.fromOffset(300, 40), BackgroundColor3 = WHITE, TextColor3 = INK,
+		PlaceholderText = "כותבים כאן את הקוד", Text = "", TextSize = 18, Font = Enum.Font.GothamBold, ClearTextOnFocus = false, BorderSizePixel = 0,
+	}, { corner(8) })
+	button(card, 16, 124, 128, 40, "לקבל", CORAL, function()
+		claim(typed)
+	end)
+	local tip = notice("Tip", 104, hex(0x0f5e70))
+	local tipIcon = text(tip, 400, 14, 60, 76, "", 40, WHITE, "Center")
+	local tipTitle = text(tip, 50, 10, 346, 28, "", 20, GOLD)
+	local tipText = text(tip, 16, 40, 380, 58, "", 15, WHITE, "Right", true)
+
+	local function empty(attribute)
+		return (player:GetAttribute(attribute) or "") == ""
+	end
+	local wants = {
+		always = function()
+			return true
+		end,
+		noVehicle = function()
+			return empty("Vehicles")
+		end,
+		noItems = function()
+			return empty("Items")
+		end,
+		poor = function()
+			return (player:GetAttribute("Money") or 0) < 1500
+		end,
+		noVoice = function() -- רק למי שבטוח שאין לו קול. אם רובלוקס לא ענתה, לא מציגים
+			local ok, enabled = pcall(function()
+				return game:GetService("VoiceChatService"):IsVoiceEnabledForUserIdAsync(player.UserId)
+			end)
+			return ok and enabled == false
+		end,
+	}
+	local function showGift()
+		code.Text = player:GetAttribute("GiftCode") or ""
+		card.Visible = player:GetAttribute("Gift") == false and code.Text ~= ""
+	end
+	player:GetAttributeChangedSignal("Gift"):Connect(function()
+		if player:GetAttribute("Gift") then
+			card.Visible = false
+		end
+	end)
+	task.spawn(function()
+		local tips = Config.Tips
+		while not player:GetAttribute("IdNumber") do
+			task.wait(1)
+		end
+		task.wait(tips.First)
+		showGift()
+		for _, item in tips.List do
+			repeat -- לא מפריעים באמצע משחק, חלון פתוח, או כשהמתנה עוד על המסך
+				task.wait(tips.Every)
+			until not card.Visible and not hud.Visible and not win.Visible and (player:GetAttribute("Jail") or 0) <= 0
+			if wants[item.When]() then
+				tipIcon.Text, tipTitle.Text, tipText.Text = item.Icon, item.Title, item.Text
+				tip.Visible = true
+				task.wait(tips.Stay)
+				tip.Visible = false
+			end
+		end
+	end)
 
 	------------------------------------------------------------ ג'טפק ורחפן: מחזיקים קפיצה באוויר
 	local gauge = kit.scaled(make("Frame", {
