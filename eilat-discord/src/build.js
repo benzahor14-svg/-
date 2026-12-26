@@ -77,6 +77,12 @@ async function buildChannels(guild, saved, report) {
 
 export const embed = (title, text) => new EmbedBuilder().setColor(COLOR).setTitle(title).setDescription(text);
 
+export const giftPost = () => ({
+  embeds: [embed('🎁 קוד מתנה למשחק', TEXT.gift)],
+  components: [new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('gift:get').setLabel('לקבל קוד').setEmoji('🎁').setStyle(ButtonStyle.Success))],
+});
+
 // הודעה קבועה בחדר: בהרצה חוזרת עורכים אותה במקום לשלוח עוד אחת
 export async function post(guild, saved, key, body) {
   const channel = guild.channels.cache.get(saved.channels[key]);
@@ -103,6 +109,7 @@ export async function buildServer(guild) {
     components: [new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('ticket:open').setLabel('פתיחת טיקט').setEmoji('🎫').setStyle(ButtonStyle.Primary))],
   });
+  await post(guild, saved, 'gift', giftPost());
   save();
   const owner = await guild.fetchOwner();
   for (const [member, keys] of [[owner, ['owner', 'member']], [guild.members.me, ['bots']]]) {

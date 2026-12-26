@@ -2,10 +2,11 @@
 import { randomInt } from 'node:crypto';
 import {
   ActionRowBuilder, ApplicationCommandOptionType as O, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType,
-  MessageFlags, OverwriteType, PermissionFlagsBits as P,
+  MessageFlags, ModalBuilder, OverwriteType, PermissionFlagsBits as P, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
 import { BOT_NAME, SECURITY, STAFF, TEXT } from './config.js';
 import { buildServer, embed } from './build.js';
+import { giftCode } from './gift.js';
 import { data, save } from './store.js';
 import * as music from './music.js';
 
@@ -38,6 +39,7 @@ export const COMMANDS = [
     { name: 'prize', description: 'הפרס', type: O.String, required: true, max_length: 200 },
     { name: 'minutes', description: 'כמה דקות', type: O.Integer, required: true, min_value: 1, max_value: 43200 },
     { name: 'winners', description: 'כמה זוכים', type: O.Integer, min_value: 1, max_value: 20 }]),
+  cmd('giftreset', 'מאפשר לחבר לקבל קוד מתנה לחשבון רובלוקס אחר', P.Administrator, [user]),
   cmd('stats', 'נתוני השרת'),
   cmd('report', 'דיווח על שחקן לצוות', null, [user, { ...reason, required: true }]),
   cmd('play', 'ניגון קובץ שמע בחדר הקולי שלך', null, [{ name: 'file', description: 'קובץ mp3 / ogg / wav', type: O.Attachment, required: true }]),
@@ -109,6 +111,17 @@ const handlers = {
     data(i.guildId).giveaways[m.id] = g;
     save();
     await i.reply(hidden('🎉 ההגרלה נפתחה.'));
+  },
+  async giftreset(i) {
+    if (!i.memberPermissions.has(P.Administrator)) return i.reply(hidden('אין לך הרשאה.'));
+    const who = i.options.getUser('user');
+    const saved = data(i.guildId);
+    const had = saved.gifts?.[who.id];
+    if (had) delete saved.gifts[who.id];
+    if (saved.accounts) delete saved.accounts[who.id];
+    save();
+    await i.reply(hidden(had ? `בוצע. ${who} יכול לקבל קוד מחדש.` : 'הוא עוד לא לקח קוד.'));
+    if (had) await log(i.guild, '🎁 איפוס קוד מתנה', `${i.user} איפס ל-${who} (היה: ${had.name})`);
   },
   async stats(i) {
     const g = i.guild;
@@ -186,6 +199,8 @@ export async function verifyMessage(m, lookup = robloxUser) {
       await log(m.guild, '⚠️ האימות נכשל', `לא הצלחתי לתת ל-${m.author} את הרול Member: ${e.message}\nצריך לגרור את הרול של הבוט לראש הרשימה.`);
       return await brief(m.channel, `${m.author} משהו השתבש, הצוות קיבל הודעה.`);
     }
+    (saved.accounts ??= {})[m.author.id] = { id: found.id, name: found.name };
+    save();
     await m.member.setNickname(found.name).catch(() => {}); // אי אפשר לבעל השרת
     await brief(m.channel, `${m.author} אומתת ✅ ברוך הבא לעיר!`);
     const days = Math.floor((Date.now() - m.author.createdTimestamp) / 86_400_000);
@@ -205,6 +220,40 @@ export async function verifyWaiting(guild, lookup = robloxUser) {
     m.member ?? await guild.members.fetch(m.author.id).catch(() => null);
     if (m.member) await verifyMessage(m, lookup);
   }
+}
+
+///// קוד מתנה: קוד אישי למשחק. לכל חבר חשבון רובלוקס אחד, ולכל חשבון קוד משלו
+async function askName(i) {
+  await i.showModal(new ModalBuilder().setCustomId('gift:name').setTitle('קוד מתנה').addComponents(
+    row(new TextInputBuilder().setCustomId('name').setLabel('שם המשתמש שלך ברובלוקס (באנגלית)').setStyle(TextInputStyle.Short).setMinLength(3).setMaxLength(20))));
+}
+async function giveCode(i, account) {
+  const key = process.env.CODE_KEY;
+  const saved = data(i.guildId);
+  saved.gifts ??= {};
+  const first = !saved.gifts[i.user.id];
+  if (first) {
+    saved.gifts[i.user.id] = account;
+    save();
+  }
+  const { id, name } = saved.gifts[i.user.id]; // מי שכבר קיבל מקבל שוב את אותו קוד
+  await i.editReply({
+    content: `🎁 הקוד האישי שלך, לחשבון **${name.replaceAll('_', '\\_')}**:\n\`\`\`${giftCode(key, id)}\`\`\`במשחק: "הדברים שלי" (B), מקלידים את הקוד ומקבלים ₪10,000.\nהקוד עובד רק בחשבון הזה ורק פעם אחת. זה לא החשבון שלך? פתח טיקט.`,
+  });
+  if (first) await log(i.guild, '🎁 קוד מתנה', `${i.user} (${i.user.tag}) קיבל קוד לחשבון [${name}](https://www.roblox.com/users/${id}/profile)`);
+}
+export async function gift(i, action, lookup = robloxUser) {
+  if (!process.env.CODE_KEY) return i.reply(hidden('הקודים עוד לא הופעלו. נסה מאוחר יותר.'));
+  const saved = data(i.guildId);
+  const known = saved.gifts?.[i.user.id] ?? saved.accounts?.[i.user.id];
+  if (action === 'get' && !known) return askName(i);
+  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  if (known) return giveCode(i, known);
+  const name = i.fields.getTextInputValue('name').trim().replace(/^@/, '');
+  const found = /^[A-Za-z0-9_]{3,20}$/.test(name) ? await lookup(name) : null;
+  if (found === null) return i.editReply('לא מצאתי ברובלוקס משתמש בשם הזה. בדוק את האיות ולחץ שוב.');
+  if (!found) return i.editReply('רובלוקס לא עונה כרגע. נסה שוב בעוד דקה.');
+  await giveCode(i, { id: found.id, name: found.name });
 }
 
 ///// טיקטים
@@ -351,8 +400,9 @@ export async function onJoin(member) {
 export async function onInteraction(i) {
   if (!i.inCachedGuild()) return;
   if (i.isChatInputCommand()) return handlers[i.commandName]?.(i);
-  if (!i.isButton()) return;
+  if (!i.isButton() && !i.isModalSubmit()) return;
   const [kind, action] = i.customId.split(':');
+  if (kind === 'gift') return gift(i, action);
   if (kind === 'ticket') return action === 'open' ? openTicket(i) : closeTicket(i, action === 'sure');
   if (kind === 'giveaway') return joinGiveaway(i);
 }

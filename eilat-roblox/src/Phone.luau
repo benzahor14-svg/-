@@ -215,24 +215,31 @@ return function(kit)
 
 	local function mapApp()
 		local sheet = page("מפה")
-		local scale = 0.36
+		local scale = 0.27
 		local function at(x, z)
-			return 16 + (x + 330) * scale, 88 + (z + 240) * scale
+			return 46 + (x + 330) * scale, 88 + (z + 620) * scale
 		end
 		local function land(x0, x1, z0, z1, color, radius)
 			local x, y = at(x0, z0)
 			return box(sheet, x, y, (x1 - x0) * scale, (z1 - z0) * scale, color, radius)
 		end
-		land(-330, 330, -240, 118, hex(0xf0e2c4), 10)
+		land(-330, 330, -620, 118, hex(0xf0e2c4), 10)
 		land(-330, 330, 100, 260, hex(0x6ec6da), 10)
 		land(-330, 330, 97, 118, hex(0xf7e7b8))
 		for _, x in { -180, 0, 180 } do
-			land(x - 11, x + 11, -230, 82, WHITE)
+			land(x - 11, x + 11, -550, 82, WHITE)
 		end
-		for _, z in { -220, -60, 70 } do
+		for _, z in { -540, -380, -220, -60, 70 } do
 			land(-320, 320, z - 11, z + 11, WHITE)
 		end
 		land(-80, -20, 6, 50, hex(0xb9dda0), 3)
+		land(-294, -198, -362, -238, hex(0xc9a06c), 3) -- חווה
+		land(-162, -18, -362, -238, hex(0xf3c9a0), 3) -- שוק
+		land(22, 158, -356, -266, hex(0xc9b3f0), 3) -- מגה אילת
+		land(200, 292, -362, -246, hex(0xd9cfa8), 3)
+		land(-294, -198, -522, -398, hex(0x9fd0ee), 3)
+		land(-160, -20, -522, -398, hex(0xc4dfab), 3)
+		land(34, 146, -496, -426, hex(0x8cc878), 3)
 		land(76, 84, 97, 150, hex(0xc99a63))
 		land(-234, -226, 97, 230, hex(0xc99a63))
 		land(180, 188, 97, 220, hex(0xc99a63))
@@ -249,7 +256,7 @@ return function(kit)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			me.Visible = root ~= nil
 			if root then
-				local x, y = at(math.clamp(root.Position.X, -330, 330), math.clamp(root.Position.Z, -240, 250))
+				local x, y = at(math.clamp(root.Position.X, -330, 330), math.clamp(root.Position.Z, -620, 250))
 				me.Position = UDim2.fromOffset(x - 6, y - 6)
 			end
 			goal.Visible = target ~= nil
@@ -265,7 +272,7 @@ return function(kit)
 				task.wait(0.25)
 			end
 		end)
-		local list = scroll(sheet, 16, 280, SW - 32, SH - 318, 6)
+		local list = scroll(sheet, 16, 334, SW - 32, SH - 372, 6)
 		if target then
 			tap(list, 0, 0, SW - 32, 38, "להפסיק ניווט", 15, WHITE, RED, 12, function()
 				stopRoute()

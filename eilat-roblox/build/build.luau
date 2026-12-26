@@ -76,6 +76,7 @@ local function scriptFile(class, name, path, parent)
 end
 scriptFile("ModuleScript", "Config", "src/Config.luau", storage)
 scriptFile("ModuleScript", "Phone", "src/Phone.luau", storage)
+scriptFile("ModuleScript", "Play", "src/Play.luau", storage)
 scriptFile("ModuleScript", "Logo", "src/Logo.luau", storage)
 local remotes = B.folder(storage, "Remotes")
 B.folder(remotes, "Request", "RemoteFunction")
@@ -83,6 +84,11 @@ for _, name in { "Push", "Shoot", "Effect" } do
 	B.folder(remotes, name, "RemoteEvent")
 end
 scriptFile("ModuleScript", "Land", "src/Land.luau", service("ServerScriptService"))
+scriptFile("ModuleScript", "Games", "src/Games.luau", service("ServerScriptService"))
+scriptFile("ModuleScript", "Codes", "src/Codes.luau", service("ServerScriptService"))
+local codeKey = Instance.new("StringValue")
+codeKey.Name = "CodeKey"
+codeKey.Parent = service("ServerScriptService")
 scriptFile("Script", "Server", "src/Server.server.luau", service("ServerScriptService"))
 scriptFile("LocalScript", "Client", "src/Client.client.luau", starterScripts)
 
@@ -94,6 +100,7 @@ for id in B.vehicles do
 end
 local helmet = B.helmet(serverStorage)
 local uniform = B.uniform(serverStorage)
+require("./wear").build(serverStorage)
 local tools = B.folder(serverStorage, "Tools")
 local C, V = CFrame.new, Vector3.new
 for id in B.weapons do
@@ -145,7 +152,15 @@ B.tool(tools, "Handcuffs", "cuffs", function(add)
 	end
 end):SetAttribute("Title", "אזיקים")
 
-fs.writeFile("Eilat.rbxl", roblox.serializePlace(game))
+fs.writeFile("Eilat.rbxl", roblox.serializePlace(game)) -- בלי המפתח הסודי, כי הקובץ הזה ציבורי בגיטהאב
+-- הקובץ לפרסום: עם המפתח של קודי המתנה, אותו מפתח שיש לבוט. לא עולה לגיטהאב
+if fs.isFile("../eilat-discord/.env") then
+	codeKey.Value = string.match(fs.readFile("../eilat-discord/.env"), "CODE_KEY=(%w+)") or ""
+	if codeKey.Value ~= "" then
+		fs.writeDir("private")
+		fs.writeFile("private/Eilat.rbxl", roblox.serializePlace(game))
+	end
+end
 
 -- נתונים לתצוגה מקדימה ולבדיקות (לא חלק מהמשחק)
 local process = require("@lune/process")

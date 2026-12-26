@@ -1102,17 +1102,17 @@ do
 	function policePanel.refresh() -- נקרא כשמשהו אצל השחקן משתנה
 		local now = player:GetAttribute("IsPolice") == true
 		if opener then
-			opener.Position = UDim2.fromOffset(0, player:GetAttribute("IsAdmin") and 260 or 208)
+			opener.Position = UDim2.fromOffset(0, player:GetAttribute("IsAdmin") and 312 or 260)
 		end
 		if now == police then
 			return
 		end
 		police = now
 		if not opener then
-			opener = button(policePanel.status, 0, 208, 170, 44, "👮 משטרה (K)", hex(0xc8202a), policePanel.toggle)
+			opener = button(policePanel.status, 0, 260, 170, 44, "👮 משטרה (K)", hex(0xc8202a), policePanel.toggle)
 			opener.Name = "PoliceButton"
 		end
-		opener.Position = UDim2.fromOffset(0, player:GetAttribute("IsAdmin") and 260 or 208)
+		opener.Position = UDim2.fromOffset(0, player:GetAttribute("IsAdmin") and 312 or 260)
 		opener.Visible = now
 		if not now then
 			win.Visible = false
@@ -1182,7 +1182,7 @@ end
 ------------------------------------------------------------------ תצוגה קבועה
 local status = scaled(make("Frame", {
 	Name = "Status", Parent = gui, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.42, 0),
-	Size = UDim2.fromOffset(170, 304), BackgroundTransparency = 1, Visible = false,
+	Size = UDim2.fromOffset(170, 356), BackgroundTransparency = 1, Visible = false,
 }))
 if not UserInputService.TouchEnabled then -- במחשב הצ'אט של רובלוקס יושב למעלה משמאל, אז הכפתורים למטה
 	status.AnchorPoint, status.Position = Vector2.new(0, 1), UDim2.new(0, 14, 1, -14)
@@ -1208,6 +1208,7 @@ local banner = scaled(make("TextLabel", {
 }, { corner(12) }))
 
 -- פאנל הנשק: שם, כדורים ופס טעינה. לחיצה עליו טוענת
+local things: any
 local ammoLabel = scaled(make("TextButton", {
 	Name = "Ammo", Parent = gui, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -20, 0.62, 0),
 	Size = UDim2.fromOffset(170, 74), BackgroundColor3 = INK, BackgroundTransparency = 0.15, TextColor3 = WHITE, Text = "",
@@ -1263,7 +1264,7 @@ local function refreshStatus()
 	moneyLabel.Text = "₪" .. tostring(player:GetAttribute("Money") or 0)
 	if player:GetAttribute("IsAdmin") and not adminPanel.window then
 		adminPanel.build()
-		button(status, 0, 208, 170, 44, "🛠️ פאנל ניהול", NAVY, function()
+		button(status, 0, 260, 170, 44, "🛠️ פאנל ניהול", NAVY, function()
 			policePanel.hide()
 			adminPanel.window.Visible = not adminPanel.window.Visible
 		end)
@@ -1306,6 +1307,17 @@ phone = require(ReplicatedStorage:WaitForChild("Phone"))({
 	end,
 	onOpen = function()
 		cardWindow.Visible, garageWindow.Visible, upgradeWindow.Visible = false, false, false
+		adminPanel.hide()
+		policePanel.hide()
+	end,
+})
+
+things = require(ReplicatedStorage:WaitForChild("Play"))({
+	Config = Config, player = player, gui = gui, make = make, scaled = scaled, hex = hex, ask = ask, toast = toast, toasts = toasts, corner = corner,
+	window = window, closeButton = closeButton, button = button, text = text, frame = frame, clear = clear, status = status,
+	onOpen = function()
+		cardWindow.Visible, garageWindow.Visible, upgradeWindow.Visible = false, false, false
+		phone.close()
 		adminPanel.hide()
 		policePanel.hide()
 	end,
@@ -1606,8 +1618,9 @@ do
 	---- ריצה
 	local function run(on)
 		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if humanoid and humanoid.WalkSpeed == (on and 16 or Config.RunSpeed) then -- לא נוגעים במי שאזוק, קפוא או עם מהירות של מנהל
-			humanoid.WalkSpeed = on and Config.RunSpeed or 16
+		if humanoid and humanoid.WalkSpeed > 0 and not player:GetAttribute("Boost") then -- לא נוגעים במי שאזוק, קפוא או עם מהירות של מנהל
+			local energy = (player:GetAttribute("Energy") or 0) > workspace:GetServerTimeNow() and Config.EnergySpeed or 1
+			humanoid.WalkSpeed = on and Config.RunSpeed * energy or 16
 		end
 		if runButton then
 			runButton.BackgroundColor3 = on and SEA or INK
@@ -1727,6 +1740,8 @@ UserInputService.InputBegan:Connect(function(input, typing)
 		phone.toggle()
 	elseif not typing and input.KeyCode == Enum.KeyCode.G and status.Visible then
 		ask("helmet")
+	elseif not typing and input.KeyCode == Enum.KeyCode.B and status.Visible then
+		things.toggle()
 	elseif not typing and input.KeyCode == Enum.KeyCode.K and player:GetAttribute("IsPolice") then
 		policePanel.toggle()
 	elseif not typing and sirenPanel.Visible and input.KeyCode == Enum.KeyCode.H then
@@ -2992,6 +3007,8 @@ Push.OnClientEvent:Connect(function(kind, data)
 		gunfire.hurt(data.from)
 	elseif kind == "kill" then
 		gunfire.kill(data)
+	else
+		things.event(kind, data)
 	end
 end)
 

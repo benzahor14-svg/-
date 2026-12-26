@@ -35,6 +35,8 @@ local lastSpawn, lastShot, requestCount = {}, {}, {}
 local lastMessage, lastReport, lastSave = {}, {}, {}
 local lastFine, lastCrime = {}, {}
 local dirty = {} -- [player] = true כשקרה משהו חשוב שצריך לשמור בקרוב
+local giftTries = {} -- [player] = { count, at }
+local games -- המשחקים והעבודות (Games), נטען למטה
 local restored = {} -- [player] = true אחרי שהוחזר למקום שבו עצר
 
 ------------------------------------------------------------------ עולם
@@ -75,6 +77,7 @@ do
 		if item:IsA("ProximityPrompt") then
 			local kind, id = item:GetAttribute("Kind"), item:GetAttribute("Item")
 			local info = (kind == "vehicle" and Config.Vehicles[id]) or (kind == "weapon" and Config.Weapons[id])
+				or (kind == "item" and Config.Items[id]) or (kind == "food" and Config.Foods[id])
 			if info then
 				item.ObjectText = info.Name
 				item.ActionText = "קנייה: ₪" .. info.Price
@@ -105,6 +108,7 @@ local function newProfile()
 	return {
 		money = Config.StartMoney, vehicles = {}, weapons = {}, police = false, jail = 0,
 		ammo = {}, inbox = {}, log = {}, wallpaper = 1, upgrades = {}, record = {},
+		items = {}, worn = {}, bag = {}, rockets = 0, -- פריטים מהחנות, מה לובשים, ירקות בשק, זיקוקים
 		-- at = המקום והבריאות, car = הרכב שהיה בחוץ
 	}
 end
@@ -276,6 +280,15 @@ local function publish(player)
 	for _, id in data.vehicles do
 		player:SetAttribute("Up_" .. id, upgradeText(data, id))
 	end
+	player:SetAttribute("Items", table.concat(data.items, ","))
+	player:SetAttribute("Worn", table.concat(data.worn, ","))
+	player:SetAttribute("Rockets", data.rockets)
+	player:SetAttribute("Gift", data.gift == true)
+	local carried = 0
+	for _, amount in data.bag do
+		carried += amount
+	end
+	player:SetAttribute("Bag", carried)
 	player:SetAttribute("IsPolice", data.police)
 	player:SetAttribute("Jail", data.jail)
 	player:SetAttribute("Cuffed", arrests[player] ~= nil)
@@ -525,6 +538,44 @@ function wearUniform(character, gear, police)
 	end
 end
 
+-- פריט מהחנות: אותם חלקים שהבובה לובשת, בגודל של הדמות
+local function wearItem(character, gear, id, police)
+	local look = ServerStorage.Wear:FindFirstChild(id)
+	if not look or police and Config.Items[id].Slot == "head" then -- לשוטר כבר יש כובע
+		return
+	end
+	for _, template in look:GetChildren() do
+		local name = template:GetAttribute("Limb")
+		local limb = character:FindFirstChild(name) or name ~= "Head" and character:FindFirstChild("Torso")
+		if limb then
+			local grow = name == "Head" and Vector3.new(1, 1, 1) * math.clamp(math.max(limb.Size.X, limb.Size.Y, limb.Size.Z) / 1.2, 0.8, 1.6)
+				or Vector3.new(1, 1, 1) * math.clamp(limb.Size.X / 2, 0.7, 1.4)
+			local part, offset = template:Clone(), template.CFrame
+			part.Size *= grow.X
+			weldTo(part, limb, offset - offset.Position + offset.Position * grow)
+			part.CanTouch = false
+			part.Parent = gear
+		end
+	end
+	if id == "trail" then
+		local root = character:FindFirstChild("HumanoidRootPart")
+		local top, low = Instance.new("Attachment"), Instance.new("Attachment")
+		top.Position, low.Position = Vector3.new(0, 0.8, 0.4), Vector3.new(0, -1.6, 0.4)
+		local trail = Instance.new("Trail")
+		trail.Attachment0, trail.Attachment1, trail.Lifetime, trail.LightEmission = top, low, 0.7, 0.8
+		trail.Color = ColorSequence.new(rgb(0x26d9ff), rgb(0xff3f8e))
+		trail.Transparency = NumberSequence.new(0.2, 1)
+		for _, old in root and root:GetChildren() or {} do
+			if old.Name == "TrailEnd" then
+				old:Destroy()
+			end
+		end
+		top.Name, low.Name = "TrailEnd", "TrailEnd"
+		top.Parent, low.Parent = root, root
+		trail.Parent = gear
+	end
+end
+
 local function dress(player)
 	local character = player.Character
 	local head = character and character:FindFirstChild("Head")
@@ -559,6 +610,9 @@ local function dress(player)
 
 	gear.Parent = character
 	wearUniform(character, gear, data.police)
+	for _, id in data.worn do
+		wearItem(character, gear, id, data.police)
+	end
 	hideHeadwear(character, character:FindFirstChild("Helmet") ~= nil)
 end
 
@@ -906,6 +960,26 @@ function restorePlace(player, character)
 end
 
 ------------------------------------------------------------------ קניות וכפתורים בעולם
+-- לובש פריט, או מוריד אותו אם הוא כבר עליו. פריט אחד בכל מקום בגוף
+local function wear(player, id)
+	local data = profiles[player]
+	local at = table.find(data.worn, id)
+	if at then
+		table.remove(data.worn, at)
+	else
+		for i = #data.worn, 1, -1 do
+			local other = Config.Items[data.worn[i]]
+			if not other or other.Slot == Config.Items[id].Slot then
+				table.remove(data.worn, i)
+			end
+		end
+		table.insert(data.worn, id)
+	end
+	dirty[player] = true
+	publish(player)
+	dress(player)
+end
+
 local function buy(player, listName, catalog, id)
 	local data, info = profiles[player], catalog[id]
 	if not data or not info or info.PoliceOnly or not isFree(player) then
@@ -929,7 +1003,7 @@ local function buy(player, listName, catalog, id)
 end
 
 PromptService.PromptTriggered:Connect(function(prompt, player)
-	if not profiles[player] then
+	if not profiles[player] or not prompt.Enabled then
 		return
 	end
 	local kind, id = prompt:GetAttribute("Kind"), prompt:GetAttribute("Item")
@@ -946,6 +1020,15 @@ PromptService.PromptTriggered:Connect(function(prompt, player)
 				notify(player, "קליק ימני מכוון · R טוען · Shift רץ")
 			end
 		end
+	elseif kind == "item" then
+		if id == "fireworks" then
+			games.buyRockets(player)
+		elseif buy(player, "items", Config.Items, id) then
+			wear(player, id)
+			notify(player, Config.Items[id].About or "כבר עליך. מחליפים ומורידים ב'הדברים שלי' (B)")
+		end
+	elseif kind == "food" or kind == "crop" or kind == "sell" or kind == "game" then
+		games.prompt(player, prompt, kind, id)
 	elseif kind == "ride" then
 		local model = prompt:FindFirstAncestorOfClass("Model")
 		if model then
@@ -1573,6 +1656,52 @@ function actions.report(player, payload)
 	return { ok = true, message = "הקריאה נשלחה לשוטרים עם המיקום שלך" }
 end
 
+------------------------------------------------------------------ פריטים וקוד מתנה
+function actions.wear(player, payload)
+	local id = type(payload) == "table" and payload.id
+	if type(id) ~= "string" or not table.find(profiles[player].items, id) or not isFree(player) then
+		return { ok = false, message = "אי אפשר עכשיו" }
+	end
+	wear(player, id)
+	return { ok = true }
+end
+
+-- הקוד מחושב ממספר השחקן ומפתח סודי, לכן לכל שחקן קוד אחר והוא לא עובד אצל אף אחד אחר
+local Codes = (require :: any)(ServerScriptService:WaitForChild("Codes"))
+function actions.gift(player, payload)
+	local data, gift = profiles[player], Config.Gift
+	local text = type(payload) == "table" and payload.code
+	local key = ServerScriptService:WaitForChild("CodeKey").Value
+	if type(text) ~= "string" or #text > 40 or not data.first then
+		return { ok = false, message = "הקוד לא תקין" }
+	elseif key == "" then
+		return { ok = false, message = "קודי המתנה עוד לא הופעלו" }
+	elseif data.gift then
+		return { ok = false, message = "כבר קיבלת את המתנה" }
+	elseif not canSave[player] then
+		return { ok = false, message = "השמירה לא זמינה כרגע, נסה אחר כך" }
+	end
+	local tries = giftTries[player]
+	if not tries or os.clock() - tries.at > gift.TryEvery then
+		tries = { count = 0, at = os.clock() }
+		giftTries[player] = tries
+	end
+	tries.count += 1
+	if tries.count > gift.Tries then
+		return { ok = false, message = "יותר מדי ניסיונות, חכה דקה" }
+	elseif Codes.clean(text) ~= Codes.clean(Codes.make(key, player.UserId)) then
+		return { ok = false, message = "הקוד לא נכון. כל קוד עובד רק אצל השחקן שקיבל אותו" }
+	end
+	data.gift = true
+	data.money = math.min(data.money + gift.Amount, Config.AdminMoney.MaxBalance)
+	addTo(data.log, { text = "קוד מתנה", amount = gift.Amount, at = os.time() }, 20)
+	dirty[player] = true
+	publish(player)
+	Push:FireClient(player, "phone")
+	task.spawn(saveProfile, player)
+	return { ok = true, message = "🎁 קיבלת ₪" .. gift.Amount }
+end
+
 ------------------------------------------------------------------ פאנל המשטרה
 local function onDuty(player)
 	return profiles[player].police and isFree(player)
@@ -1684,6 +1813,11 @@ function actions.torch(player, payload)
 	return { ok = true }
 end
 
+games = (require :: any)(ServerScriptService:WaitForChild("Games"))({
+	Config = Config, Map = Map, Points = Points, Push = Push, profiles = profiles, vehicles = vehicles, dirty = dirty, actions = actions, tools = ToolFolder,
+	notify = notify, publish = publish, addTo = addTo, isFree = isFree, rootOf = rootOf, humanoidOf = humanoidOf,
+})
+
 Request.OnServerInvoke = function(player, action, payload)
 	local handler = type(action) == "string" and actions[action]
 	if not handler or not profiles[player] then
@@ -1718,7 +1852,7 @@ local function reload(player, tool, weapon)
 	tool:SetAttribute("Reloading", true)
 	task.delay(weapon.Reload, function()
 		tool:SetAttribute("Ammo", weapon.Mag)
-		if tool.Parent and profiles[player] then
+		if tool.Parent and profiles[player] and not tool:GetAttribute("Loan") then
 			profiles[player].ammo[tool:GetAttribute("Weapon")] = weapon.Mag
 		end
 		tool:SetAttribute("Reloading", false)
@@ -1798,7 +1932,9 @@ Shoot.OnServerEvent:Connect(function(player, aim, aiming)
 			return
 		end
 		tool:SetAttribute("Ammo", ammo - 1)
-		profiles[player].ammo[id] = ammo - 1
+		if not tool:GetAttribute("Loan") then
+			profiles[player].ammo[id] = ammo - 1
+		end
 	end
 	lastShot[player] = now
 
@@ -1830,7 +1966,10 @@ Shoot.OnServerEvent:Connect(function(player, aim, aiming)
 	for _ = 1, weapon.Pellets or 1 do
 		local reach = scatter(delta.Unit, spread) * weapon.Range
 		local hit = workspace:Raycast(head.Position, reach, params)
-		local victim = hit and humanoidFromPart(hit.Instance)
+		local victim = hit and not tool:GetAttribute("Loan") and humanoidFromPart(hit.Instance) -- באקדח של המטווח לא פוצעים
+		if hit then
+			games.hit(player, tool, hit.Instance)
+		end
 		table.insert(shots, { at = hit and hit.Position or head.Position + reach, normal = hit and hit.Normal, body = victim ~= nil, hit = hit ~= nil })
 		if hit and victim then
 			local damage, inHead = damageOf(weapon, hit, victim.Parent, (hit.Position - head.Position).Magnitude)
@@ -1840,7 +1979,9 @@ Shoot.OnServerEvent:Connect(function(player, aim, aiming)
 			hits[victim] = sum
 		end
 	end
-	crime(player, "ירי באזור")
+	if not games.atRange(player) then
+		crime(player, "ירי באזור")
+	end
 	Effect:FireAllClients("shot", tool, shots)
 	for victim, sum in hits do
 		hurt(player, victim, sum.damage, sum.head, weapon, sum.spot)
@@ -1902,6 +2043,7 @@ local function closeProfile(player)
 	end
 	recordState(player)
 	leaveCalls(player)
+	games.leave(player)
 	if arrest and arrest.charge then
 		data.jail = arrest.charge.Minutes * 60 -- יציאה באמצע מעצר לא עוזרת
 	end
@@ -1909,7 +2051,7 @@ local function closeProfile(player)
 		vehicles[player]:Destroy()
 	end
 	local save = canSave[player]
-	for _, map in { profiles, arrests, vehicles, lastSpawn, lastShot, requestCount, lastMessage, lastReport, lastSave, lastFine, lastCrime, dirty, restored } do
+	for _, map in { profiles, arrests, vehicles, lastSpawn, lastShot, requestCount, lastMessage, lastReport, lastSave, lastFine, lastCrime, giftTries, dirty, restored } do
 		map[player] = nil
 	end
 	if save then

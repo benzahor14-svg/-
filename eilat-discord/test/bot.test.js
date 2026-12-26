@@ -43,9 +43,9 @@ function fakeGuild() {
 const press = (guild, member, customId, message, channelId) => {
   const i = {
     guild, guildId: guild.id, member, customId, message, channelId, channel: guild.channels.cache.get(channelId), user: { id: member.id, tag: member.id, toString: () => `<@${member.id}>` }, client: { user: { id: 'bot' } }, out: [],
-    inCachedGuild: () => true, isChatInputCommand: () => false, isButton: () => true,
+    inCachedGuild: () => true, isChatInputCommand: () => false, isButton: () => true, isModalSubmit: () => false,
   };
-  for (const k of ['reply', 'update', 'editReply', 'followUp', 'deferReply', 'deferUpdate']) i[k] = async (b) => { i.out.push([k, b]); };
+  for (const k of ['reply', 'update', 'editReply', 'followUp', 'deferReply', 'deferUpdate', 'showModal']) i[k] = async (b) => { i.out.push([k, b]); };
   return i;
 };
 const say = (guild, member, channelId, content, users = 0) => ({
@@ -220,4 +220,36 @@ test('הפקודות תקינות ולכל אחת יש קוד', async () => {
     await f.onInteraction(i);
     assert.equal(replied, 1, c.name);
   }
+});
+
+test('קוד מתנה: אישי, קבוע, לחשבון אחד', async () => {
+  const { giftCode } = await import('../src/gift.js');
+  assert.equal(giftCode('test-key', 8575753551), 'EILAT-GUPBK-QX7AL'); // אותו ערך נבדק גם במשחק
+  const g = fakeGuild();
+  await buildServer(g);
+  assert.equal(can(g, 'gift', [], P.ViewChannel), false);
+  assert.equal(can(g, 'gift', ['member'], P.ViewChannel), true);
+  assert.equal(can(g, 'gift', ['member'], P.SendMessages), false);
+  const dan = g.member('dan', { keys: ['member'] });
+  const go = async (member, action, name, lookup) => {
+    const i = press(g, member, 'gift:' + action);
+    i.fields = { getTextInputValue: () => name };
+    await f.gift(i, action, lookup);
+    return i.out;
+  };
+  delete process.env.CODE_KEY;
+  assert.match((await go(dan, 'get'))[0][1].content, /עוד לא הופעלו/);
+  process.env.CODE_KEY = 'test-key';
+  assert.equal((await go(dan, 'get'))[0][0], 'showModal');
+  assert.match((await go(dan, 'name', 'nobody', async () => null))[1][1], /לא מצאתי/);
+  assert.match((await go(dan, 'name', 'Dan_1', async () => undefined))[1][1], /לא עונה/);
+  const first = (await go(dan, 'name', 'Dan_1', async () => ({ id: 77, name: 'Dan_1' })))[1][1].content;
+  assert.ok(first.includes(giftCode('test-key', 77)));
+  const again = (await go(dan, 'name', 'Other', async () => ({ id: 78, name: 'Other' })))[1][1].content;
+  assert.equal(again, first); // לא מקבלים קוד לחשבון שני
+  // מי שאומת לא צריך להקליד שם
+  const noa = g.member('noa');
+  await f.verifyMessage(say(g, noa, data(g.id).channels.verify, 'Noa_1'), async () => ({ id: 99, name: 'Noa_1' }));
+  const hers = (await go(noa, 'get'))[1][1].content;
+  assert.ok(hers.includes(giftCode('test-key', 99)) && hers !== first);
 });

@@ -31,16 +31,16 @@ return function(workspace)
 	end
 
 	---------------------------------------------------------------- קרקע וכבישים
-	box(ground, "Desert", -330, 330, -4, 0, -300, 118, 0xd9b585, M.Sand)
+	box(ground, "Desert", -330, 330, -4, 0, -620, 118, 0xd9b585, M.Sand)
 	for _, x in { -180, 0, 180 } do
-		box(ground, "Road", x - 12, x + 12, 0, 0.1, -232, 82, 0x44464a, M.Asphalt)
-		for z = -205, 60, 14 do
-			if math.abs(z + 60) > 14 then
+		box(ground, "Road", x - 12, x + 12, 0, 0.1, -552, 82, 0x44464a, M.Asphalt)
+		for z = -527, 60, 14 do
+			if math.abs(z + 60) > 14 and math.abs(z + 220) > 14 and math.abs(z + 380) > 14 then
 				box(ground, "Dash", x - 0.3, x + 0.3, 0.1, 0.16, z - 3, z + 3, 0xf4f1e6, nil, { collide = false, shadow = false })
 			end
 		end
 	end
-	for _, z in { -220, -60, 70 } do
+	for _, z in { -540, -380, -220, -60, 70 } do
 		box(ground, "Road", -320, 320, 0, 0.12, z - 12, z + 12, 0x44464a, M.Asphalt)
 		for x = -310, 310, 14 do
 			if math.abs(x) > 16 and math.abs(math.abs(x) - 180) > 16 then
@@ -50,19 +50,19 @@ return function(workspace)
 	end
 	local paint = { collide = false, shadow = false }
 	for _, x in { -180, 0, 180 } do -- מעברי חציה וקווי עצירה בכל צומת
-		for _, z in { 54, -44, -76, -204 } do
+		for _, z in { 54, -44, -76, -204, -236, -364, -396, -524 } do
 			for i = -4, 4 do
 				box(ground, "Zebra", x + i * 2.5 - 0.7, x + i * 2.5 + 0.7, 0.1, 0.17, z - 2.5, z + 2.5, 0xffffff, nil, paint)
 			end
 		end
-		for _, z in { { 48.5, 1 }, { -38.5, -1 }, { -81.5, 1 }, { -198.5, -1 } } do
+		for _, z in { { 48.5, 1 }, { -38.5, -1 }, { -81.5, 1 }, { -198.5, -1 }, { -241.5, 1 }, { -358.5, -1 }, { -401.5, 1 }, { -518.5, -1 } } do
 			local x0 = z[2] > 0 and x + 1 or x - 11
 			box(ground, "StopLine", x0, x0 + 10, 0.1, 0.17, z[1] - 0.4, z[1] + 0.4, 0xffffff, nil, paint)
 		end
 	end
 	-- שחיקה: פסי צמיגים כהים, טלאים, מכסי ביוב וקווי שוליים
 	for _, x in { -180, 0, 180 } do
-		for _, z in { { -200, -82 }, { -38, 48 } } do
+		for _, z in { { -518, -402 }, { -358, -242 }, { -200, -82 }, { -38, 48 } } do
 			for _, dx in { -7.6, -4.2, 4.2, 7.6 } do
 				box(ground, "Track", x + dx - 0.7, x + dx + 0.7, 0.1, 0.13, z[1], z[2], 0x303236, M.Asphalt, { collide = false, shadow = false, t = 0.78 })
 			end
@@ -71,7 +71,7 @@ return function(workspace)
 			end
 		end
 	end
-	for _, z in { -60, 70 } do
+	for _, z in { -540, -380, -220, -60, 70 } do
 		for _, x in { { -320, -196 }, { -164, -16 }, { 16, 164 }, { 196, 320 } } do
 			for _, dz in { -7.6, -4.2, 4.2, 7.6 } do
 				box(ground, "Track", x[1], x[2], 0.12, 0.15, z + dz - 0.7, z + dz + 0.7, 0x303236, M.Asphalt, { collide = false, shadow = false, t = 0.78 })
@@ -94,7 +94,7 @@ return function(workspace)
 	end
 	local blocks = { { -300, -192 }, { -168, -12 }, { 12, 168 }, { 192, 300 } }
 	for _, x in blocks do
-		for _, z in { { -208, -72 }, { -48, 58 } } do
+		for _, z in { { -528, -392 }, { -368, -232 }, { -208, -72 }, { -48, 58 } } do
 			box(ground, "Sidewalk", x[1], x[2], 0, 0.3, z[1], z[2], 0xb8b0a2, M.Pavement)
 			box(ground, "Paving", x[1] + 6, x[2] - 6, 0.3, 0.36, z[1] + 6, z[2] - 6, 0xcbbd9f, M.Pavement)
 			for _, side in { x[1], x[2] } do
@@ -828,6 +828,12 @@ return function(workspace)
 		sign(part(city, "StopText", V(1.7, 0.9, 0.05), at * C(0, 7.6, 0.24), 0xa92a24, nil, { t = 1, collide = false, shadow = false }), "עצור")
 	end
 
+	---------------------------------------------------------------- הרובע הצפוני
+	require("./north")({
+		city = city, ground = ground, nature = nature, points = points, box = box, marker = marker, rnd = rnd, palm = palm, tree = tree, lamp = lamp,
+		bench = bench, tower = tower_, hall = hall, Config = require("../src/Config"),
+	})
+
 	---------------------------------------------------------------- הרי אילת
 	-- הרים פשוטים לפי Land.height. כשהשרת עולה הוא בונה מאותה פונקציה הרים חלקים ומוחק את אלה
 	local hills = folder(map, "Hills")
@@ -850,16 +856,16 @@ return function(workspace)
 			end
 		end
 	end
-	box(ground, "OuterDesert", -560, -330, -5, -0.2, -520, 260, 0xc89a6c, M.Sand)
-	box(ground, "OuterDesertN", -330, 600, -5, -0.2, -520, -300, 0xc89a6c, M.Sand)
-	box(ground, "OuterDesertE", 330, 600, -5, -0.2, -300, 600, 0xc89a6c, M.Sand)
+	box(ground, "OuterDesert", -560, -330, -5, -0.2, -840, 260, 0xc89a6c, M.Sand)
+	box(ground, "OuterDesertN", -330, 600, -5, -0.2, -840, -620, 0xc89a6c, M.Sand)
+	box(ground, "OuterDesertE", 330, 600, -5, -0.2, -620, 600, 0xc89a6c, M.Sand)
 
 	---------------------------------------------------------------- גבולות בלתי נראים
 	local edge = folder(map, "Bounds")
 	local hidden = { t = 1, shadow = false }
-	box(edge, "W", -334, -330, -20, 140, -304, 460, 0xffffff, nil, hidden)
-	box(edge, "E", 330, 334, -20, 140, -304, 460, 0xffffff, nil, hidden)
-	box(edge, "N", -334, 334, -20, 140, -304, -300, 0xffffff, nil, hidden)
+	box(edge, "W", -334, -330, -20, 140, -624, 460, 0xffffff, nil, hidden)
+	box(edge, "E", 330, 334, -20, 140, -624, 460, 0xffffff, nil, hidden)
+	box(edge, "N", -334, 334, -20, 140, -624, -620, 0xffffff, nil, hidden)
 	box(edge, "S", -334, 334, -20, 140, 456, 460, 0xffffff, nil, hidden)
 	return map
 end

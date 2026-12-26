@@ -6,7 +6,7 @@ let all = {};
 if (fs.existsSync(file)) all = JSON.parse(fs.readFileSync(file, 'utf8'));
 
 export function data(guildId) {
-  return (all[guildId] ??= { channels: {}, roles: {}, posts: {}, tickets: {}, ticketCount: 0, giveaways: {} });
+  return (all[guildId] ??= { channels: {}, roles: {}, posts: {}, tickets: {}, ticketCount: 0, giveaways: {}, accounts: {}, gifts: {} });
 }
 export function save() {
   fs.writeFileSync(file + '.tmp', JSON.stringify(all));

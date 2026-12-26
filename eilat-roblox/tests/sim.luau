@@ -15,6 +15,7 @@ local function resume(co, ...)
 	local ok, err = coroutine.resume(co, ...)
 	if not ok then
 		table.insert(failures, tostring(err) .. "\n" .. debug.traceback(co))
+		print(failures[#failures])
 	end
 end
 local task = {}
@@ -247,6 +248,7 @@ function M:Sit(humanoid) -- Seat:Sit
 	humanoid.SeatPart = self
 	humanoid.Seated:Fire(true, self)
 end
+function M:ClearAllChildren() for _, c in self:GetChildren() do c:Destroy() end end
 function M:Emit() end
 function M:PreloadAsync() end
 function M:IsDescendantOf(other)
@@ -316,7 +318,7 @@ rawset(terrain, "WriteVoxels", function(_, region, cell, materials, amounts)
 				if amount > 0 then
 					voxels.solid += 1
 					local x, z = region.a.X + (i - 0.5) * cell, region.a.Z + (k - 0.5) * cell
-					if math.abs(x) < 334 and z > -304 then voxels.city += 1 end
+					if math.abs(x) < 334 and z > -624 then voxels.city += 1 end
 					if j == #plane or materials[i][j][k] == roblox.Enum.Material.Air then voxels.bad += 1 end
 				end
 			end
@@ -393,7 +395,8 @@ for _, name in { "Push", "Effect" } do
 	end)
 end
 
-local logoArt = require("../src/Logo")
+local sources = { Games = fs.readFile("src/Games.luau"), Play = fs.readFile("src/Play.luau") }
+local logoArt, Codes = require("../src/Logo"), require("../src/Codes")
 local bound
 local function environment(over)
 	local game = { JobId = "test", CreatorType = roblox.Enum.CreatorType.User, CreatorId = 1 }
@@ -407,6 +410,8 @@ local function environment(over)
 		require = function(module)
 			if module.Name == "Land" then return luau.load(module._r.Source, { debugName = "Land", environment = env })() end
 			if module.Name == "Logo" then return logoArt end
+			if module.Name == "Codes" then return Codes end
+			if module.Name == "Games" or module.Name == "Play" then return luau.load(sources[module.Name], { debugName = module.Name, environment = env })() end
 			return module.Name == "Phone" and luau.load(services.ReplicatedStorage.Phone._r.Source, { debugName = "Phone", environment = env })() or Config
 		end,
 		os = { clock = function() return now end, date = os.date, time = function() return 1e9 + math.floor(now) end },
@@ -459,6 +464,8 @@ local function join(id, name)
 	rs._c[2].Name = "Phone"
 	new("ModuleScript").Parent = rs
 	rs._c[3].Name = "Logo"
+	new("ModuleScript").Parent = rs
+	rs._c[4].Name = "Play"
 	folder.Name = "Remotes"
 	folder.Parent = rs
 	for _, r in { "Request", "Push", "Shoot", "Effect" } do
@@ -1350,6 +1357,207 @@ leave(guest)
 check("שרת ישן לא דורס שמירה של שרת חדש", stored(2).money == 888)
 held.lock = nil
 saved.p_2 = serde.encode("json", held)
+guest = join(2, "GuestDemo")
+advance(1)
+
+---------------------------------------------------------------- הרובע הצפוני: קוד מתנה, חנות, משחקים
+check("הקוד במשחק זהה לקוד של הבוט", Codes.make("test-key", 8575753551) == "EILAT-GUPBK-QX7AL")
+local ask = function(...) return shared.Request.OnServerInvoke(guest, ...) end
+local mine, others = Codes.make("test-key", 2), Codes.make("test-key", 1)
+check("לכל שחקן קוד אחר", mine ~= others)
+check("בלי מפתח אין קודים", ask("gift", { code = mine }).ok == false)
+services.ServerScriptService.CodeKey.Value = "test-key"
+local cash0 = guest:GetAttribute("Money")
+check("קוד של שחקן אחר לא עובד", ask("gift", { code = others }).ok == false and guest:GetAttribute("Money") == cash0)
+check("קלט משונה לא מפיל", ask("gift", { code = {} }).ok == false and ask("gift").ok == false and ask("wear", { id = 5 }).ok == false)
+services.UserInputService.InputBegan:Fire({ KeyCode = roblox.Enum.KeyCode.Unknown }, false)
+press(guest, "Status", "הדברים שלי")
+snap(guest, "things_new")
+ui(guest, "GiftCode").Text = string.lower(mine)
+press(guest, "Things", "לקבל את המתנה")
+check("הקוד שלי נותן 10,000", guest:GetAttribute("Money") == cash0 + 10000)
+check("רק פעם אחת", ask("gift", { code = mine }).ok == false and guest:GetAttribute("Money") == cash0 + 10000)
+check("נשמר מיד", stored(2).gift == true and stored(2).money == cash0 + 10000)
+leave(guest)
+guest = join(2, "GuestDemo")
+advance(1)
+check("גם אחרי חזרה לשרת אי אפשר שוב", ask("gift", { code = mine }).ok == false)
+for _ = 1, 6 do
+	r = shared.Request.OnServerInvoke(admin, "gift", { code = "EILAT-AAAAA-AAAAA" })
+end
+check("ניחושים נחסמים", string.find(r.message, "ניסיונות") ~= nil and shared.Request.OnServerInvoke(admin, "gift", { code = others }).ok == false)
+
+local function gear(name)
+	local g = guest.Character:FindFirstChild("RoleGear")
+	return g and g:FindFirstChild(name) ~= nil
+end
+local cashNow = guest:GetAttribute("Money")
+use(guest, promptFor("item", "crown"))
+check("קונים כתר והוא על הראש", guest:GetAttribute("Money") == cashNow - 8000 and gear("Gem"))
+use(guest, promptFor("item", "crown"))
+check("לא קונים פעמיים", guest:GetAttribute("Money") == cashNow - 8000)
+use(guest, promptFor("item", "jet"))
+check("בלי כסף אין ג'טפק", not gear("Tank"))
+use(guest, promptFor("item", "cap"))
+check("כובע מחליף כתר", gear("Peak") and not gear("Gem") and guest:GetAttribute("Worn") == "cap")
+press(guest, "Status", "הדברים שלי")
+snap(guest, "things")
+press(guest, "Things", "להוריד")
+check("מורידים מהחלון", not gear("Peak") and guest:GetAttribute("Worn") == "")
+check("אי אפשר ללבוש מה שלא קנית", ask("wear", { id = "wings" }).ok == false)
+ui(guest, "Things").Visible = false
+use(guest, promptFor("item", "fireworks"))
+check("קנית זיקוקים", guest:GetAttribute("Rockets") == 5)
+check("מדליקים אחד, ולא שניים ביחד", ask("rocket").ok and ask("rocket").ok == false and guest:GetAttribute("Rockets") == 4)
+advance(4)
+check("הזיקוק מנקה אחריו", workspace:FindFirstChild("Spark") == nil)
+
+local function earned(sum) return (guest:GetAttribute("Money") - cashNow - sum) % Config.Paycheck == 0 end -- אולי נכנסה גם משכורת
+local crop = promptFor("crop", "melon")
+use(guest, crop)
+check("קוטפים, והצמח מתרוקן", guest:GetAttribute("Bag") == 1 and crop.Enabled == false)
+use(guest, crop)
+check("לא קוטפים צמח ריק", guest:GetAttribute("Bag") == 1)
+advance(26)
+check("הצמח גדל שוב", crop.Enabled == true)
+cashNow = guest:GetAttribute("Money")
+use(guest, promptFor("sell", nil))
+check("מוכרים בשוק", guest:GetAttribute("Money") == cashNow + 40 and guest:GetAttribute("Bag") == 0)
+guest.Character.Humanoid.Health = 30
+use(guest, promptFor("food", "watermelon"))
+check("אבטיח מחזיר בריאות", guest.Character.Humanoid.Health == 70 and guest:GetAttribute("Money") == cashNow + 15)
+
+local function go(x, y, z) guest.Character:PivotTo(roblox.CFrame.new(x, y, z)) advance(0.5) end
+local city = workspace.Map.City
+local function place(folder, name) local at = workspace.Map.Points[folder][name].Position return at.X, at.Y, at.Z end
+-- משלוח
+go(-122, 3, -243)
+cashNow = guest:GetAttribute("Money")
+use(guest, promptFor("game", "delivery"))
+local title = nil
+for _, x in ui(guest, "Mission"):GetDescendants() do if x.Text and string.find(x.Text, "משלוח אל", 1, true) then title = x.Text end end
+check("מתחיל משלוח ורואים לאן", ui(guest, "Mission").Visible and title and workspace:FindFirstChild("Beacon"))
+snap(guest, "mission")
+local address = string.gsub(title, ".*משלוח אל ", "")
+advance(1)
+go(place("Deliveries", address))
+check("מסרנו וקיבלנו כסף", guest:GetAttribute("Money") > cashNow + 100 and not workspace:FindFirstChild("Beacon"))
+use(guest, promptFor("game", "delivery"))
+check("יש מנוחה בין משלוחים", not workspace:FindFirstChild("Beacon"))
+-- קפיצות
+go(-204, 3, -409)
+cashNow = guest:GetAttribute("Money")
+use(guest, promptFor("game", "obby"))
+go(place("Obby", "1"))
+go(-260, 2, -450)
+check("נפילה מחזירה לנקודה", math.abs(guest.Character.HumanoidRootPart.Position.Y - workspace.Map.Points.Obby["1"].Position.Y) < 0.1)
+go(place("Obby", "4"))
+check("אי אפשר לדלג", guest:GetAttribute("Money") == cashNow)
+for i = 2, 4 do go(place("Obby", tostring(i))) end
+check("מסיימים מסלול קפיצות", guest:GetAttribute("Money") == cashNow + 500)
+do -- כל קפיצה במסלול אפשרית: מרווח עד 7 ועלייה עד 4 (שחקן קופץ בערך 12 רחוק ו-7 גבוה)
+	local last, wide, high, count = city.JumpPark.Start, 0, 0, 0
+	for _, s in city.JumpPark:GetChildren() do
+		if s.Name == "Step" or s.Name == "Summit" then
+			local function half(p) -- עיגול הוא גליל שוכב: הקוטר ב-Y וב-Z
+				local size = p.Size
+				return size.X <= 1 and size.Y / 2 or size.X / 2, size.Z / 2
+			end
+			local d = s.Position - last.Position
+			local ax, az = half(s)
+			local bx, bz = half(last)
+			wide = math.max(wide, math.sqrt(math.max(0, math.abs(d.X) - ax - bx) ^ 2 + math.max(0, math.abs(d.Z) - az - bz) ^ 2))
+			high = math.max(high, d.Y)
+			last, count = s, count + 1
+		end
+	end
+	check("כל הקפיצות במסלול אפשריות", count > 35 and wide <= 7 and high <= 4)
+end
+-- מטווח
+go(246, 3, -258)
+cashNow = guest:GetAttribute("Money")
+use(guest, promptFor("game", "range"))
+local loan = guest.Character:FindFirstChild("אקדח מטווח") or guest.Backpack:FindFirstChild("אקדח מטווח")
+check("מקבלים אקדח מטווח", loan ~= nil)
+use(admin, promptFor("game", "range"))
+check("רק אחד מתאמן בכל פעם", not admin.Backpack:FindFirstChild("אקדח מטווח"))
+loan.Parent = guest.Character
+local wantedBefore = #stored(2).record
+local function litOne()
+	for _, t in city.Range.Targets:GetChildren() do if t.Material == roblox.Enum.Material.Neon then return t end end
+end
+for _ = 1, 3 do
+	local t = litOne()
+	rayHit = { Instance = t, Position = t.Position, Normal = roblox.Vector3.new(0, 0, 1), Distance = 40, Material = roblox.Enum.Material.Wood }
+	shared.Shoot.OnServerEvent:Fire(guest, t.Position, false)
+	advance(1)
+end
+rayHit = { Instance = guest.Character.Head, Position = roblox.Vector3.new(0, 5, 0), Normal = roblox.Vector3.new(0, 0, 1), Distance = 10, Material = roblox.Enum.Material.Wood }
+rayHit = { Instance = admin.Character.Head, Position = roblox.Vector3.new(0, 5, 0), Normal = roblox.Vector3.new(0, 0, 1), Distance = 10, Material = roblox.Enum.Material.Wood }
+local adminHealth = admin.Character.Humanoid.Health
+shared.Shoot.OnServerEvent:Fire(guest, roblox.Vector3.new(0, 5, -300), false)
+rayHit = nil
+check("אקדח המטווח לא פוצע שחקנים", admin.Character.Humanoid.Health == adminHealth)
+advance(42)
+check("כסף לפי פגיעות, והאקדח נלקח", earned(60) and not guest.Character:FindFirstChild("אקדח מטווח"))
+-- דיג
+go(-230, 3, 152)
+cashNow = guest:GetAttribute("Money")
+use(guest, promptFor("game", "fish"))
+ask("pull")
+check("משיכה מוקדמת לא נותנת כלום", guest:GetAttribute("Money") == cashNow)
+for _ = 1, 60 do
+	advance(0.2)
+	local bite
+	for _, x in ui(guest, "Mission"):GetDescendants() do if x.Text and string.find(x.Text, "למשוך!", 1, true) and x.ClassName == "TextButton" then bite = x.Visible end end
+	if bite then break end
+end
+snap(guest, "fish")
+press(guest, "Mission", "למשוך")
+check("תפסנו דג", guest:GetAttribute("Money") >= cashNow + 15)
+press(guest, "Mission", "X")
+advance(6)
+services.RunService.RenderStepped:Fire(1 / 60)
+check("הפס נעלם בסוף", ui(guest, "Mission").Visible == false)
+-- מרוץ: ברגל לא נחשב, ברכב כן
+go(74, 3, -518)
+cashNow = guest:GetAttribute("Money")
+use(guest, promptFor("game", "race"))
+local human = guest.Character.Humanoid
+go(place("Race", "1"))
+local seat = new("VehicleSeat")
+seat.Name = "DriverSeat"
+human._p.SeatPart = seat
+for i = 1, 10 do
+	guest.Character:PivotTo(roblox.CFrame.new(place("Race", tostring(i))))
+	advance(4)
+end
+human._p.SeatPart = nil
+check("מסיימים מרוץ ומקבלים מדליה", earned(400))
+check("הדמות לא נשארת עם משימה", not workspace:FindFirstChild("Beacon"))
+-- ג'טפק
+guest:SetAttribute("Worn", "jet")
+local rootNow = guest.Character.HumanoidRootPart
+rootNow.AssemblyLinearVelocity = roblox.Vector3.new(0, 0, 0)
+human.FloorMaterial, human.Jump = roblox.Enum.Material.Air, true
+for _ = 1, 30 do services.RunService.Heartbeat:Fire(1 / 30) end
+check("ג'טפק עולה", rootNow.AssemblyLinearVelocity.Y > 20)
+for _ = 1, 160 do services.RunService.Heartbeat:Fire(1 / 30) end
+local fuelEnd = rootNow.AssemblyLinearVelocity.Y
+rootNow.AssemblyLinearVelocity = roblox.Vector3.new(0, -20, 0)
+services.RunService.Heartbeat:Fire(1 / 30)
+check("הדלק נגמר", rootNow.AssemblyLinearVelocity.Y == -20 and ui(guest, "Fuel").Visible)
+human.FloorMaterial, human.Jump = roblox.Enum.Material.Grass, false
+guest:SetAttribute("Worn", "")
+-- כדורגל
+local ball = city.Stadium.Ball
+local centre = ball.CFrame
+ball.CFrame, ball.Position = roblox.CFrame.new(145, 3, -461), roblox.Vector3.new(145, 3, -461)
+advance(4)
+check("אחרי גול הכדור חוזר לאמצע", (ball.CFrame.Position - centre.Position).Magnitude < 0.1)
+ball.Position = centre.Position
+-- מפת הטלפון
+leave(guest)
 guest = join(2, "GuestDemo")
 advance(1)
 

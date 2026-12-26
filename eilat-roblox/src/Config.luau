@@ -142,7 +142,65 @@ Config.Places = {
 	{ Name = "המרינה", Icon = "⛵", X = 184, Z = 101 },
 	{ Name = "תחנת דלק", Icon = "⛽", X = 231, Z = -12 },
 	{ Name = "מגרש כדורסל", Icon = "🏀", X = -246, Z = -26 },
+	{ Name = "החווה", Icon = "🚜", X = -246, Z = -230 },
+	{ Name = "שוק אילת", Icon = "🍅", X = -90, Z = -230 },
+	{ Name = "מגה אילת", Icon = "🛒", X = 90, Z = -250 },
+	{ Name = "המטווח", Icon = "🔫", X = 246, Z = -234 },
+	{ Name = "פארק הקפיצות", Icon = "🤸", X = -204, Z = -394 },
+	{ Name = "האצטדיון", Icon = "⚽", X = 90, Z = -396 },
+	{ Name = "מרוץ אילת", Icon = "🏁", X = 74, Z = -517 },
+	{ Name = "מחנה המדבר", Icon = "🐪", X = -84, Z = -556 },
+	{ Name = "דיג על המזח", Icon = "🎣", X = -230, Z = 150 },
 }
+
+-- חנות "מגה אילת": פריטים שלובשים. Slot: פריט אחד בכל מקום בגוף
+Config.Items = {
+	cap = { Name = "כובע אילת", Icon = "🧢", Price = 400, Slot = "head", Order = 1 },
+	glasses = { Name = "משקפי שמש", Icon = "🕶️", Price = 600, Slot = "face", Order = 2 },
+	bag = { Name = "תיק טיולים", Icon = "🎒", Price = 900, Slot = "back", Order = 3 },
+	board = { Name = "גלשן", Icon = "🏄", Price = 1500, Slot = "back", Order = 4 },
+	chain = { Name = "שרשרת זהב", Icon = "📿", Price = 3500, Slot = "neck", Order = 5 },
+	glider = { Name = "רחפן כנפיים", Icon = "🪂", Price = 4000, Slot = "back", About = "מחזיקים קפיצה באוויר ודואים לאט", Order = 6 },
+	halo = { Name = "הילה", Icon = "😇", Price = 5000, Slot = "head", Order = 7 },
+	trail = { Name = "שובל נאון", Icon = "🌈", Price = 6000, Slot = "trail", Order = 8 },
+	crown = { Name = "כתר מלכים", Icon = "👑", Price = 8000, Slot = "head", Order = 9 },
+	wings = { Name = "כנפי מלאך", Icon = "🪽", Price = 12000, Slot = "back", Order = 10 },
+	jet = { Name = "ג'טפק", Icon = "🚀", Price = 25000, Slot = "back", About = "מחזיקים קפיצה באוויר וטסים", Order = 11 },
+	fireworks = { Name = "5 זיקוקים", Icon = "🎆", Price = 500, Pack = 5, Order = 12 },
+}
+Config.Jet = { Fuel = 5, Refill = 0.5, Rise = 30, MaxHeight = 90, GlideFall = 9 } -- שניות דלק, מילוי לשנייה על הקרקע, מהירות עלייה, גובה
+
+-- אוכל בשוק. Heal: כמה בריאות, Energy: כמה שניות רצים מהר יותר
+Config.Foods = {
+	juice = { Name = "מיץ רימונים", Price = 60, Energy = 60 },
+	falafel = { Name = "פלאפל", Price = 50, Heal = 100 },
+	watermelon = { Name = "אבטיח קר", Price = 25, Heal = 40 },
+}
+Config.EnergySpeed = 1.35
+
+-- חווה: קוטפים ירקות ומוכרים בשוק
+Config.Farm = {
+	Bag = 15, Regrow = 25, -- כמה ירקות נכנסים לשק, וכמה שניות עד שהצמח גדל שוב
+	Crops = {
+		tomato = { Name = "עגבנייה", Price = 20 }, cucumber = { Name = "מלפפון", Price = 18 }, carrot = { Name = "גזר", Price = 16 },
+		eggplant = { Name = "חציל", Price = 24 }, pepper = { Name = "פלפל", Price = 22 }, melon = { Name = "אבטיח", Price = 40 },
+	},
+}
+
+-- משחקים ועבודות. Rest: שניות מנוחה עד שאפשר לקבל פרס שוב
+Config.Games = {
+	delivery = { Name = "משלוח", Base = 80, PerStud = 0.35, Rest = 5 },
+	race = { Name = "מרוץ אילת", Rest = 60, Limit = 120, Medals = { { Name = "זהב", Time = 28, Pay = 600 }, { Name = "כסף", Time = 40, Pay = 400 }, { Name = "ארד", Time = 120, Pay = 250 } } },
+	obby = { Name = "מסלול קפיצות", Pay = 500, Rest = 180, Limit = 300 },
+	range = { Name = "אימון ירי", Seconds = 40, PayPerHit = 20, MaxPay = 400, Rest = 60 },
+	fish = {
+		Name = "דיג", Window = 1.5, Rest = 0,
+		Fish = { { Name = "סרדין", Pay = 15, Chance = 45 }, { Name = "דניס", Pay = 35, Chance = 30 }, { Name = "טונה", Pay = 70, Chance = 18 }, { Name = "דג נפוליאון", Pay = 200, Chance = 5 }, { Name = "תיבת אוצר", Pay = 500, Chance = 2 } },
+	},
+}
+
+-- קוד מתנה: הבוט בדיסקורד נותן לכל שחקן קוד משלו, שעובד רק אצלו ופעם אחת
+Config.Gift = { Amount = 10000, Tries = 5, TryEvery = 60 }
 
 -- הלוגו במסך הפתיחה ומעל הכיכר. ריק: המשחק מצייר אותו לבד מריבועים.
 -- לתמונה חדה: מעלים את logo/logo.png לרובלוקס ומדביקים כאן את המספר שלה

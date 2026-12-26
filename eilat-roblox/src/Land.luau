@@ -4,11 +4,11 @@ local Land = {}
 
 local CELL = 4
 local BOTTOM, TOP = -8, 168
-Land.Bounds = { -552, 600, -520, 472 } -- x0, x1, z0, z1
+Land.Bounds = { -552, 600, -840, 472 } -- x0, x1, z0, z1
 
 -- כמה עמוק בתוך ההרים (0 ומטה: העיר והים)
 local function depthAt(x: number, z: number): number
-	return math.max(-338 - x, -308 - z, x - 372)
+	return math.max(-338 - x, -628 - z, x - 372)
 end
 
 local function ridge(x: number, z: number, size: number, shift: number): number
