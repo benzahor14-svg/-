@@ -254,3 +254,23 @@ test('קוד מתנה: אישי, קבוע, לחשבון אחד', async () => {
   const hers = (await go(noa, 'get'))[1][1].content;
   assert.ok(hers.includes(giftCode('test-key', 99)) && hers !== first);
 });
+
+test('פרופיל: כמה שחקנים במשחק', async () => {
+  const { watchGame } = await import('../src/game.js');
+  const { GAME } = await import('../src/config.js');
+  GAME.place = 1;
+  const seen = [];
+  let answer = 7;
+  const get = async () => (answer === null ? { ok: false, status: 500 } : { ok: true, json: async () => ({ universeId: 5, data: [{ playing: answer }] }) });
+  const tick = watchGame({ setPresence: (p) => seen.push(p.activities[0].state) }, get);
+  await tick(); await tick();
+  assert.equal(seen.length, 1);
+  assert.match(seen[0], /7 שחקנים/);
+  answer = 1; await tick();
+  assert.match(seen[1], /שחקן אחד/);
+  answer = null;
+  for (let i = 0; i < 4; i++) await tick();
+  assert.equal(seen.length, 2);
+  await tick();
+  assert.doesNotMatch(seen[2], /\d/);
+});
