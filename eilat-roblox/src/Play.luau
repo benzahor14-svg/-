@@ -76,9 +76,9 @@ return function(kit)
 
 	------------------------------------------------------------ הדברים שלי
 	local win = kit.window("Things", 720, 500)
-	frame(win, 0, 0, 720, 58, CORAL, 16)
-	frame(win, 0, 30, 720, 28, CORAL)
-	text(win, 300, 10, 402, 38, "🎒 הדברים שלי", 24, WHITE)
+	kit.style.paint(frame(win, 0, 0, 720, 58, WHITE, 16), 0xff9a3c, 0xd93a8a, 12)
+	text(win, 250, 10, 402, 38, "הדברים שלי", 25, WHITE)
+	kit.style.emoji(win, 660, 7, 34, "🎒", "bounce")
 	kit.closeButton(win)
 	local bagLabel = text(win, 60, 16, 300, 28, "", 16, WHITE, "Left")
 	local grid = frame(win, 16, 72, 688, 300, WHITE)
@@ -97,7 +97,7 @@ return function(kit)
 			local info = Config.Items[id]
 			local card = frame(grid, 516 - (i - 1) % 4 * 172, (i - 1) // 4 * 100, 166, 94, WHITE, 12)
 			text(card, 8, 6, 118, 26, info.Name, 16, INK)
-			text(card, 126, 4, 34, 30, info.Icon, 22, INK, "Center")
+			kit.style.emoji(card, 128, 3, 24, info.Icon, i % 3 == 0 and "bounce" or i % 3 == 1 and "wiggle" or "float")
 			if id == "fireworks" then
 				local left = player:GetAttribute("Rockets") or 0
 				text(card, 8, 30, 150, 22, "נשארו: " .. left, 14, hex(0x6c7d84), "Right", true)
@@ -153,7 +153,7 @@ return function(kit)
 		win.Visible = open
 		refresh()
 	end
-	button(kit.status, 0, 208, 170, 44, "הדברים שלי (B)", CORAL, play.toggle)
+	kit.style.tile(kit.status, 3, "🎒", "bounce", "הדברים שלי (B)", play.toggle)
 	for _, name in { "Items", "Worn", "Rockets", "Bag", "Gift", "GiftCode" } do
 		player:GetAttributeChangedSignal(name):Connect(refresh)
 	end
@@ -171,8 +171,10 @@ return function(kit)
 		return f
 	end
 	local card = notice("GiftCard", 176, hex(0x3b3f9e))
-	text(card, 50, 10, 404, 30, "🎁 מתנה בשבילך: ₪" .. Config.Gift.Amount, 22, GOLD)
-	text(card, 50, 42, 404, 22, "מקלידים את הקוד ומקבלים את הכסף. פעם אחת.", 15, WHITE, "Right", true)
+	kit.style.paint(card, 0x7b3cf0, 0x2b2f9e, 25)
+	text(card, 50, 10, 356, 30, "מתנה בשבילך: ₪" .. Config.Gift.Amount, 22, GOLD)
+	kit.style.emoji(card, 414, 6, 36, "🎁", "bounce")
+	text(card, 50, 42, 356, 22, "מקלידים את הקוד ומקבלים את הכסף. פעם אחת.", 15, WHITE, "Right", true)
 	local code = text(frame(card, 16, 72, 438, 42, INK, 10), 0, 0, 438, 42, "", 25, GOLD, "Center")
 	local typed = make("TextBox", {
 		Name = "GiftType", Parent = card, Position = UDim2.fromOffset(154, 124), Size = UDim2.fromOffset(300, 40), BackgroundColor3 = WHITE, TextColor3 = INK,
@@ -182,9 +184,22 @@ return function(kit)
 		claim(typed)
 	end)
 	local tip = notice("Tip", 104, hex(0x0f5e70))
-	local tipIcon = text(tip, 400, 14, 60, 76, "", 40, WHITE, "Center")
+	kit.style.paint(tip, 0x12a0b4, 0x3b3f9e, 20)
+	local tipIcon = kit.style.emoji(tip, 402, 22, 44, "💡", "bounce")
 	local tipTitle = text(tip, 50, 10, 346, 28, "", 20, GOLD)
 	local tipText = text(tip, 16, 40, 380, 58, "", 15, WHITE, "Right", true)
+
+	local parked = {} -- כשפותחים טלפון או חלון, ההודעות מחכות בצד
+	RunService.Heartbeat:Connect(function()
+		local busy = kit.busy()
+		for _, f in { card, tip } do
+			if busy and f.Visible then
+				f.Visible, parked[f] = false, true
+			elseif not busy and parked[f] then
+				f.Visible, parked[f] = f == tip or player:GetAttribute("Gift") == false, nil
+			end
+		end
+	end)
 
 	local function empty(attribute)
 		return (player:GetAttribute(attribute) or "") == ""
@@ -228,7 +243,7 @@ return function(kit)
 		for _, item in tips.List do
 			repeat -- לא מפריעים באמצע משחק, חלון פתוח, או כשהמתנה עוד על המסך
 				task.wait(tips.Every)
-			until not card.Visible and not hud.Visible and not win.Visible and (player:GetAttribute("Jail") or 0) <= 0
+			until not kit.busy() and not card.Visible and not hud.Visible and not win.Visible and (player:GetAttribute("Jail") or 0) <= 0
 			if wants[item.When]() then
 				tipIcon.Text, tipTitle.Text, tipText.Text = item.Icon, item.Title, item.Text
 				tip.Visible = true

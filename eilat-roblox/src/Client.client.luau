@@ -94,6 +94,9 @@ workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(functio
 	end
 end)
 
+local style = require(ReplicatedStorage:WaitForChild("Style"))({ make = make, hex = hex, player = player, Config = Config })
+local ride: any -- הגדרות והרמת גלגל, נטען למטה
+
 local windows = {} -- כל החלונות, כדי לדעת אם משהו פתוח
 local function window(name, w, h, color)
 	local f = make("Frame", {
@@ -101,6 +104,7 @@ local function window(name, w, h, color)
 		Size = UDim2.fromOffset(w, h), BackgroundColor3 = color or SAND, BorderSizePixel = 0, Visible = false,
 		Active = true, ZIndex = 5,
 	}, { corner(16) })
+	style.edge(f, 0xffffff, 2, 0.35)
 	table.insert(windows, f)
 	return scaled(f)
 end
@@ -129,11 +133,16 @@ local function toast(message, bad)
 	if not message or message == "" then
 		return
 	end
-	local item = make("TextLabel", {
-		Parent = toasts, Size = UDim2.fromOffset(400, 40), BackgroundColor3 = bad and CORAL or SEA_DARK,
-		Text = message, TextColor3 = WHITE, TextSize = 17, Font = Enum.Font.GothamBold, TextWrapped = true,
-		BorderSizePixel = 0, ZIndex = 20,
-	}, { corner(10) })
+	local glyph, words = style.split(message)
+	local feel, move = style.feel(message, bad)
+	local item = make("Frame", {
+		Name = "Toast", Parent = toasts, Size = UDim2.fromOffset(410, 48), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 20,
+	}, { corner(16) })
+	style.paint(item, bad and 0xff6a4d or 0x16a5b8, bad and 0xc21f4e or 0x3a4fc4, 15)
+	style.edge(item, 0xffffff, 1.5, 0.5)
+	text(item, 14, 0, 336, 48, words, 17, WHITE, "Center")
+	style.emoji(item, 360, 4, 30, glyph or feel, move)
+	style.pop(item, 0.5)
 	Debris:AddItem(item, 4)
 end
 
@@ -454,7 +463,8 @@ end
 ------------------------------------------------------------------ רשימות: רכבים ואדמין
 local function listWindow(name, title, w, h)
 	local win = window(name, w, h)
-	text(win, 60, 14, w - 80, 34, title, 23, SEA_DARK)
+	style.paint(frame(win, 0, 0, w, 56, WHITE, 16), 0x14b8c4, 0x7b5cff, 10)
+	text(win, 60, 11, w - 80, 34, title, 23, WHITE)
 	closeButton(win)
 	local list = make("ScrollingFrame", {
 		Name = "List", Parent = win, Position = UDim2.fromOffset(16, 62), Size = UDim2.fromOffset(w - 32, h - 78),
@@ -465,7 +475,7 @@ local function listWindow(name, title, w, h)
 end
 
 ---- שדרוג רכבים
-local upgradeWindow, upgradeList = listWindow("Upgrade", "שדרוג רכב", 480, 470)
+local upgradeWindow, upgradeList = listWindow("Upgrade", "שדרוג רכב", 480, 500)
 local upgradeTitle = upgradeWindow:FindFirstChildOfClass("TextLabel")
 local upgradeId
 -- הטקסט שהשרת שולח: מנוע,האצה,בלמים,צמיגים,צבע,תאורה
@@ -503,8 +513,9 @@ local function refreshUpgrade()
 		end).TextSize = 16
 	end
 	for i, kind in { "paint", "glow" } do
-		local f = row(10 + i, 96)
-		text(f, 130, 8, 288, 26, kind == "paint" and "צבע · ₪" .. shop.PaintPrice or "תאורה מתחת לרכב · ₪" .. shop.GlowPrice, 17, INK)
+		local f = row(10 + i, 142)
+		text(f, 130, 8, 288, 26, kind == "paint" and "🎨 צבע · ₪" .. shop.PaintPrice or "💡 תאורה · ₪" .. shop.GlowPrice, 17, INK)
+		text(f, 130, 28, 288, 16, "שורה שנייה: מיוחדים · ₪" .. shop.SpecialPrice, 12, GREY, "Right", true)
 		button(f, 10, 8, 110, 30, kind == "paint" and "צבע מקורי" or "בלי תאורה", tune[kind] == 0 and SEA or GREY, function()
 			ask("upgrade", { id = id, kind = kind, color = 0 })
 		end).TextSize = 14
@@ -512,17 +523,20 @@ local function refreshUpgrade()
 			if kind == "glow" and color.NoGlow then
 				continue
 			end
-			local swatch = button(f, 10 + (n - 1) * 52, 46, 44, 40, tune[kind] == n and "✓" or "", hex(color.Hex), function()
+			local swatch = button(f, 10 + (n - 1) % 8 * 52, 48 + (n - 1) // 8 * 46, 44, 40, tune[kind] == n and "✓" or "", hex(color.Hex), function()
 				ask("upgrade", { id = id, kind = kind, color = n })
 			end)
 			swatch.Name = kind .. n
+			if color.Finish then
+				style.emoji(swatch, 26, -8, 15, color.Finish == "rainbow" and "🌈" or color.Finish == "neon" and "⚡" or "✨", "wiggle")
+			end
 			swatch.TextColor3 = color.Name == "לבן" and INK or WHITE
 			make("UIStroke", { Parent = swatch, Color = GREY, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
 		end
 	end
 end
 
-local garageWindow, garageList = listWindow("Garage", "הרכבים שלי", 400, 420)
+local garageWindow, garageList = listWindow("Garage", "🛵 הרכבים שלי", 490, 470)
 local function refreshGarage()
 	clear(garageList)
 	local owned = string.split(player:GetAttribute("Vehicles") or "", ",")
@@ -530,16 +544,34 @@ local function refreshGarage()
 	for id, info in Config.Vehicles do
 		if table.find(owned, id) or (info.PoliceOnly and player:GetAttribute("IsPolice")) then
 			count += 1
-			local row = frame(garageList, 0, 0, 350, 54, SAND)
+			local row = frame(garageList, 0, 0, 440, 96, WHITE, 16)
 			row.LayoutOrder = info.Order
+			style.edge(row, 0xe3d6f7, 1.5)
+			local plate = frame(row, 356, 10, 76, 76, WHITE, 18)
+			style.paint(plate, 0xffe2b8, 0xffb0c8, 45)
+			style.emoji(plate, 7, 6, 46, style.VEHICLES[id] or "🛵", "drive")
+			text(row, 200, 8, 148, 28, info.Name, 20, INK)
+			for n, stat in { { "מהירות", info.Speed / 125, 0x14b8c4, 0x3d6bff }, { "האצה", info.Accel / 70, 0xff9a3c, 0xf2426b } } do
+				local y = 24 + n * 18
+				text(row, 298, y, 50, 14, stat[1], 12, GREY, "Right", true)
+				frame(row, 200, y + 4, 94, 7, hex(0xe6e2ee), 4)
+				style.paint(frame(row, 200, y + 4, 94 * math.min(stat[2], 1), 7, WHITE, 4), stat[3], stat[4], 0)
+			end
+			local function act(y, h, value, slot, onClick)
+				local b = button(row, 10, y, 176, h, value, WHITE, onClick)
+				b.TextTransparency = 1
+				b.Name = (y > 10 and "Tune_" or "Spawn_") .. id
+				style.paint(b, slot[1], slot[2], 20)
+				text(b, 0, 0, 176, h, value, 16, WHITE, "Center")
+			end
 			local upgradable = not info.PoliceOnly
-			button(row, upgradable and 118 or 0, 0, upgradable and 232 or 350, 54, info.Name, SEA, function()
+			act(10, upgradable and 36 or 76, "🚀 להזמין", { 0x14b8c4, 0x3d6bff }, function()
 				if ask("spawnVehicle", { id = id }).ok then
 					garageWindow.Visible = false
 				end
 			end)
 			if upgradable then
-				button(row, 0, 0, 110, 54, "לשדרג", CORAL, function()
+				act(50, 36, "🔧 לשדרג ולצבוע", { 0xff9a3c, 0xf2426b }, function()
 					upgradeId = id
 					refreshUpgrade()
 					garageWindow.Visible = false
@@ -549,7 +581,7 @@ local function refreshGarage()
 		end
 	end
 	if count == 0 then
-		text(garageList, 0, 0, 350, 80, "עוד אין לך רכב. החנות נמצאת מאחורי נקודת הכניסה.", 17, GREY, "Center", true)
+		text(garageList, 0, 0, 440, 80, "עוד אין לך רכב. החנות נמצאת מאחורי נקודת הכניסה.", 17, GREY, "Center", true)
 	end
 end
 
@@ -935,35 +967,97 @@ do
 		tellMeters()
 	end
 
-	---- התראה על קריאה חדשה, גם כשהפאנל סגור
+	---- התראה על קריאה חדשה: כרטיס גדול, קצוות המסך מהבהבים כחול אדום, ועמוד אור במקום עצמו
+	local FACES = { ["ירי באזור"] = "🔫", ["תקיפה"] = "🥊", ["נהיגה מסוכנת"] = "🏎️", ["צריך שוטר במקום"] = "🙋", [Config.Calls.Backup] = "🆘" }
+	local ALERT = 18 -- כמה שניות היא נשארת
 	local alert
 	local function ring(call)
 		if alert then
 			alert:Destroy()
 		end
 		local box = scaled(make("Frame", {
-			Name = "CallAlert", Parent = gui, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 60), Size = UDim2.fromOffset(500, 104),
-			BackgroundColor3 = NAVY, BorderSizePixel = 0, ZIndex = 25, Active = true,
-		}, { corner(14), make("UIStroke", { Color = RED, Thickness = 3 }) }))
+			Name = "CallAlert", Parent = gui, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 60), Size = UDim2.fromOffset(580, 148),
+			BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 25, Active = true,
+		}, { corner(22) }))
 		alert = box
-		toasts.Position = UDim2.new(0.5, 0, 0, 60 + 114 * currentScale()) -- ההודעות הקטנות יורדות מתחת להתראה
+		style.paint(box, 0x1c3fae, 0x0b1747, 20)
+		local edge = style.edge(box, 0xff3040, 4)
+		local plate = frame(box, 456, 16, 108, 96, WHITE, 24)
+		style.paint(plate, 0xff5a4d, 0xa3102f, 60)
+		style.emoji(plate, 11, 4, 66, "🚨", "alarm")
+		text(box, 150, 12, 294, 24, "קריאה חדשה!", 17, hex(0xffd35c))
+		style.emoji(box, 296, 9, 22, FACES[call.text] or "🚓", "wiggle")
+		text(box, 16, 34, 428, 36, call.text, 28, WHITE)
+		local where = text(box, 190, 70, 254, 22, "", 16, hex(0xcfdcff), "Right", true)
+		text(box, 190, 92, 254, 20, "📞 " .. call.by, 14, hex(0xcfdcff), "Right", true)
+		local arrow = text(box, 146, 70, 40, 40, "⬆", 32, hex(0xffd35c), "Center")
+		local function answer(yes)
+			box:Destroy()
+			if yes then
+				take(call)
+			end
+		end
+		policePanel.answer = answer
+		local touch = UserInputService.TouchEnabled
+		local go = button(box, 16, 84, 124, 42, touch and "🚓 אני בדרך" or "🚓 אני בדרך (Y)", GREEN, function()
+			answer(true)
+		end)
+		go.TextSize = 15
+		button(box, 16, 16, 34, 34, "X", GREY, function()
+			answer(false)
+		end)
+		frame(box, 16, 134, 548, 6, hex(0x2c4fa8), 3)
+		local left = frame(box, 16, 134, 548, 6, hex(0xffd35c), 3)
+		-- קצוות המסך
+		local sides = {}
+		for i, x in { 0, 1 } do
+			sides[i] = make("Frame", {
+				Name = "AlertSide", Parent = gui, AnchorPoint = Vector2.new(x, 0), Position = UDim2.fromScale(x, 0), Size = UDim2.new(0, 70, 1, 0), BackgroundColor3 = WHITE,
+				BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = -1,
+			}, { make("UIGradient", { Rotation = i == 1 and 0 or 180, Transparency = NumberSequence.new(0.1, 1) }) })
+		end
+		-- עמוד אור במקום הקריאה, נראה גם דרך קירות
+		local mark = make("Part", {
+			Name = "CallMark", Parent = workspace, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(160, 4, 4), Material = Enum.Material.Neon, Color = RED, Transparency = 0.45, CFrame = CFrame.new(call.x, 80, call.z) * CFrame.Angles(0, 0, math.pi / 2),
+		})
+		local spot = make("Attachment", { Parent = mark, CFrame = CFrame.new(-68, 0, 0) })
+		local tag = make("BillboardGui", { Parent = mark, Adornee = spot, Size = UDim2.fromOffset(60, 60), AlwaysOnTop = true, MaxDistance = 5000 })
+		make("TextLabel", { Parent = tag, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = FACES[call.text] or "🚨", TextSize = 42, TextColor3 = WHITE })
+		local began = os.clock()
+		local function update()
+			local time = os.clock() - began
+			local blue = time * 3 % 1 < 0.5
+			local fade = time < 6 and 0.25 or 1 -- הקצוות מהבהבים רק בהתחלה
+			for i, side in sides do
+				side.BackgroundColor3 = (blue == (i == 1)) and hex(0x2f6bff) or hex(0xff2838)
+				side.BackgroundTransparency = fade
+			end
+			edge.Color = blue and hex(0x4d8bff) or hex(0xff3040)
+			mark.Color = blue and hex(0x2f6bff) or hex(0xff2838)
+			left.Size = UDim2.fromOffset(548 * math.clamp(1 - time / ALERT, 0, 1), 6)
+			where.Text = "📍 " .. distanceTo(call.x, call.z) .. " מטר ממך"
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if root then
+				local look, x, z = workspace.CurrentCamera.CFrame.LookVector, call.x - root.Position.X, call.z - root.Position.Z
+				arrow.Rotation = math.deg(math.atan2(look.X * z - look.Z * x, look.X * x + look.Z * z))
+			end
+		end
+		update()
+		local loop = RunService.RenderStepped:Connect(update)
+		toasts.Position = UDim2.new(0.5, 0, 0, 60 + 158 * currentScale()) -- ההודעות הקטנות יורדות מתחת להתראה
 		box.Destroying:Connect(function()
+			loop:Disconnect()
+			mark:Destroy()
+			for _, side in sides do
+				side:Destroy()
+			end
 			if alert == box then
-				alert = nil
+				alert, policePanel.answer = nil, nil
 				toasts.Position = UDim2.new(0.5, 0, 0, 64)
 			end
 		end)
-		text(box, 14, 8, 472, 28, "🚨 קריאה: " .. call.text, 20, WHITE)
-		text(box, 200, 38, 286, 22, "📍 " .. distanceTo(call.x, call.z) .. " מטר ממך", 14, hex(0xbfd0f5), "Right", true)
-		text(box, 200, 62, 286, 22, "מדווח: " .. call.by, 14, hex(0xbfd0f5), "Right", true)
-		button(box, 12, 50, 130, 42, "🚓 אני בדרך", GREEN, function()
-			box:Destroy()
-			take(call)
-		end)
-		button(box, 150, 50, 42, 42, "X", GREY, function()
-			box:Destroy()
-		end)
-		Debris:AddItem(box, 12)
+		Debris:AddItem(box, ALERT)
 		-- צפצוף קשר: שלושה צלילים
 		for i, pitch in { 1.5, 2, 1.5 } do
 			task.delay((i - 1) * 0.16, function()
@@ -1101,19 +1195,16 @@ do
 	local opener
 	function policePanel.refresh() -- נקרא כשמשהו אצל השחקן משתנה
 		local now = player:GetAttribute("IsPolice") == true
-		if opener then
-			opener.Position = UDim2.fromOffset(0, player:GetAttribute("IsAdmin") and 312 or 260)
-		end
 		if now == police then
 			return
 		end
 		police = now
 		if not opener then
-			opener = button(policePanel.status, 0, 260, 170, 44, "👮 משטרה (K)", hex(0xc8202a), policePanel.toggle)
+			opener = style.tile(policePanel.status, 7, "🚨", "alarm", "משטרה (K)", policePanel.toggle)
 			opener.Name = "PoliceButton"
 		end
-		opener.Position = UDim2.fromOffset(0, player:GetAttribute("IsAdmin") and 312 or 260)
 		opener.Visible = now
+		style.arrange(policePanel.status)
 		if not now then
 			win.Visible = false
 			list = {}
@@ -1182,22 +1273,29 @@ end
 ------------------------------------------------------------------ תצוגה קבועה
 local status = scaled(make("Frame", {
 	Name = "Status", Parent = gui, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.42, 0),
-	Size = UDim2.fromOffset(170, 356), BackgroundTransparency = 1, Visible = false,
+	Size = UDim2.fromOffset(194, 356), BackgroundTransparency = 1, Visible = false,
 }))
 if not UserInputService.TouchEnabled then -- במחשב הצ'אט של רובלוקס יושב למעלה משמאל, אז הכפתורים למטה
 	status.AnchorPoint, status.Position = Vector2.new(0, 1), UDim2.new(0, 14, 1, -14)
 end
 policePanel.status = status
-local moneyLabel = text(frame(status, 0, 0, 170, 44, INK, 12), 0, 0, 170, 44, "", 22, hex(0xffd35c), "Center")
-button(status, 0, 52, 170, 44, "הרכבים שלי", SEA, function()
+local moneyLabel
+do
+	local purse = frame(status, 0, 0, 194, 42, WHITE, 14)
+	style.paint(purse, 0x2b2350, 0x12203f, 15)
+	style.edge(purse, 0xffd35c, 2, 0.15)
+	style.emoji(purse, 156, 5, 26, "💰", "pulse")
+	moneyLabel = text(purse, 8, 0, 142, 42, "", 23, hex(0xffd35c), "Center")
+end
+style.tile(status, 1, "🛵", "drive", "הרכבים שלי", function()
 	garageWindow.Visible = not garageWindow.Visible
 	upgradeWindow.Visible = false
 	refreshGarage()
 end)
-local phoneButton = button(status, 0, 104, 170, 44, "טלפון (P)", hex(0x2b2f38), function()
+local phoneButton = style.tile(status, 2, "📱", "ring", "טלפון (P)", function()
 	phone.toggle()
 end)
-local helmetButton = button(status, 0, 156, 170, 44, "לשים קסדה (G)", SEA_DARK, function()
+local helmetButton = style.tile(status, 4, "🪖", "wiggle", "לשים קסדה (G)", function()
 	ask("helmet")
 end)
 
@@ -1264,7 +1362,7 @@ local function refreshStatus()
 	moneyLabel.Text = "₪" .. tostring(player:GetAttribute("Money") or 0)
 	if player:GetAttribute("IsAdmin") and not adminPanel.window then
 		adminPanel.build()
-		button(status, 0, 260, 170, 44, "🛠️ פאנל ניהול", NAVY, function()
+		style.tile(status, 6, "🛠️", "wiggle", "פאנל ניהול", function()
 			policePanel.hide()
 			adminPanel.window.Visible = not adminPanel.window.Visible
 		end)
@@ -1298,12 +1396,18 @@ refreshStatus()
 refreshIntro()
 
 phone = require(ReplicatedStorage:WaitForChild("Phone"))({
-	Config = Config, player = player, gui = gui, make = make, scaled = scaled, hex = hex, ask = ask, toast = toast, showCard = showCard,
+	Config = Config, player = player, gui = gui, make = make, scaled = scaled, hex = hex, ask = ask, toast = toast, showCard = showCard, style = style,
+	openSettings = function()
+		ride.toggle()
+	end,
+	openThings = function()
+		things.toggle()
+	end,
 	request = function(action, payload)
 		return Request:InvokeServer(action, payload)
 	end,
 	onBadge = function(count)
-		phoneButton.Text = count > 0 and "טלפון · " .. count .. " חדשות" or "טלפון (P)"
+		phoneButton.Text = count > 0 and count .. " הודעות חדשות" or "טלפון (P)"
 	end,
 	onOpen = function()
 		cardWindow.Visible, garageWindow.Visible, upgradeWindow.Visible = false, false, false
@@ -1312,7 +1416,32 @@ phone = require(ReplicatedStorage:WaitForChild("Phone"))({
 	end,
 })
 
+function policePanel.busy(cardToo) -- משהו גדול פתוח על המסך
+	for _, win in windows do
+		if win.Visible and (cardToo or win ~= cardWindow) then -- התעודה לא מסתירה את מד המהירות
+			return true
+		end
+	end
+	return gui.Phone.Visible
+end
+
+ride = require(ReplicatedStorage:WaitForChild("Ride"))({
+	busy = policePanel.busy,
+	Config = Config, player = player, gui = gui, make = make, scaled = scaled, hex = hex, ask = ask, toast = toast, corner = corner, style = style,
+	window = window, closeButton = closeButton, text = text, frame = frame, status = status,
+	onOpen = function()
+		cardWindow.Visible, garageWindow.Visible, upgradeWindow.Visible = false, false, false
+		phone.close()
+		adminPanel.hide()
+		policePanel.hide()
+	end,
+})
+
 things = require(ReplicatedStorage:WaitForChild("Play"))({
+	style = style,
+	busy = function()
+		return policePanel.busy(true) or gui:FindFirstChild("CallAlert") ~= nil
+	end,
 	Config = Config, player = player, gui = gui, make = make, scaled = scaled, hex = hex, ask = ask, toast = toast, toasts = toasts, corner = corner,
 	window = window, closeButton = closeButton, button = button, text = text, frame = frame, clear = clear, status = status,
 	onOpen = function()
@@ -1742,6 +1871,10 @@ UserInputService.InputBegan:Connect(function(input, typing)
 		ask("helmet")
 	elseif not typing and input.KeyCode == Enum.KeyCode.B and status.Visible then
 		things.toggle()
+	elseif not typing and input.KeyCode == Enum.KeyCode.O and status.Visible then
+		ride.toggle()
+	elseif not typing and policePanel.answer and (input.KeyCode == Enum.KeyCode.Y or input.KeyCode == Enum.KeyCode.X) then
+		policePanel.answer(input.KeyCode == Enum.KeyCode.Y)
 	elseif not typing and input.KeyCode == Enum.KeyCode.K and player:GetAttribute("IsPolice") then
 		policePanel.toggle()
 	elseif not typing and sirenPanel.Visible and input.KeyCode == Enum.KeyCode.H then
@@ -1756,37 +1889,41 @@ end)
 ------------------------------------------------------------------ מד מהירות
 local dash = scaled(make("Frame", {
 	Name = "Dash", Parent = gui, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -96),
-	Size = UDim2.fromOffset(210, 78), BackgroundColor3 = INK, BackgroundTransparency = 0.25, BorderSizePixel = 0, Visible = false,
-}, { corner(16) }))
+	Size = UDim2.fromOffset(286, 92), BackgroundColor3 = WHITE, BackgroundTransparency = 0.12, BorderSizePixel = 0, Visible = false,
+}, { corner(20) }))
+style.paint(dash, 0x2b2350, 0x0e1c38, 20)
+style.edge(dash, 0x8f7bff, 2, 0.25)
+local dashFace = style.emoji(dash, 14, 10, 38, "🙂", "bounce")
 local dashSpeed = make("TextLabel", {
-	Name = "Speed", Parent = dash, Position = UDim2.fromOffset(12, 6), Size = UDim2.fromOffset(104, 48), BackgroundTransparency = 1,
+	Name = "Speed", Parent = dash, Position = UDim2.fromOffset(66, 8), Size = UDim2.fromOffset(110, 50), BackgroundTransparency = 1,
 	Text = "0", TextSize = 44, TextColor3 = WHITE, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Right,
 })
 local dashGear = make("TextLabel", {
-	Name = "Gear", Parent = dash, Position = UDim2.fromOffset(122, 12), Size = UDim2.fromOffset(80, 40), BackgroundTransparency = 1,
+	Name = "Gear", Parent = dash, Position = UDim2.fromOffset(186, 14), Size = UDim2.fromOffset(92, 40), BackgroundTransparency = 1,
 	Text = "קמ״ש", TextSize = 16, TextColor3 = WHITE, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
 })
 local dashBars = {}
-for i = 1, 14 do -- פס סל"ד (או הספק בחשמליים)
+for i = 1, 20 do -- פס סל"ד (או הספק בחשמליים)
 	dashBars[i] = make("Frame", {
-		Parent = dash, Position = UDim2.fromOffset(12 + (i - 1) * 13.4, 60), Size = UDim2.fromOffset(11, 8),
+		Parent = dash, Position = UDim2.fromOffset(14 + (i - 1) * 13, 70), Size = UDim2.fromOffset(10, 11),
 		BackgroundColor3 = WHITE, BackgroundTransparency = 0.8, BorderSizePixel = 0,
 	}, { corner(2) })
 end
 local function showSpeed(rig, speed)
 	local sounds, part = rig.sounds, math.abs(speed) / rig.info.Speed
-	dash.Visible = true
+	dash.Visible = not policePanel.busy()
+	dashFace.Text = part > 0.9 and "🔥" or part > 0.6 and "🤩" or part > 0.3 and "😎" or part > 0.02 and "🙂" or "😴"
 	dashSpeed.Text = tostring(math.floor(math.abs(speed) + 0.5))
 	dashGear.Text = sounds.engine.Gears and "קמ״ש\nהילוך " .. sounds.gear or "קמ״ש"
 	local power = sounds.engine.Electric and sounds.load or sounds.rpm / (sounds.engine.Top or 1)
 	for i, bar in dashBars do
 		local on = i <= power * #dashBars + 0.3
 		bar.BackgroundTransparency = on and 0 or 0.8
-		bar.BackgroundColor3 = on and (i > 11 and CORAL or SEA) or WHITE
+		bar.BackgroundColor3 = on and Color3.fromHSV(0.5 - 0.5 * (i - 1) / 19, 0.8, 1) or WHITE -- מטורקיז לאדום
 	end
 	-- שדה הראייה נפתח קצת כשנוסעים מהר
 	local camera = workspace.CurrentCamera
-	camera.FieldOfView += (70 + math.min(part, 1) * 13 - camera.FieldOfView) * 0.08
+	camera.FieldOfView += (70 + math.min(part, 1) * 13 * ride.option("camera").Value - camera.FieldOfView) * 0.08
 end
 
 ------------------------------------------------------------------ נהיגה
@@ -1828,6 +1965,7 @@ local function stopDriving()
 		workspace.CurrentCamera.FieldOfView = 70
 	end
 	driving = nil
+	ride.stop()
 	sirenPanel.Visible = false
 	sirenModel = nil
 end
@@ -1885,11 +2023,12 @@ RunService.Heartbeat:Connect(function(dt)
 	local change = math.clamp(target - d.speed, -step, step)
 	d.speed += change
 	local grip = math.clamp(math.abs(d.speed) / 12, 0, 1) * (1 - 0.45 * math.clamp(math.abs(d.speed) / info.Speed, 0, 1))
-	d.yaw -= steer * info.Turn * grip * dt * (d.speed < 0 and -1 or 1)
-	d.lean = info.NoLean and 0 or d.lean + (-steer * math.clamp(d.speed / info.Speed, 0, 1) * 0.42 - d.lean) * math.min(dt * 8, 1)
+	local pitch = ride.lift(info, d.speed, throttle, dt)
+	d.yaw -= steer * info.Turn * ride.option("steer").Value * grip * (1 - math.min(pitch, 0.6)) * dt * (d.speed < 0 and -1 or 1)
+	d.lean = info.NoLean and 0 or d.lean + (-steer * math.clamp(d.speed / info.Speed, 0, 1) * 0.42 * ride.option("lean").Value - d.lean) * math.min(dt * 8, 1)
 	look = CFrame.Angles(0, d.yaw, 0).LookVector
 	d.chassis.Drive.PlaneVelocity = Vector2.new(look.X * d.speed, look.Z * d.speed)
-	d.chassis.Align.CFrame = CFrame.Angles(0, d.yaw, 0) * CFrame.Angles(0, 0, d.lean)
+	d.chassis.Align.CFrame = CFrame.Angles(0, d.yaw, 0) * CFrame.Angles(pitch, 0, 0) * CFrame.Angles(0, 0, d.lean)
 end)
 
 ------------------------------------------------------------------ תנועת הרכבים
@@ -1914,10 +2053,11 @@ do
 			end
 			local flex, weld = part:GetAttribute("Flex"), part:FindFirstChildOfClass("Weld")
 			if flex and weld then
-				table.insert(rig.coils, { weld = weld, base = weld.C0, flex = flex, rear = string.sub(part.Name, 1, 4) == "Rear" })
+				table.insert(rig.coils, { part = part, weld = weld, base = weld.C0, flex = flex, rear = string.sub(part.Name, 1, 4) == "Rear" })
+				rig.spring.feel = nil -- הפרטים שנוספו עכשיו יתאימו לסוג הקפיצים
 			end
 			if PAINTED[rig.model.Name] and PAINTED[rig.model.Name][part.Name] then
-				table.insert(rig.painted, { part = part, color = part.Color })
+				table.insert(rig.painted, { part = part, color = part.Color, material = part.Material, shine = part.Reflectance })
 				rig.look = nil
 			end
 			if part.Name == "LampStrip" or part.Name == "LightBar" or part.Name == "Steer_LampGlass" or part.Name == "LensGlass" then
@@ -2260,7 +2400,6 @@ do
 	end
 
 	---- מתלים: קפיץ ובולם לכל סרן. compress הוא כמה הקפיץ מכווץ, במידות של רובלוקס
-	local STIFF, DAMP = 190, 8.5
 	local rayParams = RaycastParams.new()
 	rayParams.RespectCanCollide = true
 
@@ -2290,7 +2429,32 @@ do
 
 	local function updateSprings(rig, rider, speed, dt, near)
 		local spring, chassis = rig.spring, rig.chassis
-		local travel = spring.travel
+		local travel, feel = spring.travel, ride.springs(rig.model)
+		if spring.feel ~= feel then -- "בלי קפיצים": גם רואים שאין
+			spring.feel = feel
+			for _, coil in rig.coils do
+				if string.find(coil.part.Name, "Coil", 1, true) then
+					coil.part.Transparency = feel.Off and 1 or 0
+				end
+			end
+		end
+		if feel.Off then
+			for _, axle in { spring.front, spring.rear } do
+				axle.drop, axle.speed, axle.lift = 0, 0, 0
+			end
+			for _, wheel in rig.wheels do
+				wheel.lift = 0
+			end
+			spring.roll, spring.rollSpeed, spring.squeeze, spring.raise = 0, 0, 0, 0
+			spring.body.C0 = spring.bodyBase
+			if spring.fork then
+				spring.fork.C0, spring.swing.C0 = spring.forkBase, spring.swingBase
+				for _, coil in rig.coils do
+					coil.weld.C0 = coil.base
+				end
+			end
+			return
+		end
 		dt = math.min(dt, 0.05)
 		-- גובה הקרקע מתחת לכל גלגל
 		if near then
@@ -2309,7 +2473,7 @@ do
 			axle.goal += wheel.lift
 			axle.count += 1
 		end
-		local load = math.clamp(rig.gain / rig.info.Accel, -1.5, 1.2) * travel * 0.38 -- משקל עובר אחורה בהאצה וקדימה בבלימה
+		local load = math.clamp(rig.gain / rig.info.Accel, -1.5, 1.2) * travel * 0.38 * feel.Load -- משקל עובר אחורה בהאצה וקדימה בבלימה
 		local sag = rider and travel * 0.25 or travel * 0.06
 		local velocity, turn = chassis.AssemblyLinearVelocity, chassis.AssemblyAngularVelocity
 		local position = chassis.Position
@@ -2329,7 +2493,7 @@ do
 			local steps = math.max(math.ceil(dt * 120), 1)
 			for _ = 1, steps do
 				local h = dt / steps
-				axle.speed += (STIFF * (target - axle.drop) - DAMP * axle.speed + shake) * h
+				axle.speed += (feel.Stiff * (target - axle.drop) - feel.Damp * axle.speed + shake) * h
 				axle.drop += axle.speed * h
 			end
 			local low, high = -travel * 0.6 - axle.lift, travel - axle.lift
@@ -2342,7 +2506,7 @@ do
 			end
 		end
 		-- גלגול של ניידת בסיבובים
-		local lean = rig.car and math.clamp(-speed * turn.Y * 0.0011, -0.085, 0.085) or 0
+		local lean = rig.car and math.clamp(-speed * turn.Y * 0.0011 * feel.Load, -0.13, 0.13) or 0
 		spring.rollSpeed += (90 * (lean - spring.roll) - 9 * spring.rollSpeed) * dt
 		spring.roll += spring.rollSpeed * dt
 
@@ -2442,7 +2606,10 @@ do
 		rig.look = info.Text
 		local paint, glow = Config.Upgrades.Colors[info.Tune.paint], Config.Upgrades.Colors[info.Tune.glow]
 		for _, item in rig.painted do
+			local finish = paint and paint.Finish
 			item.part.Color = paint and hex(paint.Hex) or item.color
+			item.part.Material = finish == "metal" and Enum.Material.Metal or finish == "neon" and Enum.Material.Neon or item.material
+			item.part.Reflectance = finish == "metal" and 0.32 or item.shine
 		end
 		if glow and not rig.glow then
 			rig.glow = {}
@@ -2456,6 +2623,21 @@ do
 		for _, light in rig.glow or {} do
 			light.Enabled = glow ~= nil
 			light.Color = glow and hex(glow.Hex) or WHITE
+		end
+		rig.rainbow = paint and paint.Finish == "rainbow"
+		rig.glowbow = glow and glow.Finish == "rainbow"
+	end
+	local function rainbow(rig) -- הצבע רץ לאורך הרכב
+		local now = os.clock() * 0.12
+		if rig.rainbow then
+			for i, item in rig.painted do
+				item.part.Color = Color3.fromHSV((now + i * 0.035) % 1, 0.85, 1)
+			end
+		end
+		if rig.glowbow then
+			for i, light in rig.glow or {} do
+				light.Color = Color3.fromHSV((now * 2 + i * 0.3) % 1, 0.9, 1)
+			end
 		end
 	end
 
@@ -2573,7 +2755,8 @@ do
 				end
 			end
 
-			local speed = rig.chassis.AssemblyLinearVelocity:Dot(rig.chassis.CFrame.LookVector)
+			local ahead = rig.chassis.CFrame.LookVector -- בלי הגובה, כדי שהרמת גלגל לא תוריד את המהירות
+			local speed = rig.chassis.AssemblyLinearVelocity:Dot(Vector3.new(ahead.X, 0, ahead.Z).Unit)
 			-- זווית ההיגוי: אצל הנהג מהמקשים, אצל אחרים מחושבת מקצב הפנייה
 			local goal
 			if driving and driving.chassis == rig.chassis then
@@ -2595,6 +2778,7 @@ do
 			local slowing = gain < -12
 			rig.gain += (gain - rig.gain) * math.min(dt * 10, 1)
 			dress(rig)
+			rainbow(rig)
 			updateSounds(rig.sounds, model, rider, speed, rig.gain, rig.info, dt)
 			updateSprings(rig, rider, speed, dt, (rig.chassis.Position - eye).Magnitude < 110)
 			updateEffects(rig, rider, speed, raining)

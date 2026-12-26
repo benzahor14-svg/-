@@ -24,6 +24,30 @@ Config.Vehicles = {
 	policecar = { Name = "ניידת משטרה", Price = 0, Speed = 125, Accel = 60, Turn = 1.7, PoliceOnly = true, NoLean = true, Order = 6 },
 }
 
+-- חלון ההגדרות. Default: מה שנבחר בהתחלה. נשמר לכל שחקן
+Config.Settings = {
+	{ Key = "springs", Name = "קפיצים", About = "איך הרכב יושב על הכביש", Icon = "🌀", Move = "bounce", Default = 3, Options = {
+		{ Name = "בלי", Off = true }, { Name = "רכים", Stiff = 90, Damp = 4.6, Load = 1.7 }, { Name = "רגיל", Stiff = 190, Damp = 8.5, Load = 1 }, { Name = "ספורט", Stiff = 340, Damp = 17, Load = 0.55 } } },
+	{ Key = "wheelie", Name = "הרמת גלגל", About = "מחזיקים Q או את הכפתור", Icon = "🏍️", Move = "wiggle", Default = 3, Options = {
+		{ Name = "כבוי", Angle = 0 }, { Name = "נמוך", Angle = 20 }, { Name = "רגיל", Angle = 34 }, { Name = "מטורף", Angle = 50 } } },
+	{ Key = "steer", Name = "היגוי", About = "כמה חד הרכב פונה", Icon = "🎮", Move = "wiggle", Default = 2, Options = {
+		{ Name = "עדין", Value = 0.75 }, { Name = "רגיל", Value = 1 }, { Name = "חד", Value = 1.25 } } },
+	{ Key = "lean", Name = "הטיה בסיבוב", About = "כמה נשכבים הצידה", Icon = "🌊", Move = "float", Default = 2, Options = {
+		{ Name = "קצת", Value = 0.5 }, { Name = "רגיל", Value = 1 }, { Name = "הרבה", Value = 1.5 } } },
+	{ Key = "camera", Name = "מצלמה", About = "תחושת המהירות", Icon = "🎥", Move = "pulse", Default = 2, Options = {
+		{ Name = "יציבה", Value = 0 }, { Name = "רגילה", Value = 1 }, { Name = "מהירה", Value = 1.9 } } },
+	{ Key = "theme", Name = "צבעי הכפתורים", About = "הכפתורים שבצד", Icon = "🎨", Move = "wiggle", Default = 1, Options = {
+		{ Name = "אילת" }, { Name = "נאון" }, { Name = "זהב" }, { Name = "לילה" } } },
+	{ Key = "motion", Name = "סמיילים", About = "זזים או עומדים", Icon = "😎", Move = "bounce", Default = 1, Options = { { Name = "זזים" }, { Name = "עומדים" } } },
+}
+-- צבעי הכפתורים שבצד, לפי הסדר ב"צבעי הכפתורים". כל זוג: מאיפה לאיפה הצבע עובר
+Config.Themes = {
+	{ Colors = { { 0x14b8c4, 0x1466b8 }, { 0x7b5cff, 0xc04bff }, { 0xff9a3c, 0xf2426b }, { 0x1fbf83, 0x0f7f8c }, { 0xff5fa2, 0x9a3cff }, { 0x3d6bff, 0x1b2f9e }, { 0xff4b4b, 0xa3102f } } },
+	{ Colors = { { 0x00b8ff, 0x7a00ff }, { 0xff00c8, 0x7a00ff }, { 0xff2f7e, 0xff8a00 }, { 0x00c987, 0x00a2ff }, { 0xb400ff, 0xff0084 }, { 0x2a5bff, 0x00c2ff }, { 0xff0040, 0xff6a00 } } },
+	{ Colors = { { 0xd9a02a, 0x8f5a12 }, { 0xc98a1e, 0x6e430e } } },
+	{ Colors = { { 0x33405e, 0x141a2b }, { 0x3b3560, 0x171429 } } },
+}
+
 -- קסדה: עולה לבד על הראש כשרוכבים (לא בניידת) ויורדת כשיורדים. הצבע לפי הצבע שקנית לרכב, ואם אין, לפי הרשימה
 Config.Helmet = {
 	Auto = true,
@@ -42,10 +66,15 @@ Config.Upgrades = {
 	tires = { Name = "צמיגים", About = "פונה חד יותר", Step = 0.08 },
 	Levels = { 0.2, 0.4, 0.7 }, -- מחיר כל רמה, כחלק ממחיר הרכב
 	PaintPrice = 800,
+	SpecialPrice = 2500, -- צבע מיוחד, לרכב או לתאורה
 	GlowPrice = 1500,
 	Colors = {
 		{ Name = "אדום", Hex = 0xb3161b }, { Name = "כתום", Hex = 0xe2641c }, { Name = "צהוב", Hex = 0xe0b31a }, { Name = "ירוק", Hex = 0x1f7a3d },
 		{ Name = "כחול", Hex = 0x1746a8 }, { Name = "סגול", Hex = 0x5b2a9c }, { Name = "לבן", Hex = 0xe9ebec }, { Name = "שחור", Hex = 0x0d0e10, NoGlow = true },
+		-- צבעים מיוחדים (SpecialPrice). Finish: metal מתכתי, neon זוהר, rainbow מתחלף לבד
+		{ Name = "טורקיז אילת", Hex = 0x12c2c9, Special = true }, { Name = "ורוד", Hex = 0xff4f9a, Special = true }, { Name = "ליים", Hex = 0x9be12d, Special = true },
+		{ Name = "זהב", Hex = 0xe8b02a, Finish = "metal", Special = true }, { Name = "כרום", Hex = 0xd3dae0, Finish = "metal", Special = true }, { Name = "סגול מתכתי", Hex = 0x7a3cff, Finish = "metal", Special = true },
+		{ Name = "נאון", Hex = 0x39e6ff, Finish = "neon", Special = true }, { Name = "קשת", Hex = 0xff3f8e, Finish = "rainbow", Special = true },
 	},
 }
 

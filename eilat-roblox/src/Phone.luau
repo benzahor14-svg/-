@@ -12,9 +12,19 @@ return function(kit)
 	local BLUE, GREEN, RED = hex(0x2f7cf6), hex(0x2fb35a), hex(0xe5453b)
 
 	local wallpapers = {
-		{ 0x1b6f8f, 0xf28a4b }, { 0x101a3a, 0x5a3f9e }, { 0x0e5d57, 0x8fd8b0 },
-		{ 0x7a2740, 0xf5b15c }, { 0x20242b, 0x59616d }, { 0x2b8bd6, 0xf6d9b0 },
+		{ 0x12688f, 0xe2577a, 0xffb25c }, { 0x0c1033, 0x4b2fae, 0xd05bd8 }, { 0x063f4a, 0x149a86, 0xa6ecbc }, { 0x4a123f, 0xd23c5a, 0xffbd63 },
+		{ 0x0d0f14, 0x2d3442, 0x7a8698 }, { 0x1f73d0, 0x6cc2ee, 0xf7e0b4 }, { 0x2a0a5e, 0xff3f8e, 0xff9a3c }, { 0x001f54, 0x0aa3c2, 0x7dffcb },
+		{ 0x3b2300, 0xc98a1e, 0xffe39a }, { 0x1a0033, 0x3d4bff, 0x35e0ff }, { 0x143601, 0x5fae2e, 0xe8f59a }, { 0x5a0014, 0xc8202a, 0x2a0a18 },
 	}
+
+	local style = kit.style
+	local function blend(list)
+		local points = {}
+		for i, color in list do
+			points[i] = ColorSequenceKeypoint.new((i - 1) / (#list - 1), hex(color))
+		end
+		return ColorSequence.new(points)
+	end
 
 	local phone: any = {}
 	local data = { inbox = {}, log = {} }
@@ -95,12 +105,21 @@ return function(kit)
 	local shell = kit.scaled(make("Frame", {
 		Name = "Phone", Parent = kit.gui, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -18, 1, -10),
 		Size = UDim2.fromOffset(W, H), BackgroundColor3 = hex(0x0c0d10), BorderSizePixel = 0, Visible = false, Active = true, ZIndex = 6,
-	}, { corner(46), make("UIStroke", { Color = hex(0x8f9aa3), Thickness = 3 }) }))
-	box(shell, -5, 130, 3, 34, hex(0x8f9aa3), 1)
-	box(shell, -5, 176, 3, 54, hex(0x8f9aa3), 1)
-	box(shell, W + 2, 170, 3, 74, hex(0x8f9aa3), 1)
+	}, { corner(46), make("UIStroke", { Color = WHITE, Thickness = 4 }, { -- מסגרת טיטניום
+		make("UIGradient", { Rotation = 35, Color = blend({ 0xf1ede6, 0x8d8a86, 0xe3dcd2, 0x6f6c69, 0xd8d1c7 }) }),
+	}) }))
+	box(shell, -5, 130, 3, 34, hex(0xa9a49d), 1)
+	box(shell, -5, 176, 3, 54, hex(0xa9a49d), 1)
+	box(shell, W + 2, 170, 3, 74, hex(0xa9a49d), 1)
 	local wall = box(shell, 10, 10, SW, SH, WHITE, 37)
 	local gradient = make("UIGradient", { Parent = wall, Rotation = 65 })
+	for i, orb in { { 150, 60, 190, 0.86 }, { -60, 260, 210, 0.88 }, { 120, 400, 150, 0.9 } } do -- כתמי אור רכים על הרקע
+		local glow = box(wall, orb[1], orb[2], orb[3], orb[3], WHITE, orb[3] // 2)
+		glow.Name, glow.BackgroundTransparency = "Orb" .. i, 1
+		make("UIGradient", { Parent = glow, Rotation = 90, Transparency = NumberSequence.new(0, 1) })
+		glow.BackgroundTransparency = orb[4]
+	end
+	wall.ClipsDescendants = true
 	local content = make("Frame", {
 		Name = "Content", Parent = shell, Position = UDim2.fromOffset(10, 10), Size = UDim2.fromOffset(SW, SH), BackgroundTransparency = 1,
 	})
@@ -109,7 +128,25 @@ return function(kit)
 	})
 	local clock = text(bar, 22, 10, 60, 20, "", 14, WHITE, "Left")
 	local signal = text(bar, 190, 10, 60, 20, "5G  🔋", 13, WHITE, "Right")
-	box(bar, 97, 9, 76, 22, hex(0x000000), 11)
+	-- האי שלמעלה: נפתח כשמגיעה הודעה, ומראה מרחק בזמן ניווט
+	local island = box(bar, 97, 9, 76, 22, hex(0x000000), 11)
+	island.Name, island.ClipsDescendants = "Island", true
+	local islandText = text(island, 8, 0, 60, 22, "", 12, WHITE, "Center")
+	local islandFace = style.emoji(island, 200, 6, 22, "💬", "bounce")
+	islandFace.Visible = false
+	local islandUntil = 0
+	local function islandSize(open)
+		TweenService:Create(island, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Position = UDim2.fromOffset(open and 14 or 97, 9), Size = UDim2.fromOffset(open and SW - 28 or 76, open and 42 or 22),
+		}):Play()
+		islandText.Size = open and UDim2.fromOffset(188, 42) or UDim2.fromOffset(60, 22)
+		islandFace.Visible = open
+	end
+	local function announce(glyph, words)
+		islandUntil = os.clock() + 4
+		islandFace.Text, islandText.Text = glyph, words
+		islandSize(true)
+	end
 	local homeBar = make("TextButton", {
 		Name = "Home", Parent = shell, Position = UDim2.fromOffset(70, H - 32), Size = UDim2.fromOffset(150, 24),
 		BackgroundTransparency = 1, Text = "", ZIndex = 4,
@@ -117,8 +154,7 @@ return function(kit)
 	local homeLine = box(homeBar, 15, 12, 120, 5, WHITE, 3)
 
 	local function paintWall()
-		local pair = wallpapers[player:GetAttribute("Wallpaper") or 1] or wallpapers[1]
-		gradient.Color = ColorSequence.new(hex(pair[1]), hex(pair[2]))
+		gradient.Color = blend(wallpapers[player:GetAttribute("Wallpaper") or 1] or wallpapers[1])
 	end
 
 	local function show(draw, dark)
@@ -165,6 +201,9 @@ return function(kit)
 	local function stopRoute(name)
 		if target and (not name or target.name == name) then
 			target.part:Destroy()
+			if islandUntil == 0 then
+				islandText.Text = ""
+			end
 			target = nil
 		end
 	end
@@ -199,8 +238,9 @@ return function(kit)
 				count += 1
 				local item = row(list, 62)
 				item.LayoutOrder = info.Order
-				text(item, 96, 8, 130, 26, info.Name, 17, INK)
-				text(item, 96, 32, 130, 20, info.Speed .. " מהירות", 12, GREY, "Right", true)
+				style.emoji(item, 194, 11, 30, style.VEHICLES[id] or "🛵", "drive")
+				text(item, 92, 8, 98, 26, info.Name, 15, INK)
+				text(item, 92, 32, 98, 20, info.Speed .. " מהירות", 12, GREY, "Right", true)
 				tap(item, 12, 14, 76, 34, "להזמין", 15, WHITE, BLUE, 17, function()
 					if ask("spawnVehicle", { id = id }).ok then
 						phone.close()
@@ -211,6 +251,11 @@ return function(kit)
 		if count == 0 then
 			empty(list, "עוד אין לך רכב. אפשר לקנות בחנות הרכבים.")
 		end
+		local b = tap(list, 0, 0, SW - 32, 46, "⚙️ קפיצים, הרמת גלגל והיגוי", 14, WHITE, hex(0x7b5cff), 14, function()
+			phone.close()
+			kit.openSettings()
+		end)
+		b.LayoutOrder = 100
 	end
 
 	local function mapApp()
@@ -290,8 +335,10 @@ return function(kit)
 
 	local function bankApp()
 		local sheet = page("בנק")
-		local card = box(sheet, 16, 90, SW - 32, 92, hex(0x15506b), 18)
-		text(card, 16, 12, SW - 64, 20, "היתרה שלך", 13, hex(0xbfe0ea), "Right", true)
+		local card = box(sheet, 16, 90, SW - 32, 92, WHITE, 18)
+		style.paint(card, 0x7b5cff, 0x14b8c4, 25)
+		style.emoji(card, 12, 12, 26, "💎", "pulse")
+		text(card, 16, 12, SW - 64, 20, "היתרה שלך", 13, hex(0xf0ecff), "Right", true)
 		text(card, 16, 34, SW - 64, 42, money(player:GetAttribute("Money") or 0), 32, WHITE)
 		tap(sheet, 16, 192, SW - 32, 42, "להעביר כסף", 16, WHITE, BLUE, 14, function()
 			show(function()
@@ -404,9 +451,10 @@ return function(kit)
 
 	local function policeApp()
 		local sheet = page("מוקד 100")
-		text(sheet, 20, 88, SW - 40, 44, "הדיווח מגיע לכל השוטרים בעיר יחד עם המיקום שלך.", 14, GREY, "Center", true)
+		style.emoji(sheet, SW / 2 - 33, 82, 50, "🚨", "alarm")
+		text(sheet, 20, 156, SW - 40, 44, "הדיווח מגיע לכל השוטרים בעיר יחד עם המיקום שלך.", 14, GREY, "Center", true)
 		for i, report in Config.Phone.Reports do
-			tap(sheet, 16, 142 + (i - 1) * 60, SW - 32, 50, report, 17, WHITE, hex(0x1b3a8a), 16, function()
+			tap(sheet, 16, 212 + (i - 1) * 60, SW - 32, 50, report, 17, WHITE, hex(0x1b3a8a), 16, function()
 				if ask("report", { index = i }).ok then
 					home()
 				end
@@ -416,9 +464,11 @@ return function(kit)
 
 	local function walletApp()
 		local sheet = page("ארנק")
-		for i, card in { { "id", "תעודת זהות", 0x0f5e70 }, { "license", "רישיון נהיגה", 0xf2603f } } do
+		for i, card in { { "id", "תעודת זהות", 0x14b8c4, 0x1b4fae, "🪪" }, { "license", "רישיון נהיגה", 0xff9a3c, 0xd9366f, "🛵" } } do
 			local y = 94 + (i - 1) * 132
-			local face = box(sheet, 16, y, SW - 32, 120, hex(card[3]), 18)
+			local face = box(sheet, 16, y, SW - 32, 120, WHITE, 18)
+			style.paint(face, card[3], card[4], 30)
+			style.emoji(face, 14, 10, 32, card[5], "wiggle")
 			text(face, 16, 14, SW - 64, 26, card[2], 19, WHITE)
 			text(face, 16, 46, SW - 64, 22, tostring(player:GetAttribute("RpName") or ""), 16, WHITE, "Right", true)
 			text(face, 16, 84, SW - 64, 22, tostring(player:GetAttribute("IdNumber") or ""), 15, WHITE, "Left", true)
@@ -433,7 +483,8 @@ return function(kit)
 		local raining = workspace:GetAttribute("Rain") == true
 		local sheet = page("מזג אוויר", raining and hex(0x4d6478) or hex(0x3b93d6))
 		text(sheet, 20, 120, SW - 40, 30, "אילת", 24, WHITE, "Center")
-		text(sheet, 20, 156, SW - 40, 90, raining and "🌧️" or "☀️", 72, WHITE, "Center")
+		style.paint(sheet, raining and 0x2d3f57 or 0x1f6fd0, raining and 0x7d93a6 or 0xffc27a, 80)
+		style.emoji(sheet, SW / 2 - 47, 152, 72, raining and "🌧️" or "☀️", raining and "float" or "spin")
 		text(sheet, 20, 256, SW - 40, 60, raining and "19°" or "34°", 54, WHITE, "Center")
 		text(sheet, 20, 320, SW - 40, 30, raining and "גשום, כדאי לנהוג לאט" or "שמשי וחם", 17, WHITE, "Center", true)
 		text(sheet, 20, 360, SW - 40, 26, "טמפרטורת הים 24°", 15, WHITE, "Center", true)
@@ -488,8 +539,8 @@ return function(kit)
 		text(about, 14, 33, SW - 60, 20, "הטלפון של " .. nameOf(player), 13, GREY, "Right", true)
 		text(sheet, 16, 162, SW - 32, 22, "רקע", 14, GREY)
 		for i, pair in wallpapers do
-			local x, y = 16 + ((i - 1) % 3) * 82, 188 + (i - 1) // 3 * 84
-			local b = tap(sheet, x, y, 74, 76, i == player:GetAttribute("Wallpaper") and "✓" or "", 24, WHITE, WHITE, 16, function()
+			local x, y = 16 + ((i - 1) % 4) * 61, 188 + (i - 1) // 4 * 62
+			local b = tap(sheet, x, y, 55, 56, i == player:GetAttribute("Wallpaper") and "✓" or "", 24, WHITE, WHITE, 16, function()
 				if ask("setWallpaper", { index = i }).ok then
 					task.wait(0.1)
 					paintWall()
@@ -498,9 +549,9 @@ return function(kit)
 					end
 				end
 			end)
-			make("UIGradient", { Parent = b, Rotation = 65, Color = ColorSequence.new(hex(pair[1]), hex(pair[2])) })
+			make("UIGradient", { Parent = b, Rotation = 65, Color = blend(pair) })
 		end
-		local box_ = box(sheet, 16, 368, SW - 32, 112, WHITE, 16)
+		local box_ = box(sheet, 16, 382, SW - 32, 112, WHITE, 16)
 		text(box_, 14, 8, SW - 60, 24, "שמירה אוטומטית", 16, INK)
 		local at = player:GetAttribute("SavedAt")
 		local state = text(box_, 14, 32, SW - 60, 20, at and "נשמר " .. ago(at) or "עוד לא נשמר בכניסה הזאת", 13, GREY, "Right", true)
@@ -511,55 +562,157 @@ return function(kit)
 		end)
 	end
 
-	apps = {
-		{ "מפה", "🗺️", 0x59b26b, mapApp }, { "בנק", "💳", 0x15506b, bankApp }, { "ארנק", "🪪", 0x2b2f38, walletApp }, { "מוקד 100", "🚨", 0x1b3a8a, policeApp },
-		{ "מזג אוויר", "⛅", 0x3b93d6, weatherApp }, { "מצלמה", "📷", 0x5b626c, cameraApp }, { "הגדרות", "⚙️", 0x8a929b, settingsApp }, { "פנס", "🔦", 0x202329, "torch" },
-	}
+	local function calcApp()
+		local sheet = page("מחשבון", hex(0x0c0d10))
+		local shown, before, sign, fresh = "0", nil, nil, true
+		local display = text(sheet, 16, 88, SW - 32, 76, "0", 46, WHITE)
+		display.Name = "Sum"
+		local function solve()
+			local a, b = before or 0, tonumber(shown) or 0
+			local out = sign == "+" and a + b or sign == "-" and a - b or sign == "×" and a * b or sign == "÷" and (b ~= 0 and a / b or nil)
+			return out and string.format("%.10g", out) or "אי אפשר"
+		end
+		local function press(key)
+			if tonumber(key) or key == "." then
+				if fresh then
+					shown, fresh = key == "." and "0." or key, false
+				elseif #shown < 10 and not (key == "." and string.find(shown, ".", 1, true)) then
+					shown = shown == "0" and key ~= "." and key or shown .. key
+				end
+			elseif key == "C" then
+				shown, before, sign, fresh = "0", nil, nil, true
+			else
+				if sign and not fresh then
+					shown = solve()
+				end
+				before, sign, fresh = tonumber(shown), key ~= "=" and key or nil, true
+			end
+			display.Text = shown
+		end
+		for i, key in { "7", "8", "9", "÷", "4", "5", "6", "×", "1", "2", "3", "-", "C", "0", ".", "+" } do
+			local sum = i % 4 == 0
+			tap(sheet, 14 + (i - 1) % 4 * 62, 176 + (i - 1) // 4 * 64, 56, 56, key, 25, WHITE, sum and hex(0xff9a3c) or key == "C" and hex(0x7b5cff) or hex(0x2a2e37), 28, function()
+				press(key)
+			end)
+		end
+		tap(sheet, 14, 434, SW - 28, 54, "=", 28, WHITE, hex(0xf2426b), 27, function()
+			press("=")
+		end)
+	end
 
+	local watch: any = { total = 0 } -- הסטופר ממשיך לרוץ גם כשהטלפון סגור
+	local function watchApp()
+		local sheet = page("סטופר", hex(0x141030))
+		style.paint(sheet, 0x141030, 0x46208c, 80)
+		style.emoji(sheet, SW / 2 - 40, 96, 60, "⏱️", "wiggle")
+		local face = text(sheet, 0, 190, SW, 70, "", 50, WHITE, "Center")
+		local function tell()
+			local time = watch.total + (watch.from and os.clock() - watch.from or 0)
+			face.Text = string.format("%02d:%04.1f", time // 60, time % 60)
+		end
+		local go
+		go = tap(sheet, 40, 290, SW - 80, 54, watch.from and "לעצור" or "להתחיל", 20, WHITE, watch.from and RED or GREEN, 27, function()
+			if watch.from then
+				watch.total += os.clock() - watch.from
+				watch.from = nil
+			else
+				watch.from = os.clock()
+			end
+			go.Text, go.BackgroundColor3 = watch.from and "לעצור" or "להתחיל", watch.from and RED or GREEN
+			tell()
+		end)
+		tap(sheet, 40, 354, SW - 80, 44, "לאפס", 16, WHITE, hex(0x5a4a96), 22, function()
+			watch.total, watch.from = 0, watch.from and os.clock() or nil
+			tell()
+		end)
+		text(sheet, 20, 424, SW - 40, 40, "🏍️ השיא שלך הפעם על גלגל אחד: " .. string.format("%.1f", player:GetAttribute("BestWheelie") or 0) .. " שניות", 14, WHITE, "Center", true)
+		tell()
+		task.spawn(function()
+			while sheet.Parent do
+				tell()
+				task.wait(0.1)
+			end
+		end)
+	end
+
+	-- שם, סמיילי, שני צבעים, מה נפתח, איך הסמיילי זז
+	apps = {
+		{ "מפה", "🗺️", 0x7fdc8a, 0x1f9d63, mapApp, "wiggle" }, { "בנק", "💳", 0x7b5cff, 0x14b8c4, bankApp, "bounce" },
+		{ "ארנק", "🪪", 0x4a5570, 0x171b26, walletApp, "wiggle" }, { "מוקד 100", "🚨", 0x3d6bff, 0xc8202a, policeApp, "alarm" },
+		{ "הדברים", "🎒", 0xffb04d, 0xf2426b, "things", "bounce" }, { "רכב", "🏍️", 0x14d0c4, 0x3d6bff, "settings", "drive" },
+		{ "מחשבון", "🧮", 0xff9a3c, 0xd9661a, calcApp, "wiggle" }, { "סטופר", "⏱️", 0xc04bff, 0x4a22a8, watchApp, "ring" },
+		{ "מזג אוויר", "⛅", 0x6cc2ee, 0x1f73d0, weatherApp, "float" }, { "מצלמה", "📷", 0x9aa4b2, 0x3f4753, cameraApp, "pulse" },
+		{ "הגדרות", "⚙️", 0xb9c0ca, 0x5d6673, settingsApp, "spin" }, { "פנס", "🔦", 0x3a4050, 0x101218, "torch", "wiggle" },
+	}
+	local FULL: any = { [weatherApp] = true, [cameraApp] = true, [calcApp] = true, [watchApp] = true } -- אפליקציות עם רקע משלהן
+
+	local function flip() -- פנס
+		if ask("torch", { value = not torchOn }).ok then
+			torchOn = not torchOn
+			return true
+		end
+		return false
+	end
 	local function icon(parent, x, y, info, label)
-		local b = tap(parent, x, y, 52, 52, info[2], 27, WHITE, hex(info[3]), 14, function(...)
-			if info[4] == "torch" then
-				if ask("torch", { value = not torchOn }).ok then
-					torchOn = not torchOn
+		local b = tap(parent, x, y, 54, 54, "", 27, WHITE, WHITE, 16, function()
+			local act = info[5]
+			if act == "torch" then
+				if flip() then
 					home()
 				end
 				return
+			elseif act == "things" or act == "settings" then
+				phone.close()
+				kit[act == "things" and "openThings" or "openSettings"]()
+				return
 			end
-			show(info[4], info[4] ~= weatherApp and info[4] ~= cameraApp)
+			show(act, not FULL[act])
 			local sheet = content:FindFirstChild("Page")
 			if sheet then -- האפליקציה נפתחת מתוך האייקון
-				local grow = make("UIScale", { Parent = sheet, Scale = 0.86 })
-				TweenService:Create(grow, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+				local grow = make("UIScale", { Parent = sheet, Scale = 0.8 })
+				TweenService:Create(grow, TweenInfo.new(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 			end
 		end)
 		b.Name = "App_" .. info[1]
+		local on = info[5] == "torch" and torchOn
+		style.paint(b, on and 0xffe27a or info[3], on and 0xf5a623 or info[4], 60)
+		style.edge(b, 0xffffff, 1, 0.6)
+		local gloss = box(b, 4, 3, 46, 20, WHITE, 12)
+		gloss.BackgroundTransparency = 0.82
+		style.emoji(b, 9, 9, 28, info[2], info[6])
 		if label then
-			text(parent, x - 8, y + 54, 68, 16, info[1], 11, WHITE, "Center", true)
+			text(parent, x - 8, y + 56, 70, 16, info[1], 11, WHITE, "Center", true)
 		end
 		if info[1] == "הודעות" and unread > 0 then
 			local dot = box(b, 38, -6, 22, 22, RED, 11)
 			text(dot, 0, 0, 22, 22, tostring(unread), 12, WHITE, "Center")
 		end
-		if info[4] == "torch" and torchOn then
-			b.BackgroundColor3 = hex(0xf5c542)
-		end
 	end
 
+	local function glass(parent, x, y, w, h, radius) -- לוח זכוכית שקוף
+		local pane = box(parent, x, y, w, h, hex(0x0c0d10), radius)
+		pane.BackgroundTransparency = 0.6
+		style.edge(pane, 0xffffff, 1, 0.75)
+		return pane
+	end
 	local function homeScreen()
 		local raining = workspace:GetAttribute("Rain") == true
-		for i, widget in { { raining and "🌧️  19°" or "☀️  34°", raining and "גשם באילת" or "שמש באילת" }, { money(player:GetAttribute("Money") or 0), "בחשבון" } } do
-			local card = box(content, 14 + (i - 1) * 125, 52, 117, 92, hex(0x0c0d10), 20)
-			card.BackgroundTransparency = 0.55
-			text(card, 6, 20, 105, 32, widget[1], 20, WHITE, "Center")
-			text(card, 6, 54, 105, 20, widget[2], 12, WHITE, "Center", true)
+		for i, widget in {
+			{ raining and "19°" or "34°", raining and "גשם באילת" or "שמש באילת", raining and "🌧️" or "☀️", raining and "float" or "spin" },
+			{ money(player:GetAttribute("Money") or 0), "בחשבון", "💰", "pulse" },
+		} do
+			local card = glass(content, 14 + (i - 1) * 125, 54, 117, 94, 22)
+			style.emoji(card, 40, 6, 28, widget[3], widget[4])
+			text(card, 6, 42, 105, 28, widget[1], 20, WHITE, "Center")
+			text(card, 6, 68, 105, 18, widget[2], 12, WHITE, "Center", true)
 		end
 		for i, info in apps do
-			icon(content, 14 + (3 - (i - 1) % 4) * 63, 168 + (i - 1) // 4 * 86, info, true)
+			icon(content, 13 + (3 - (i - 1) % 4) * 63, 162 + (i - 1) // 4 * 84, info, true)
 		end
-		local dock = box(content, 12, SH - 104, SW - 24, 74, WHITE, 26)
-		dock.BackgroundTransparency = 0.7
-		for i, info in { { "הרכבים", "🛵", 0xf2603f, vehiclesApp }, { "הודעות", "💬", 0x2fb35a, messagesApp }, { "מפה", "🗺️", 0x59b26b, mapApp } } do
-			icon(dock, 23 + (3 - i) * 74, 11, info)
+		local dock = glass(content, 12, SH - 112, SW - 24, 78, 28)
+		dock.BackgroundColor3, dock.BackgroundTransparency = WHITE, 0.72
+		for i, info in { { "הרכבים", "🛵", 0xffa34d, 0xf2426b, vehiclesApp, "drive" }, { "הודעות", "💬", 0x5fe08a, 0x1f9d4f, messagesApp, "bounce" }, { "מפה", "🗺️", 0x7fdc8a, 0x14918a, mapApp, "wiggle" } } do
+			icon(dock, 22 + (3 - i) * 74, 12, info)
 		end
 	end
 	function home()
@@ -567,11 +720,16 @@ return function(kit)
 	end
 
 	local function lockScreen()
-		text(content, 0, 80, SW, 26, os.date("%d/%m/%Y"), 17, WHITE, "Center", true)
-		text(content, 0, 106, SW, 80, os.date("%H:%M"), 68, WHITE, "Center")
+		style.emoji(content, SW / 2 - 14, 54, 22, "🔒", "ring")
+		text(content, 0, 88, SW, 26, os.date("%d/%m/%Y"), 17, WHITE, "Center", true)
+		text(content, 0, 110, SW, 88, os.date("%H:%M"), 76, WHITE, "Center").Name = "Time"
+		local pane = glass(content, 14, 212, SW - 28, 54, 18)
+		local raining = workspace:GetAttribute("Rain") == true
+		style.emoji(pane, 200, 9, 26, raining and "🌧️" or "☀️", raining and "float" or "spin")
+		text(pane, 12, 0, 184, 54, (raining and "19° גשם" or "34° שמש") .. "  ·  " .. money(player:GetAttribute("Money") or 0), 15, WHITE)
 		if unread > 0 then
 			local last = data.inbox[#data.inbox]
-			local card = box(content, 14, 220, SW - 28, 62, WHITE, 18)
+			local card = box(content, 14, 276, SW - 28, 62, WHITE, 18)
 			card.BackgroundTransparency = 0.15
 			text(card, 12, 8, SW - 52, 22, last and last.name or "הודעות", 15, INK)
 			text(card, 12, 31, SW - 52, 20, last and last.text or "", 13, INK, "Right", true)
@@ -581,6 +739,21 @@ return function(kit)
 			locked = false
 			home()
 		end).Name = "Unlock"
+		for i, x in { 26, SW - 78 } do -- פנס ומצלמה בלי לפתוח
+			local b
+			b = tap(content, x, SH - 124, 52, 52, "", 1, WHITE, hex(0x0c0d10), 26, function()
+				if i == 2 then
+					locked = false
+					show(cameraApp, false)
+				elseif flip() then
+					b.BackgroundColor3 = torchOn and hex(0xf5a623) or hex(0x0c0d10)
+				end
+			end)
+			b.Name = i == 1 and "QuickTorch" or "QuickCamera"
+			b.BackgroundTransparency = 0.4
+			b.BackgroundColor3 = i == 1 and torchOn and hex(0xf5a623) or hex(0x0c0d10)
+			style.emoji(b, 9, 9, 25, i == 1 and "🔦" or "📷", "wiggle")
+		end
 	end
 
 	homeBar.Activated:Connect(function()
@@ -650,6 +823,8 @@ return function(kit)
 			torchOn = tool:GetAttribute("Torch") == true
 			locked = true
 			shell.Visible = true
+			shell.Position = UDim2.new(1, -18, 1, 200) -- עולה מלמטה
+			TweenService:Create(shell, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(1, -18, 1, -10) }):Play()
 			show(lockScreen, false)
 			fetch()
 		end)
@@ -668,7 +843,11 @@ return function(kit)
 			end
 			unread += 1
 			phone.badge()
-			toast("💬 " .. entry.name .. ": " .. entry.text)
+			if shell.Visible then
+				announce("💬", entry.name .. "\n" .. entry.text)
+			else
+				toast("💬 " .. entry.name .. ": " .. entry.text)
+			end
 		end
 		if shell.Visible and (current == homeScreen or current == lockScreen or current == messagesApp or current == bankApp) then
 			show(current, current == messagesApp or current == bankApp)
@@ -690,6 +869,15 @@ return function(kit)
 		since = 0
 		if shell.Visible then
 			clock.Text = os.date("%H:%M")
+			local now = content:FindFirstChild("Time")
+			if now then
+				now.Text = clock.Text
+			end
+			if islandUntil > 0 and os.clock() > islandUntil then
+				islandUntil = 0
+				islandText.Text = ""
+				islandSize(false)
+			end
 		end
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		if target and root then
@@ -699,6 +887,9 @@ return function(kit)
 				stopRoute()
 			else
 				target.label.Text = target.name .. "\n" .. math.floor(far) .. " מטר"
+				if islandUntil == 0 then
+					islandText.Text = "📍" .. math.floor(far)
+				end
 			end
 		end
 	end)

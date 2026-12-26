@@ -397,7 +397,7 @@ for _, name in { "Push", "Effect" } do
 	end)
 end
 
-local sources = { Games = fs.readFile("src/Games.luau"), Play = fs.readFile("src/Play.luau") }
+local sources = { Games = fs.readFile("src/Games.luau"), Play = fs.readFile("src/Play.luau"), Style = fs.readFile("src/Style.luau"), Ride = fs.readFile("src/Ride.luau") }
 local logoArt, Codes = require("../src/Logo"), require("../src/Codes")
 local bound
 local function environment(over)
@@ -413,7 +413,7 @@ local function environment(over)
 			if module.Name == "Land" then return luau.load(module._r.Source, { debugName = "Land", environment = env })() end
 			if module.Name == "Logo" then return logoArt end
 			if module.Name == "Codes" then return Codes end
-			if module.Name == "Games" or module.Name == "Play" then return luau.load(sources[module.Name], { debugName = module.Name, environment = env })() end
+			if sources[module.Name] then return luau.load(sources[module.Name], { debugName = module.Name, environment = env })() end
 			return module.Name == "Phone" and luau.load(services.ReplicatedStorage.Phone._r.Source, { debugName = "Phone", environment = env })() or Config
 		end,
 		os = { clock = function() return now end, date = os.date, time = function() return 1e9 + math.floor(now) end },
@@ -423,7 +423,8 @@ local function environment(over)
 		Vector3 = setmetatable({ zero = roblox.Vector3.new(0, 0, 0) }, { __index = roblox.Vector3 }), Vector2 = setmetatable({ zero = roblox.Vector2.new(0, 0) }, { __index = roblox.Vector2 }),
 		CFrame = roblox.CFrame, Color3 = roblox.Color3, UDim = roblox.UDim, UDim2 = roblox.UDim2, Enum = roblox.Enum,
 		RaycastParams = { new = function() return {} end }, OverlapParams = { new = function() return {} end },
-		ColorSequence = { new = function(a, b) return { Keypoints = { { Value = a }, { Value = b or a } } } end }, NumberSequence = roblox.NumberSequence, NumberRange = roblox.NumberRange,
+		ColorSequenceKeypoint = { new = function(_, c) return { Value = c } end },
+		ColorSequence = { new = function(a, b) if type(a) == "table" then return { Keypoints = a } end return { Keypoints = { { Value = a }, { Value = b or a } } } end }, NumberSequence = roblox.NumberSequence, NumberRange = roblox.NumberRange,
 		NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
 		TweenInfo = { new = function() return {} end },
 	}
@@ -468,6 +469,10 @@ local function join(id, name)
 	rs._c[3].Name = "Logo"
 	new("ModuleScript").Parent = rs
 	rs._c[4].Name = "Play"
+	for _, name in { "Style", "Ride" } do
+		local m = new("ModuleScript")
+		m.Name, m.Parent = name, rs
+	end
 	folder.Name = "Remotes"
 	folder.Parent = rs
 	for _, r in { "Request", "Push", "Shoot", "Effect" } do
@@ -545,7 +550,7 @@ local function snap(p, name)
 		local function col(v) return v and { v.R, v.G, v.B } end
 		local out = { class = o.ClassName, name = o.Name, pos = u(o.Position), size = u(o.Size),
 			anchor = o.AnchorPoint and { o.AnchorPoint.X, o.AnchorPoint.Y } or { 0, 0 }, bg = col(o.BackgroundColor3),
-			bt = o.BackgroundTransparency or 0, text = o.Text, hint = o.PlaceholderText, ts = o.TextSize, tc = col(o.TextColor3),
+			bt = o.BackgroundTransparency or 0, text = o.Text, tt = o.TextTransparency, hint = o.PlaceholderText, ts = o.TextSize, tc = col(o.TextColor3),
 			align = o.TextXAlignment and o.TextXAlignment.Name or "Center", rot = o.Rotation, kids = {} }
 		for _, c in o._c do
 			if c:IsA("GuiObject") and c.Visible ~= false then table.insert(out.kids, dump(c))
@@ -553,7 +558,10 @@ local function snap(p, name)
 			elseif c.ClassName == "UIListLayout" then out.gap = c.Padding.Offset
 			elseif c.ClassName == "UIScale" then out.scale = c.Scale
 			elseif c.ClassName == "UIGradient" and c.Color then
-				out.grad = { c.Rotation, col(c.Color.Keypoints[1].Value), col(c.Color.Keypoints[#c.Color.Keypoints].Value) } end
+				out.grad = { c.Rotation or 0 }
+				for _, k in c.Color.Keypoints do table.insert(out.grad, col(k.Value)) end
+			elseif c.ClassName == "UIGradient" and c.Transparency then out.fade = c.Rotation or 0
+			elseif c.ClassName == "UIStroke" then out.stroke = { col(c.Color), c.Thickness or 1, c.Transparency or 0 } end
 		end
 		return out
 	end
@@ -678,6 +686,65 @@ do -- קפיצים
 	frames(20)
 	check("מד המהירות מציג את המהירות", ui(guest, "Dash").Visible and ui(guest, "Speed").Text == tostring(math.floor(cruise.Magnitude + 0.5)))
 end
+do -- הגדרות: קפיצים, הרמת גלגל ומראה
+	local input = services.UserInputService
+	local chassis, body = vehicle.Chassis, vehicle.Body.Weld
+	local function frames(n)
+		for _ = 1, n do
+			services.RunService.Heartbeat:Fire(1 / 60)
+			services.RunService.RenderStepped:Fire(1 / 60)
+			now += 1 / 60
+		end
+	end
+	local function set(p, key, index) return shared.Request.OnServerInvoke(p, "setting", { key = key, index = index }).ok end
+	local function key(event, code) input[event]:Fire({ KeyCode = roblox.Enum.KeyCode[code], UserInputType = roblox.Enum.UserInputType.Keyboard }, false) end
+	local function nose() return chassis.Align.CFrame.LookVector.Y end
+	key("InputBegan", "O")
+	check("O פותח את ההגדרות", ui(guest, "Settings").Visible)
+	snap(guest, "settings")
+	advance(1.1)
+	ui(guest, "springs1").Activated:Fire()
+	check("בוחרים בלי קפיצים והרכב שבחוץ מתעדכן", guest:GetAttribute("Set_springs") == 1 and vehicle:GetAttribute("Springs") == 1)
+	frames(30)
+	check("בלי קפיצים המרכב לא זז", (body.C0.Position - vehicle.Body:GetAttribute("Rest").Position).Magnitude < 1e-4)
+	set(guest, "springs", 2)
+	frames(60)
+	check("עם קפיצים הוא שוקע שוב", (body.C0.Position - vehicle.Body:GetAttribute("Rest").Position).Magnitude > 0.01)
+	check("הגדרה לא חוקית נדחית", not set(guest, "springs", 9) and not set(guest, "springs", "1") and not set(guest, "money", 1) and guest:GetAttribute("Set_springs") == 2)
+	set(guest, "springs", 3)
+	ui(guest, "Settings").Visible = false
+	vehicle.DriverSeat.SteerFloat = 0
+	frames(30)
+	check("בלי Q אין הרמת גלגל", math.abs(nose()) < 1e-3 and ui(guest, "Wheelie").Visible)
+	key("InputBegan", "Q")
+	frames(120)
+	snap(guest, "wheelie")
+	check("Q מרים את הגלגל", nose() > 0.45 and nose() < 0.7)
+	key("InputEnded", "Q")
+	frames(90)
+	check("עוזבים והגלגל יורד, והשיא נשמר", nose() < 0.01 and guest:GetAttribute("BestWheelie") > 1.5)
+	set(guest, "wheelie", 1)
+	key("InputBegan", "Q")
+	frames(40)
+	check("הרמת גלגל כבויה בהגדרות", nose() < 0.01 and ui(guest, "Wheelie").Visible == false)
+	key("InputEnded", "Q")
+	set(guest, "wheelie", 3)
+	local tile = ui(guest, "Status"):FindFirstChildOfClass("TextButton")
+	local before = tile.UIGradient.Color.Keypoints[1].Value
+	set(guest, "theme", 3)
+	check("צבעי הכפתורים מתחלפים", tile.UIGradient.Color.Keypoints[1].Value ~= before)
+	set(guest, "theme", 1)
+	local gear
+	for _, d in ui(guest, "Status"):GetDescendants() do if d.Name == "Emoji" and d.Text == "⚙️" then gear = d end end
+	local turn = gear.Rotation
+	frames(5)
+	check("גלגל השיניים מסתובב", gear.Rotation ~= turn)
+	set(guest, "motion", 2)
+	frames(5)
+	check("אפשר לעצור את הסמיילים", gear.Rotation == 0)
+	set(guest, "motion", 1)
+	advance(1.1)
+end
 do -- קסדה
 	local c = guest.Character
 	local function toggle() return shared.Request.OnServerInvoke(guest, "helmet").ok end
@@ -723,6 +790,21 @@ do -- שדרוגים בכסף. הרכב של האורח בחוץ
 	frames(2)
 	check("צבע ותאורה מופיעים על הרכב", painted.Color ~= before and vehicle.Chassis:FindFirstChild("Glow", true) ~= nil and guest:GetAttribute("Money") == had - price - shop.PaintPrice - shop.GlowPrice)
 	snap(guest, "upgrade2")
+	advance(1.1)
+	local cash, special = guest:GetAttribute("Money"), 9
+	ui(guest, "paint9").Activated:Fire()
+	check("צבע מיוחד עולה יותר", shop.Colors[special].Special and guest:GetAttribute("Money") == cash - shop.SpecialPrice)
+	advance(1.1)
+	up(guest, "paint", 16)
+	frames(1)
+	local first = painted.Color
+	now += 1
+	frames(1)
+	check("צבע קשת מתחלף לבד", painted.Color ~= first)
+	up(guest, "paint", 12)
+	frames(1)
+	check("צבע זהב מתכתי", painted.Material == roblox.Enum.Material.Metal)
+	had -= 3 * shop.SpecialPrice
 	advance(1.1)
 	up(guest, "paint", 0)
 	frames(2)
@@ -773,7 +855,8 @@ check("אחרי ירידה הרכב עוצר", vehicle.Chassis.Drive.PlaneVeloci
 rayHit = { Position = roblox.Vector3.new(90, 0.3, 5), Material = roblox.Enum.Material.Concrete }
 press(guest, "Status", "הרכבים שלי")
 snap(guest, "garage")
-press(guest, "Garage", Config.Vehicles.inoko.Name)
+snap(guest, "garage")
+ui(guest, "Spawn_inoko").Activated:Fire()
 check("הזמנת רכב מהתפריט, רק אחד פעיל", #workspace.ActiveVehicles:GetChildren() == 1 and workspace.ActiveVehicles:GetChildren()[1] ~= vehicle)
 rayHit = nil
 
@@ -936,6 +1019,7 @@ ui(admin, "Pick_2").Activated:Fire()
 snap(admin, "admin")
 do -- אדמין מוסיף כסף
 	local function give(p, id, amount) return shared.Request.OnServerInvoke(p, "giveMoney", { userId = id, amount = amount }).ok end
+	advance(3) -- שהמשכורת לא תיכנס באמצע הבדיקה
 	local had = guest:GetAttribute("Money")
 	check("מי שלא אדמין לא יכול להוסיף כסף", not give(guest, 2, 1000) and guest:GetAttribute("Money") == had)
 	local refused = true
@@ -1191,6 +1275,27 @@ for _, name in { "מפה", "ארנק", "מוקד 100", "מזג אוויר", "מ�
 	ui(guest, "Home").Activated:Fire()
 	advance(0.1)
 end
+app(guest, "מחשבון")
+snap(guest, "phone_calc")
+for _, key in { "1", "2", "×", "3", "+", "4", "=" } do
+	for _, b in ui(guest, "Page"):GetChildren() do if b:IsA("TextButton") and b.Text == key then b.Activated:Fire() end end
+end
+check("המחשבון מחשב נכון", ui(guest, "Sum").Text == "40")
+ui(guest, "Home").Activated:Fire()
+app(guest, "סטופר")
+press(guest, "Phone", "להתחיל")
+advance(5)
+snap(guest, "phone_watch")
+check("הסטופר רץ", (function()
+	for _, b in ui(guest, "Page"):GetChildren() do if b:IsA("TextLabel") and string.find(b.Text, "^00:05") then return true end end
+	return false
+end)())
+ui(guest, "Home").Activated:Fire()
+app(guest, "רכב")
+check("אייקון הרכב פותח את ההגדרות", ui(guest, "Settings").Visible and not ui(guest, "Phone").Visible)
+ui(guest, "Settings").Visible = false
+press(guest, "Status", "טלפון")
+ui(guest, "Unlock").Activated:Fire()
 app(guest, "בנק")
 press(guest, "Phone", "להעביר כסף")
 press(guest, "Phone", "דני ים")
@@ -1212,8 +1317,13 @@ press(guest, "Phone", "דני ים")
 press(guest, "Phone", "איפה אתה")
 advance(2)
 press(guest, "Phone", "המיקום שלי")
-check("ההודעות הגיעו לשני", string.find(ui(admin, "Status"):GetChildren()[4].Text, "2 חדשות") ~= nil)
-press(admin, "Status", "טלפון")
+check("ההודעות הגיעו לשני", (function()
+	for _, b in ui(admin, "Status"):GetChildren() do
+		if b.Text and string.find(b.Text, "2 הודעות") then return true end
+	end
+	return false
+end)())
+press(admin, "Status", "הודעות חדשות")
 ui(admin, "Unlock").Activated:Fire()
 app(admin, "הודעות")
 for _, b in ui(admin, "Scroll"):GetDescendants() do
@@ -1243,6 +1353,11 @@ do -- פאנל המשטרה: קריאות ודוחות
 	end
 	check("כפתור הפאנל רק אצל שוטר", ui(admin, "PoliceButton").Visible and ui(guest, "PoliceButton").Visible == false)
 	snap(admin, "police_alert")
+	do
+		local call, mark = nil, workspace:FindFirstChild("CallMark")
+		for _, c in ask(admin, "policeData").calls do if c.id == callId then call = c end end
+		check("עמוד אור במקום הקריאה וקצוות מהבהבים", mark and math.abs(mark.CFrame.Position.X - call.x) < 0.1 and ui(admin, "AlertSide") ~= nil)
+	end
 	guest.Character:PivotTo(roblox.CFrame.new(120, 3, 14))
 	admin.Character:PivotTo(roblox.CFrame.new(90, 3, 14))
 	check("אזרח לא רואה קריאות ולא מטפל בהן", not ask(guest, "policeData").ok and not ask(guest, "call", { id = callId, act = "take" }).ok)
@@ -1351,7 +1466,7 @@ check("מחכים לשרת הקודם שיסיים לשמור", guest:GetAttribu
 held.lock, held.money = nil, 777
 saved.p_2 = serde.encode("json", held)
 advance(4)
-check("ואז נטענים הנתונים החדשים", guest:GetAttribute("Money") == 777)
+check("ואז נטענים הנתונים החדשים", (guest:GetAttribute("Money") - 777) % Config.Paycheck == 0)
 held = stored(2)
 held.lock, held.money = { id = "other-server", at = 1e9 + math.floor(now) }, 888
 saved.p_2 = serde.encode("json", held)

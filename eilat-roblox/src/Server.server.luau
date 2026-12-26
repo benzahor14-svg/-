@@ -107,7 +107,7 @@ end
 local function newProfile()
 	return {
 		money = Config.StartMoney, vehicles = {}, weapons = {}, police = false, jail = 0,
-		ammo = {}, inbox = {}, log = {}, wallpaper = 1, upgrades = {}, record = {},
+		ammo = {}, inbox = {}, log = {}, wallpaper = 1, upgrades = {}, record = {}, settings = {},
 		items = {}, worn = {}, bag = {}, rockets = 0, -- פריטים מהחנות, מה לובשים, ירקות בשק, זיקוקים
 		-- at = המקום והבריאות, car = הרכב שהיה בחוץ
 	}
@@ -303,6 +303,9 @@ local function publish(player)
 	player:SetAttribute("Jail", data.jail)
 	player:SetAttribute("Cuffed", arrests[player] ~= nil)
 	player:SetAttribute("Wallpaper", data.wallpaper)
+	for _, item in Config.Settings do
+		player:SetAttribute("Set_" .. item.Key, item.Options[data.settings[item.Key]] and data.settings[item.Key] or item.Default)
+	end
 	if data.first then
 		player:SetAttribute("RpName", data.first .. " " .. data.last)
 		player:SetAttribute("First", data.first)
@@ -736,13 +739,14 @@ local function officersOnline(except)
 	end
 	return count
 end
-local function addCall(text, by, position, caller)
+-- loud: גם מי שדיווח מקבל התראה, אם הוא שוטר
+local function addCall(text, by, position, caller, loud)
 	callCount += 1
 	table.insert(calls, { id = callCount, text = text, by = by, x = position.X, z = position.Z, at = workspace:GetServerTimeNow(), caller = caller, units = {} })
 	while #calls > Config.Calls.Max do
 		table.remove(calls, 1)
 	end
-	pushCalls(callCount, caller)
+	pushCalls(callCount, not loud and caller or nil)
 end
 -- ירי או פגיעה באדם: עוברי אורח מתקשרים למשטרה
 local function crime(player, text, urgent)
@@ -879,6 +883,7 @@ local function spawnVehicle(player, id, cframe)
 	model:SetAttribute("OwnerId", player.UserId)
 	if profiles[player] then
 		model:SetAttribute("Tune", upgradeText(profiles[player], id))
+		model:SetAttribute("Springs", player:GetAttribute("Set_springs"))
 	end
 	local _, yaw = cframe:ToOrientation()
 	model:PivotTo(CFrame.new(cframe.Position) * CFrame.Angles(0, yaw, 0))
@@ -1211,7 +1216,7 @@ function actions.upgrade(player, payload)
 		if value == (owned[kind] or 0) then
 			return { ok = false, message = "זה כבר הצבע שלך" }
 		end
-		price = value == 0 and 0 or kind == "paint" and shop.PaintPrice or shop.GlowPrice
+		price = value == 0 and 0 or shop.Colors[value].Special and shop.SpecialPrice or kind == "paint" and shop.PaintPrice or shop.GlowPrice
 		label = kind == "paint" and "צבע" or "תאורה"
 	elseif type(kind) == "string" and table.find(shop.Order, kind) then
 		value = (owned[kind] or 0) + 1
@@ -1579,13 +1584,30 @@ end
 
 function actions.setWallpaper(player, payload)
 	local index = type(payload) == "table" and payload.index
-	if type(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > 6 then
+	if type(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > 12 then
 		return { ok = false }
 	end
 	profiles[player].wallpaper = index
 	dirty[player] = true
 	publish(player)
 	return { ok = true }
+end
+
+-- הגדרה מהחלון. הקפיצים נשמרים גם על הרכב, כי כולם רואים אותם
+function actions.setting(player, payload)
+	local key, index = type(payload) == "table" and payload.key, type(payload) == "table" and payload.index
+	for _, item in Config.Settings do
+		if item.Key == key and type(index) == "number" and item.Options[index] then
+			profiles[player].settings[key] = index
+			dirty[player] = true
+			publish(player)
+			if key == "springs" and vehicles[player] then
+				vehicles[player]:SetAttribute("Springs", index)
+			end
+			return { ok = true }
+		end
+	end
+	return { ok = false }
 end
 
 function actions.saveNow(player)
@@ -1659,8 +1681,8 @@ function actions.report(player, payload)
 		return { ok = false, message = "כבר פנית למוקד, חכה קצת" }
 	end
 	lastReport[player] = os.clock()
-	addCall(text, fullName(player), root.Position, player)
-	if officersOnline(player) == 0 then
+	addCall(text, fullName(player), root.Position, player, true)
+	if officersOnline() == 0 then
 		return { ok = true, message = "הקריאה נרשמה. כרגע אין שוטרים בעיר, היא תחכה להם" }
 	end
 	return { ok = true, message = "הקריאה נשלחה לשוטרים עם המיקום שלך" }
