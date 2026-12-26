@@ -20,6 +20,7 @@ h1 { font: 700 clamp(3.25rem, 6.4vw, 5.75rem)/.86 var(--display); margin: 0 0 1.
 a { color: var(--dusk); }
 .field-label, legend { font-weight: 700; font-size: 1.1875rem; padding: 0; margin-bottom: .5rem; display: block; }
 .token { display: flex; gap: .5rem; }
+.token button { font-size: 1.1875rem; min-width: 11rem; }
 .token input { flex: 1; min-width: 0; font: 1rem/1.2 var(--body); padding: .8rem 1rem; border: 2px solid var(--dusk); border-radius: 10px; background: var(--paper); color: var(--ink); }
 button, a.secondary { font: 700 1.0625rem/1.2 var(--body); border-radius: 10px; padding: .8rem 1.25rem; cursor: pointer; border: 2px solid transparent; text-decoration: none; white-space: nowrap; }
 .primary { background: var(--night); color: #fff; padding: 1rem 2.25rem; font-size: 1.1875rem; }
@@ -36,6 +37,9 @@ ol { margin: .5rem 0 0; padding-inline-start: 1.25rem; }
 .bot { display: flex; align-items: center; gap: 1rem; margin-top: 1.75rem; }
 .bot img { border-radius: 50%; background: var(--night); }
 .bot div { flex: 1; min-width: 0; }
+#dot::before { content: ""; display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; background: #7c87b4; margin-inline-end: .4rem; }
+#dot[data-state=on]::before { background: #23875a; }
+#dot[data-state=soon]::before { background: var(--lamp); }
 .bot h2 { font: 700 2rem/1 var(--display); margin: 0; overflow-wrap: anywhere; }
 .bot p { margin: .15rem 0 0; }
 

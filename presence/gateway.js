@@ -4,7 +4,7 @@ const GATEWAY = 'wss://gateway.discord.gg';
 // Bad token, or a setting only the bot's owner can fix: retrying can't help.
 const FATAL = new Set([4004, 4010, 4011, 4012, 4013, 4014]);
 
-export function connect(token, { url = GATEWAY, log = console.log, retryMs = 5000 } = {}) {
+export function connect(token, { url = GATEWAY, log = console.log, onState = () => {}, retryMs = 5000 } = {}) {
   let ws, beat, retry, seq = null, session = null, stopped = false, failures = 0;
 
   function open() {
@@ -22,7 +22,9 @@ export function connect(token, { url = GATEWAY, log = console.log, retryMs = 500
       clearTimeout(beat);
       try { socket.close(4000); } catch {}
       if (stopped) return;
-      if (FATAL.has(code)) return log(`gave up, Discord closed with ${code}`);
+      if (FATAL.has(code)) { onState(false); return log(`gave up, Discord closed with ${code}`); }
+      // One dropped connection is routine; several in a row is an outage.
+      if (failures === 2) onState(false);
       if (code === 4007 || code === 4009) session = null;
       const wait = Math.min(retryMs * 2 ** failures++, 300_000);
       log(`disconnected (${code}), retrying in ${wait}ms`);
@@ -54,6 +56,7 @@ export function connect(token, { url = GATEWAY, log = console.log, retryMs = 500
       } else if (op === 0 && (t === 'READY' || t === 'RESUMED')) {
         if (t === 'READY') session = { id: d.session_id, url: d.resume_gateway_url };
         failures = 0;
+        onState(true);
         log(t === 'READY' ? 'online' : 'online again');
       }
     };

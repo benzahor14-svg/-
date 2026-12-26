@@ -1,6 +1,6 @@
 // The site's own API: list skills, then check, start or stop a bot.
 import { discord } from '../lib/discord.js';
-import { isOnline, setOffline, setOnline } from '../lib/online.js';
+import { onlineState, setOffline, setOnline } from '../lib/online.js';
 import { seal } from '../lib/seal.js';
 import { COMMANDS, SKILLS, invitePermissions, registration } from '../lib/skills.js';
 
@@ -17,7 +17,7 @@ export function GET() {
 // The green dot is an extra: if its storage fails, commands must still work.
 const optional = (promise) => promise.catch((err) => { console.error('online list', err.message); return null; });
 
-function describe(app, commands, online = false) {
+function describe(app, commands, online = 'off') {
   const names = commands.map((c) => c.name);
   const url = app.interactions_endpoint_url ?? '';
   const running = url.startsWith(`${siteOrigin()}/api/i/`);
@@ -28,7 +28,7 @@ function describe(app, commands, online = false) {
     avatar: app.bot?.avatar ? `https://cdn.discordapp.com/avatars/${app.bot.id}/${app.bot.avatar}.png?size=128` : null,
     servers: app.approximate_guild_count ?? 0,
     running,
-    online: running && Boolean(online),
+    online: running ? online ?? 'off' : 'off',
     skills: running ? skills : [],
     // What starting would replace, so the person can decide first.
     replaces: { endpoint: Boolean(url) && !running, commands: names.filter((n) => !running || !COMMANDS.has(n)) },
@@ -46,7 +46,7 @@ export async function POST(request) {
     let app = await discord(token, 'GET', '/applications/@me');
     const path = `/applications/${app.id}/commands`;
     let commands = await discord(token, 'GET', path);
-    let online = false;
+    let online = 'off';
     const now = describe(app, commands);
 
     if (input.action === 'start') {
@@ -58,7 +58,7 @@ export async function POST(request) {
       const sealed = seal({ publicKey: app.verify_key, token });
       app = await discord(token, 'PATCH', '/applications/@me', { interactions_endpoint_url: `${siteOrigin()}/api/i/${sealed}` });
       commands = await discord(token, 'PUT', path, wanted);
-      online = await optional(setOnline(app.id, sealed));
+      online = await optional(setOnline(app.id, sealed).then((ok) => (ok ? onlineState(app.id) : 'off')));
     } else if (input.action === 'stop') {
       if (!now.running) return fail(409, 'הבוט הזה לא מופעל מהאתר.');
       await setOffline(app.id);
@@ -66,7 +66,7 @@ export async function POST(request) {
       app = await clear(null).catch((err) => (err.status === 400 ? clear('') : Promise.reject(err)));
       commands = await discord(token, 'PUT', path, commands.filter((c) => !COMMANDS.has(c.name)));
     } else if (input.action === 'check') {
-      online = await optional(isOnline(app.id));
+      online = await optional(onlineState(app.id));
     } else {
       return fail(400, 'פעולה לא מוכרת.');
     }

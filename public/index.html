@@ -20,7 +20,7 @@
       <label class="field-label" for="token">הטוקן של הבוט</label>
       <div class="token">
         <input id="token" type="password" dir="ltr" autocomplete="off" spellcheck="false" aria-describedby="token-note error" required>
-        <button type="submit" id="check" class="secondary">בדיקת הטוקן</button>
+        <button type="submit" id="power" class="primary">הדלקת הבוט</button>
       </div>
       <p id="token-note" class="note">הטוקן נשמר מוצפן, רק כדי להשאיר את הבוט מחובר, ונמחק כשמכבים אותו.</p>
       <details>
@@ -34,6 +34,11 @@
     </form>
 
     <p id="error" class="error" role="alert" hidden></p>
+
+    <label id="replace-row" class="replace" hidden>
+      <input type="checkbox" id="replace">
+      <span id="replace-text"></span>
+    </label>
 
     <section id="bot" class="bot" aria-live="polite" hidden>
       <img id="bot-avatar" alt="" width="56" height="56">
@@ -49,16 +54,9 @@
       <legend>מה הבוט יודע לעשות</legend>
     </fieldset>
 
-    <label id="replace-row" class="replace" hidden>
-      <input type="checkbox" id="replace">
-      <span id="replace-text"></span>
-    </label>
-
     <div class="actions">
-      <button type="button" id="start" class="primary" disabled>הפעלת הבוט</button>
-      <button type="button" id="stop" class="secondary" hidden>כיבוי הבוט</button>
+      <button type="button" id="save" class="secondary" hidden>שמירת היכולות</button>
     </div>
-    <p id="hint" class="note">קודם בודקים את הטוקן, ואז אפשר להפעיל.</p>
     <p class="note">הבוט רץ בענן, אז אפשר לכבות את המחשב.</p>
   </section>
 
