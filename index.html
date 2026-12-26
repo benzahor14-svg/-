@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>מתי יוצאת שבת</title>
+<meta name="claude:search" content="Hebrew right-to-left page that shows when Shabbat ends in Israeli cities. Pick a city to see havdalah time, candle lighting, Rabbeinu Tam time and a live countdown, check any date, and scan the coming weeks. Dusk sky illustration with a braided havdalah candle and three stars. Also known as: Shabbat times, zmanei Shabbat, havdalah calculator.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Suez+One&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#241539;--deep:#1a0e2b;--ink:#fff4e6;--soft:#d9c6dc;--fire:#ffb545;--line:#59406f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Rubik,Arial,sans-serif;overflow-x:clip}
+.in{max-width:1160px;margin:auto;padding-inline:max(5vw,16px)}
+h1,h2{font-family:"Suez One",Rubik,serif;font-weight:400;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,5vw,46px)}h2{font-size:clamp(26px,3.5vw,34px)}
+p{margin:0}
+#hero{position:relative;background:linear-gradient(#2b1a52 0%,#6b2f6e 45%,#c9505c 78%,#f08a4b 100%);overflow:hidden}
+#hero svg{position:absolute;inset:0;width:100%;height:100%}
+#hero .in{position:relative;padding-block:clamp(24px,4vw,48px) clamp(130px,17vw,190px)}
+.say{width:min(66%,640px)}
+#time{font:400 clamp(76px,17vw,176px)/1 "Suez One",Rubik,serif;font-variant-numeric:tabular-nums;margin-block:10px 4px}
+#what{font-size:clamp(18px,2.4vw,23px);margin-top:18px;font-weight:500}
+#left{font-size:clamp(18px,2.4vw,23px);font-weight:500;font-variant-numeric:tabular-nums}
+label{display:block;font-size:15px;margin-bottom:6px}
+select,input,button{font:500 16px Rubik,Arial,sans-serif;min-height:48px;border-radius:8px;border:2px solid var(--ink);background:var(--deep);color:var(--ink);padding:8px 14px}
+select,input{width:100%}
+button{cursor:pointer;background:var(--fire);color:#241539;border-color:var(--fire)}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#pick{max-width:270px;margin-top:20px}
+#facts{background:var(--fire);color:#241539}
+#facts dl{margin-block:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;padding-block:24px}
+dt{font-size:15px}dd{margin:0;font:400 clamp(24px,3.4vw,38px)/1.15 "Suez One",Rubik,serif}
+#note{background:#fff4e6;color:#241539;font-weight:500}#note p{padding-block:14px}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(32px,6vw,80px);padding-block:clamp(36px,5vw,64px)}
+#form{display:grid;gap:14px;margin-top:18px}
+#res{min-height:84px}#res b{font:400 44px/1.1 "Suez One",Rubik,serif;color:var(--fire);display:block}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-variant-numeric:tabular-nums}
+th{font-weight:400;font-size:14px;color:var(--soft);text-align:start;padding:6px 0}
+td{padding:11px 0;border-top:1px solid var(--line);padding-inline-end:8px}
+td:last-child{color:var(--fire);font-weight:700;font-size:19px}
+td small{display:block;color:var(--soft);font-size:14px}
+footer{background:var(--deep);color:var(--soft);font-size:15px}
+footer p{padding-block:28px}
+@media(max-width:640px){#facts dl{grid-template-columns:1fr 1fr}.two{grid-template-columns:minmax(0,1fr)}.say{width:76%}}
+</style>
+</head>
+<body>
+<main>
+<section id="hero">
+<svg id="sky" aria-hidden="true"></svg>
+<div class="in"><div class="say">
+<h1>מתי יוצאת שבת?</h1>
+<p id="what"></p>
+<p id="time">--:--</p>
+<p id="left" role="timer"></p>
+<div id="pick"><label for="city">העיר שלי</label><select id="city"></select></div>
+</div></div>
+</section>
+<section id="facts" aria-label="פרטי השבת"><dl class="in">
+<div><dt>הדלקת נרות</dt><dd id="fc"></dd></div>
+<div><dt>שקיעה בשבת</dt><dd id="fs"></dd></div>
+<div><dt>רבנו תם</dt><dd id="fr"></dd></div>
+<div><dt id="fl">פרשת השבוע</dt><dd id="fp"></dd></div>
+</dl></section>
+<section id="note" hidden><p class="in" id="nt"></p></section>
+<div class="in two">
+<section><h2>בדיקה לפי תאריך</h2>
+<div id="form"><div><label for="date">בחרו יום, ונציג את השבת הקרובה אליו</label><input type="date" id="date"></div>
+<p id="res" aria-live="polite"></p>
+<button id="copy" type="button">העתקת הזמנים</button></div></section>
+<section><h2>השבתות הבאות</h2>
+<table><thead><tr><th>שבת</th><th>כניסה</th><th>יציאה</th></tr></thead><tbody id="rows"></tbody></table></section>
+</div>
+</main>
+<footer><p class="in">יציאת השבת מחושבת לפי מרכז השמש 8.5 מעלות מתחת לאופק. רבנו תם: 72 דקות אחרי השקיעה. הדלקת נרות: 40 דקות לפני השקיעה בירושלים ובפתח תקווה, 30 בחיפה, ו־20 בשאר הערים. החישוב לפי גובה פני הים, וייתכן הבדל של כמה דקות מלוחות אחרים. להלכה למעשה, בדקו בלוח המקומי.</p></footer>
+<script>
+{
+const $=i=>document.getElementById(i),DAY=864e5,TZ='Asia/Jerusalem';
+// name, lat, lon, candle-lighting minutes before sunset
+const C=[['ירושלים',31.7683,35.2137,40],['תל אביב',32.0853,34.7818,20],['חיפה',32.794,34.9896,30],['באר שבע',31.253,34.7915,20],['אילת',29.5577,34.9519,20],['אשדוד',31.8044,34.6553,20],['אשקלון',31.6688,34.5743,20],['בית שמש',31.747,34.9881,20],['בני ברק',32.0807,34.8338,20],['הרצליה',32.1663,34.8436,20],['חולון',32.0158,34.7874,20],['טבריה',32.7922,35.5312,20],['כפר סבא',32.175,34.9069,20],['מודיעין',31.8903,35.0104,20],['נתניה',32.3215,34.8532,20],['עפולה',32.6078,35.2897,20],['פתח תקווה',32.084,34.8878,40],['צפת',32.9646,35.496,20],['קריית שמונה',33.2073,35.5695,20],['ראשון לציון',31.973,34.7925,20],['רחובות',31.8928,34.8113,20],['רמת גן',32.0684,34.8248,20]];
+// Israeli reading for each Shabbat from BASE on; * marks a holiday
+const BASE=Date.UTC(2026,11,5),PAR='וישב,מקץ,ויגש,ויחי,שמות,וארא,בא,בשלח,יתרו,משפטים,תרומה,תצוה,כי תשא,ויקהל,פקודי,ויקרא,צו,שמיני,תזריע,מצרע,*פסח ג׳ (חוה״מ),אחרי מות,קדשים,אמור,בהר,בחקתי,במדבר,נשא,בהעלתך,שלח לך,קורח,חוקת,בלק,פינחס,מטות־מסעי,דברים,ואתחנן,עקב,ראה,שופטים,כי תצא,כי תבוא,נצבים־וילך,*ראש השנה 5788,האזינו,*סוכות א׳,*שמיני עצרת,בראשית,נח,לך־לך,וירא,חיי שרה,תולדות,ויצא,וישלח,וישב,מקץ,ויגש,ויחי,שמות,וארא,בא,בשלח,יתרו,משפטים,תרומה,תצוה,כי תשא,ויקהל־פקודי,ויקרא,צו,*פסח ה׳ (חוה״מ),שמיני,תזריע־מצרע,אחרי מות־קדשים,אמור,בהר־בחקתי,במדבר,נשא,בהעלתך,שלח לך,קורח,חוקת,בלק,פינחס,מטות־מסעי,דברים,ואתחנן,עקב,ראה,שופטים,כי תצא,כי תבוא,נצבים־וילך,האזינו,*יום כיפור,*סוכות ג׳ (חוה״מ),בראשית,נח,לך־לך,וירא,חיי שרה,תולדות,ויצא,וישלח,וישב,מקץ,ויגש,ויחי,שמות,וארא,בא,בשלח,יתרו,משפטים,תרומה,תצוה,כי תשא,ויקהל־פקודי,ויקרא,צו,*פסח א׳,שמיני,תזריע־מצרע,אחרי מות־קדשים,אמור,בהר,בחקתי,במדבר,נשא,בהעלתך,שלח לך,קורח,חוקת,בלק,פינחס,מטות־מסעי,דברים,ואתחנן,עקב,ראה,שופטים,כי תצא,כי תבוא,נצבים,וילך,האזינו,*סוכות ו׳ (חוה״מ),בראשית,נח,לך־לך,וירא,חיי שרה,תולדות,ויצא,וישלח,וישב,מקץ,ויגש,ויחי,שמות,וארא,בא,בשלח,יתרו,משפטים,תרומה,תצוה,כי תשא,ויקהל,פקודי,ויקרא,צו,שמיני,תזריע,מצרע,*פסח ג׳ (חוה״מ),אחרי מות,קדשים,אמור,בהר,בחקתי,במדבר,נשא,בהעלתך,שלח לך,קורח,חוקת,בלק,פינחס,מטות־מסעי,דברים,ואתחנן,עקב,ראה,שופטים,כי תצא,כי תבוא,נצבים־וילך,*ראש השנה 5791,האזינו,*סוכות א׳,*שמיני עצרת,בראשית,נח,לך־לך,וירא,חיי שרה,תולדות,ויצא,וישלח,וישב,מקץ,ויגש,ויחי'.split(',');
+const f=o=>new Intl.DateTimeFormat('he-IL',o);
+const hm=f({timeZone:TZ,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}),dm=f({timeZone:'UTC',day:'numeric',month:'long'}),dmy=f({timeZone:'UTC',day:'numeric',month:'long',year:'numeric'});
+const heb=new Intl.DateTimeFormat('en-u-ca-hebrew',{timeZone:'UTC',day:'numeric',month:'long'});
+const T=t=>hm.format(t),rad=Math.PI/180,sin=x=>Math.sin(x*rad),cos=x=>Math.cos(x*rad);
+
+// NOAA solar equations: UTC ms at which the evening sun is `dep` degrees below the horizon
+function sun(day,lat,lon,dep){
+  let m=960;
+  for(let i=0;i<4;i++){
+    const t=((day+m*6e4)/DAY+2440587.5-2451545)/36525;
+    const L=280.46646+t*(36000.76983+t*.0003032),M=357.52911+t*(35999.05029-.0001537*t),e=.016708634-t*.000042037;
+    const c=sin(M)*(1.914602-t*.004817)+sin(2*M)*(.019993-.000101*t)+sin(3*M)*.000289;
+    const om=125.04-1934.136*t,la=L+c-.00569-.00478*sin(om),ob=23.439291-.0130042*t+.00256*cos(om);
+    const de=Math.asin(sin(ob)*sin(la))/rad,y=Math.tan(ob/2*rad)**2;
+    const eq=4/rad*(y*sin(2*L)-2*e*sin(M)+4*e*y*sin(M)*cos(2*L)-.5*y*y*sin(4*L)-1.25*e*e*sin(2*M));
+    const ha=Math.acos((cos(90+dep)-sin(lat)*sin(de))/(cos(lat)*cos(de)))/rad;
+    m=720-4*lon-eq+4*ha;
+  }
+  return day+m*6e4;
+}
+const up=t=>Math.ceil(t/6e4)*6e4,down=t=>Math.floor(t/6e4)*6e4;
+function shabbat(sat,c){
+  const [,la,lo,cm]=c,set=sun(sat,la,lo,.833),p=PAR[(sat-BASE)/(7*DAY)]||'';
+  return{sat,set,out:up(sun(sat,la,lo,8.5)),rt:up(set+72*6e4),in:down(sun(sat-DAY,la,lo,.833)-cm*6e4),p:p.replace('*',''),hag:p[0]==='*'};
+}
+const satOf=d=>d+(6-new Date(d).getUTCDay())*DAY;
+function today(t){const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:TZ,year:'numeric',month:'numeric',day:'numeric'}).formatToParts(t).map(x=>[x.type,+x.value]));return Date.UTC(p.year,p.month-1,p.day)}
+const name=s=>s.p?(s.hag?s.p:'פרשת '+s.p):'';
+function warn(sat){
+  const h=d=>heb.format(d),n=h(sat+DAY);
+  if(/Tishri/.test(h(sat))&&/\b10\b/.test(h(sat)))return'השבת הזו היא יום כיפור, והזמן המוצג הוא גם סוף הצום.';
+  if(/Nisan/.test(n)&&/\b(15|21)\b/.test(n)||/Sivan/.test(n)&&/\b6\b/.test(n)||/Tishri/.test(n)&&/\b2\b/.test(n))return'שימו לב: מיד אחרי השבת הזו יש יום חג, ואיסור מלאכה נמשך עד צאת החג.';
+  return'';
+}
+let c=C[0],cur,pickd;
+function load(){
+  const now=Date.now();let sat=satOf(today(now));
+  cur=shabbat(sat,c);if(now>=cur.out)cur=shabbat(sat+7*DAY,c);
+  $('time').textContent=T(cur.out);
+  $('fc').textContent=T(cur.in);$('fs').textContent=T(cur.set);$('fr').textContent=T(cur.rt);
+  $('fl').textContent=cur.hag?'שבת מיוחדת':'פרשת השבוע';$('fp').textContent=cur.p||'לא זמין';
+  const w=warn(cur.sat);$('note').hidden=!w;$('nt').textContent=w;
+  $('rows').replaceChildren(...[1,2,3,4,5,6].map(i=>{
+    const s=shabbat(cur.sat+i*7*DAY,c),r=document.createElement('tr'),a=r.insertCell(),m=document.createElement('small');
+    a.textContent=dm.format(s.sat);m.textContent=name(s);a.append(m);r.insertCell().textContent=T(s.in);r.insertCell().textContent=T(s.out);return r}));
+  check();tick();
+}
+function check(){
+  const v=$('date').value,r=$('res');pickd=null;
+  if(!v){r.textContent='בחרו תאריך כדי לראות את הזמן.';return}
+  const[y,m,d]=v.split('-').map(Number);
+  if(y<1950||y>2100){r.textContent='אפשר לבדוק תאריכים בין 1950 ל־2100.';return}
+  pickd=shabbat(satOf(Date.UTC(y,m-1,d)),c);
+  const b=document.createElement('b'),w=warn(pickd.sat);b.textContent=T(pickd.out);
+  r.replaceChildren(b,`יציאת השבת ב${c[0]}, ${dmy.format(pickd.sat)}${name(pickd)?', '+name(pickd):''}. כניסה ב־${T(pickd.in)}. ${w}`);
+}
+function tick(){
+  const now=Date.now();if(now>=cur.out)return load();
+  const on=now>=cur.in,s=Math.ceil((cur.out-now)/1000),d=Math.floor(s/86400),z=n=>String(n).padStart(2,'0');
+  const clock=`${Math.floor(s%86400/3600)}:${z(Math.floor(s%3600/60))}:${z(s%60)}`;
+  $('what').textContent=`${on?'שבת עכשיו. יוצאת':'השבת הקרובה יוצאת'} ב${c[0]}, ${dm.format(cur.sat)}, בשעה`;
+  $('left').textContent='בעוד '+(d===1?'יום ו־':d===2?'יומיים ו־':d?d+' ימים ו־':'')+clock;
+}
+function draw(){
+  const v=$('sky'),W=v.clientWidth,H=v.clientHeight,k=Math.min(1,W/900),g=[];v.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const star=(x,y,r)=>`<path fill="#fff4e6" d="M${x} ${y-r}Q${x} ${y} ${x+r} ${y}Q${x} ${y} ${x} ${y+r}Q${x} ${y} ${x-r} ${y}Q${x} ${y} ${x} ${y-r}"/>`;
+  const X=W*(W<640?.13:.2),top=H*.36,R=Math.max(15,34*k),sw=R*.95;
+  g.push(star(W*(W<640?.28:.33),H*(W<640?.07:.13),20*k+5),star(W*.07,H*.1,14*k+5),star(W*(W<640?.3:.42),H*.3,12*k+4));
+  // hills, far to near
+  const hill=(y,a,q,col)=>{let p=`M0 ${H}`;for(let x=0;x<=W+20;x+=20)p+=`L${x} ${y-a*Math.sin(x/W*q+q)-a*.4*Math.sin(x/W*q*2.3)}`;return`<path fill="${col}" d="${p}L${W+20} ${H}Z"/>`};
+  g.push(hill(H-85*k-45,22*k+6,5,'#a03f62'),hill(H-45*k-32,18*k+5,7,'#672b5c'));
+  // city on the middle ridge
+  let b='';const base=H-20;for(let i=0,x=W*.36;x<W;i++){const w=(26+i*17%30)*(.5+k/2),h=(34+i*29%44)*(.6+k*.5),y=base-h;
+    b+=`<path fill="#3f1d4c" d="M${x} ${H}V${y}${i%4===1?`a${w/2} ${w/2} 0 0 1 ${w} 0`:`h${w}`}V${H}z"/>`;
+    if(i%3!==2)b+=`<rect x="${x+w*.38}" y="${y+h*.28}" width="${w*.2}" height="${w*.3}" fill="#ffb545"/>`;x+=w+1}
+  g.push(b,hill(H-14,6,4,'#241539'));
+  // braided candle: three strands, back segments painted first
+  const seg=[],bot=H+10,st=5,wave=R*2.1;
+  for(let n=0;n<3;n++)for(let y=top;y<bot;y+=st){const a=q=>q/wave+n*2.0944,p=q=>(X+R*.62*Math.sin(a(q))).toFixed(1);seg.push([Math.cos(a(y)),`M${p(y-1)} ${y-1}L${p(y+st+1)} ${y+st+1}`,n])}
+  seg.sort((a,b)=>a[0]-b[0]);
+  g.push(`<defs><radialGradient id="gl"><stop stop-color="#ffd27a" stop-opacity=".6"/><stop offset="1" stop-color="#ffb545" stop-opacity="0"/></radialGradient><linearGradient id="fl" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#ff7a3c"/><stop offset="1" stop-color="#ffd76b"/></linearGradient></defs><circle cx="${X}" cy="${top-R*1.6}" r="${R*6}" fill="url(#gl)"/>`);
+  for(const[z,d,n]of seg)g.push(`<path d="${d}" stroke-width="${sw}" stroke="${[['#c98f9a','#fff4e6'],['#2c3f8f','#4a68d0'],['#c07a34','#ffb545']][n][z>-.1?1:0]}"/>`);
+  const fl=(s,col)=>`<path fill="${col}" d="M${X} ${top-R*.1}C${X-R*1.5*s} ${top-R*.5} ${X-R*.9*s} ${top-R*2.2*s} ${X+R*.15} ${top-R*4.3*s}C${X+R*.3} ${top-R*2.8*s} ${X+R*1.6*s} ${top-R*1.6*s} ${X} ${top-R*.1}"/>`;
+  g.push(fl(1,'url(#fl)'),fl(.55,'#fff4e6'));v.innerHTML=g.join('');
+}
+const boot=d=>{
+  let saved=d?.city;try{saved??=localStorage.getItem('shabbat-city')}catch{}
+  C.forEach(x=>$('city').add(new Option(x[0])));
+  c=C.find(x=>x[0]===saved)||C[0];$('city').value=c[0];
+  $('date').value=d?.date??new Date(satOf(today(Date.now()))+28*DAY).toISOString().slice(0,10);
+  load();setInterval(tick,1000);
+};
+$('city').onchange=()=>{c=C.find(x=>x[0]===$('city').value);try{localStorage.setItem('shabbat-city',c[0])}catch{}load()};
+$('date').oninput=check;
+$('copy').onclick=async()=>{
+  const s=pickd||cur,b=$('copy'),t=`שבת ${dmy.format(s.sat)}${name(s)?', '+name(s):''}, ${c[0]}\nכניסה: ${T(s.in)}\nיציאה: ${T(s.out)}\nרבנו תם: ${T(s.rt)}`;
+  try{await navigator.clipboard.writeText(t);b.textContent='הועתק'}catch{b.textContent='ההעתקה נחסמה בדפדפן'}
+  setTimeout(()=>b.textContent='העתקת הזמנים',2000)};
+const ro=new ResizeObserver(draw);ro.observe($('sky'));
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({city:c[0],date:$('date').value}));
+hot?.ready?hot.ready(boot):boot(hot?.data);
+}
+</script>
+</body>
+</html>
