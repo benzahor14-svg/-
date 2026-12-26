@@ -4,11 +4,13 @@ import { seal } from '../lib/seal.js';
 import { COMMANDS, SKILLS, invitePermissions, registration } from '../lib/skills.js';
 
 const fail = (status, error) => Response.json({ error }, { status });
-const siteOrigin = () => `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+const siteHost = () => process.env.SITE_HOST || process.env.VERCEL_PROJECT_PRODUCTION_URL;
+const siteOrigin = () => `https://${siteHost()}`;
+const configured = () => Boolean(siteHost() && process.env.BOT_SECRET?.length >= 32);
 
 export function GET() {
   const skills = SKILLS.map(({ id, name, about, preview, commands }) => ({ id, name, about, preview, commands: commands.map((c) => c.name) }));
-  return Response.json({ skills }, { headers: { 'Cache-Control': 'public, max-age=300' } });
+  return Response.json({ skills, host: siteHost(), configured: configured() }, { headers: { 'Cache-Control': 'public, max-age=300' } });
 }
 
 function describe(app, commands) {
@@ -30,6 +32,7 @@ function describe(app, commands) {
 }
 
 export async function POST(request) {
+  if (!configured()) return fail(500, 'האתר עוד לא הוגדר עד הסוף: חסרים BOT_SECRET או SITE_HOST.');
   const input = await request.json().catch(() => null);
   const token = typeof input?.token === 'string' ? input.token.trim().replace(/^Bot\s+/i, '') : '';
   if (!/^[\w-]{20,40}\.[\w-]{5,10}\.[\w-]{25,60}$/.test(token)) return fail(400, 'זה לא נראה כמו טוקן של בוט. מעתיקים אותו מהעמוד Bot ב־Discord Developer Portal.');
