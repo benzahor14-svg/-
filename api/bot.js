@@ -1,5 +1,6 @@
 // The site's own API: list skills, then check, start or stop a bot.
 import { discord } from '../lib/discord.js';
+import { isOnline, setOffline, setOnline } from '../lib/online.js';
 import { seal } from '../lib/seal.js';
 import { COMMANDS, SKILLS, invitePermissions, registration } from '../lib/skills.js';
 
@@ -13,7 +14,10 @@ export function GET() {
   return Response.json({ skills, host: siteHost(), configured: configured() }, { headers: { 'Cache-Control': 'public, max-age=300' } });
 }
 
-function describe(app, commands) {
+// The green dot is an extra: if its storage fails, commands must still work.
+const optional = (promise) => promise.catch((err) => { console.error('online list', err.message); return null; });
+
+function describe(app, commands, online = false) {
   const names = commands.map((c) => c.name);
   const url = app.interactions_endpoint_url ?? '';
   const running = url.startsWith(`${siteOrigin()}/api/i/`);
@@ -24,6 +28,7 @@ function describe(app, commands) {
     avatar: app.bot?.avatar ? `https://cdn.discordapp.com/avatars/${app.bot.id}/${app.bot.avatar}.png?size=128` : null,
     servers: app.approximate_guild_count ?? 0,
     running,
+    online: running && Boolean(online),
     skills: running ? skills : [],
     // What starting would replace, so the person can decide first.
     replaces: { endpoint: Boolean(url) && !running, commands: names.filter((n) => !running || !COMMANDS.has(n)) },
@@ -41,6 +46,7 @@ export async function POST(request) {
     let app = await discord(token, 'GET', '/applications/@me');
     const path = `/applications/${app.id}/commands`;
     let commands = await discord(token, 'GET', path);
+    let online = false;
     const now = describe(app, commands);
 
     if (input.action === 'start') {
@@ -49,17 +55,22 @@ export async function POST(request) {
       if (!wanted.length) return fail(400, 'צריך לבחור לפחות יכולת אחת.');
       if ((now.replaces.endpoint || now.replaces.commands.length) && input.replace !== true) return Response.json({ error: 'לבוט הזה כבר יש פקודות. אשרו את ההחלפה כדי להמשיך.', bot: now }, { status: 409 });
       // Address first: Discord tests it, and if that fails nothing else changed.
-      app = await discord(token, 'PATCH', '/applications/@me', { interactions_endpoint_url: `${siteOrigin()}/api/i/${seal({ publicKey: app.verify_key, token })}` });
+      const sealed = seal({ publicKey: app.verify_key, token });
+      app = await discord(token, 'PATCH', '/applications/@me', { interactions_endpoint_url: `${siteOrigin()}/api/i/${sealed}` });
       commands = await discord(token, 'PUT', path, wanted);
+      online = await optional(setOnline(app.id, sealed));
     } else if (input.action === 'stop') {
       if (!now.running) return fail(409, 'הבוט הזה לא מופעל מהאתר.');
+      await setOffline(app.id);
       const clear = (value) => discord(token, 'PATCH', '/applications/@me', { interactions_endpoint_url: value });
       app = await clear(null).catch((err) => (err.status === 400 ? clear('') : Promise.reject(err)));
       commands = await discord(token, 'PUT', path, commands.filter((c) => !COMMANDS.has(c.name)));
-    } else if (input.action !== 'check') {
+    } else if (input.action === 'check') {
+      online = await optional(isOnline(app.id));
+    } else {
       return fail(400, 'פעולה לא מוכרת.');
     }
-    return Response.json({ bot: describe(app, commands) }, { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json({ bot: describe(app, commands, online) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     if (err.status === 401) return fail(401, 'Discord לא מכיר את הטוקן הזה. צרו טוקן חדש עם Reset Token והדביקו אותו כאן.');
     console.error('bot api', input.action, err.status, err.code, err.message);

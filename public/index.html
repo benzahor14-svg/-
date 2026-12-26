@@ -22,7 +22,7 @@
         <input id="token" type="password" dir="ltr" autocomplete="off" spellcheck="false" aria-describedby="token-note error" required>
         <button type="submit" id="check" class="secondary">בדיקת הטוקן</button>
       </div>
-      <p id="token-note" class="note">הטוקן מוצפן ולא נשמר במסד נתונים. הוא לא מוצג לאף אחד.</p>
+      <p id="token-note" class="note">הטוקן נשמר מוצפן, רק כדי להשאיר את הבוט מחובר, ונמחק כשמכבים אותו.</p>
       <details>
         <summary>איפה מוצאים טוקן?</summary>
         <ol>
@@ -40,6 +40,7 @@
       <div>
         <h2 id="bot-name"></h2>
         <p id="bot-state"></p>
+        <p id="dot" class="note" hidden></p>
       </div>
       <a id="invite" class="secondary" target="_blank" rel="noopener" hidden>הוספה לשרת</a>
     </section>
@@ -58,7 +59,7 @@
       <button type="button" id="stop" class="secondary" hidden>כיבוי הבוט</button>
     </div>
     <p id="hint" class="note">קודם בודקים את הטוקן, ואז אפשר להפעיל.</p>
-    <p class="note">ברשימת החברים הבוט יופיע לא מחובר, וזה תקין: הוא מופעל דרך פקודות ועונה תמיד.</p>
+    <p class="note">הבוט רץ בענן, אז אפשר לכבות את המחשב.</p>
   </section>
 
   <aside class="night" aria-label="כך זה ייראה בשרת">

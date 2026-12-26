@@ -75,6 +75,10 @@ function refresh() {
   $('bot-avatar').src = bot.avatar ?? '/icon.svg';
   const where = bot.servers === 0 ? 'עוד לא נוסף לשרת.' : bot.servers === 1 ? 'נמצא בשרת אחד.' : `נמצא ב־${bot.servers} שרתים.`;
   $('bot-state').textContent = `${bot.running ? 'פועל 24/7.' : 'כבוי.'} ${where}`;
+  $('dot').hidden = !bot.running;
+  $('dot').textContent = bot.online
+    ? 'הנקודה הירוקה נדלקת תוך כמה דקות מההפעלה.'
+    : 'הבוט עונה לפקודות, אבל יופיע לא מחובר. לחצו "שמירת היכולות" כדי להדליק את הנקודה הירוקה.';
   $('invite').hidden = !bot.running;
   $('invite').href = bot.invite;
 }
