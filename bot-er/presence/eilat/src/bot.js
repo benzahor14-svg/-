@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { BOT_NAME } from './config.js';
 import { COMMANDS, endGiveaways, onInteraction, onJoin, onMessage, updateStats, verifyWaiting } from './features.js';
 import { watchGame } from './game.js';
+import { updateStatus } from './status.js';
 import { data, save } from './store.js';
 
 const env = new URL('../.env', import.meta.url).pathname;
@@ -63,9 +64,15 @@ client.once(Events.ClientReady, safe(async () => {
   console.log(`קישור להוספה: https://discord.com/oauth2/authorize?client_id=${client.user.id}&scope=bot+applications.commands&permissions=8`);
   const count = watchGame(client.user);
   count();
-  setInterval(count, 60_000);
   for (const g of client.guilds.cache.values()) await g.members.fetch();
   for (const g of client.guilds.cache.values()) await safe(verifyWaiting)(g);
+  // קודם סופרים שחקנים, ואז מעדכנים את חדר הסטטוס
+  const minute = async () => {
+    await count();
+    for (const g of client.guilds.cache.values()) await safe(updateStatus)(g);
+  };
+  await minute();
+  setInterval(minute, 60_000);
   every(15_000, endGiveaways);
   every(600_000, updateStats);
 }));

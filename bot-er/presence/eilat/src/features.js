@@ -7,6 +7,7 @@ import {
 import { BOT_NAME, SECURITY, STAFF, TEXT } from './config.js';
 import { buildServer, embed } from './build.js';
 import { giftCode } from './gift.js';
+import { statusMessage } from './status.js';
 import { data, save } from './store.js';
 import * as music from './music.js';
 
@@ -381,6 +382,7 @@ export async function onMessage(m) {
       return log(m.guild, '🚨 אבטחה', `${m.author} (${m.author.tag}) ב-${m.channel}\n${bad.why}${bad.timeout ? `, הושתק ל-${SECURITY.timeoutMinutes} דקות` : ', ההודעה נמחקה'}`);
     }
   }
+  if (await statusMessage(m)) return;
   if (m.channel.id === saved.channels.verify) await verifyMessage(m);
 }
 

@@ -3,6 +3,8 @@ import { ActivityType } from 'discord.js';
 import { GAME } from './config.js';
 
 let universe;
+// המצב האחרון שרובלוקס החזירה, לחדר הסטטוס
+export const game = { playing: null, updated: null };
 export async function playersNow(get = fetch) {
   if (!GAME.place) throw new Error('חסר GAME.place בקובץ src/config.js');
   if (!universe) {
@@ -13,8 +15,10 @@ export async function playersNow(get = fetch) {
   }
   const r = await get(`https://games.roblox.com/v1/games?universeIds=${universe}`, { signal: AbortSignal.timeout(10_000) });
   if (!r.ok) throw new Error(`roblox ${r.status}`);
-  const n = (await r.json()).data?.[0]?.playing;
+  const found = (await r.json()).data?.[0];
+  const n = found?.playing;
   if (!Number.isInteger(n)) throw new Error('המשחק לא נמצא ברובלוקס');
+  Object.assign(game, { playing: n, updated: found.updated ?? null });
   return n;
 }
 
@@ -34,6 +38,7 @@ export function watchGame(user, get) {
     } catch (e) {
       if (++misses === 1) console.error('מספר השחקנים:', e.message);
       if (shown !== undefined && misses < 5) return;
+      game.playing = null;
       n = null;
     }
     if (n === shown) return;

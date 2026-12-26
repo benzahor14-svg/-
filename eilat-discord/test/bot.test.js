@@ -274,3 +274,39 @@ test('פרופיל: כמה שחקנים במשחק', async () => {
   await tick();
   assert.doesNotMatch(seen[2], /\d/);
 });
+
+test('חדר סטטוס: מספרים, שיפור ואיוונט, ונשמר אחרי הפעלה מחדש', async () => {
+  const g = fakeGuild();
+  await buildServer(g);
+  const { game } = await import('../src/game.js');
+  const { parseStatus, updateStatus } = await import('../src/status.js');
+  assert.deepEqual(parseStatus('שיפור: מדים חדשים'), { work: 'מדים חדשים' });
+  assert.deepEqual(parseStatus('איוונט מירוץ ב-20:00'), { event: 'מירוץ ב-20:00' });
+  assert.deepEqual(parseStatus('סיום'), { work: null, event: null });
+  assert.deepEqual(parseStatus('סיום איוונט'), { event: null });
+  assert.equal(parseStatus('מה קורה'), null);
+  assert.equal(parseStatus('שיפור'), null);
+  Object.assign(game, { playing: 7, updated: '2026-12-26T16:46:43Z' });
+  const c = g.channels.cache.get(data(g.id).channels.status);
+  c.messages.fetch = async () => new Collection(c.sent.map((m) => [m.id, Object.assign(m, { author: { id: 'bot' }, embeds: m.body.embeds.map((e) => e.data) })]));
+  const text = () => JSON.stringify(c.sent.at(-1).body.embeds[0].data.fields);
+  await updateStatus(g);
+  assert.ok(text().includes('**7**') && text().includes('כרגיל'));
+  const boss = g.member('boss', { perms: P.ManageMessages });
+  const write = async (who, t) => { const m = say(g, who, c.id, t); await f.onMessage(m); return m; };
+  assert.ok((await write(boss, 'איוונט: מירוץ')).deleted);
+  assert.ok(text().includes('מירוץ') && !text().includes('כרגיל'));
+  await write(g.member('dan2'), 'איוונט: מזויף');
+  assert.ok(!text().includes('מזויף'));
+  // "הפעלה מחדש": עותק חדש של הקוד קורא את האיוונט מתוך ההודעה
+  const again = await import('../src/status.js?again');
+  await again.updateStatus(g);
+  assert.ok(text().includes('מירוץ'));
+  assert.equal(c.sent.length, 1);
+  await write(boss, 'סיום');
+  assert.ok(text().includes('כרגיל'));
+  // מחקו את ההודעה: נשלחת חדשה
+  c.sent[0].edit = async () => { throw Object.assign(new Error('Unknown Message'), { code: 10008 }); };
+  await updateStatus(g);
+  assert.equal(c.sent.length, 2);
+});

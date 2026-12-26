@@ -45,6 +45,7 @@ export const CATEGORIES = [
     read('welcome', '👋・welcome', 'all'),
     chat('verify', '✅・roblox-username', 'all'),
     read('info', '📋・city-information'),
+    read('status', '📡・status'),
     read('gift', '🎁・game-code'),
     read('leaks', '🤫・leaks'),
   ] },
