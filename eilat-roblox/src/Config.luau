@@ -210,14 +210,19 @@ Config.Jet = { Fuel = 5, Refill = 0.5, Rise = 30, MaxHeight = 90, GlideFall = 9 
 
 -- סקינים לדמות. Colors: מתחלפים בין האיברים. Spark: נצנוצים, Light: אור מסביב
 Config.Skins = {
-	s_galaxy = { Name = "גלקסיה", Icon = "🌌", Price = 9000, Material = "Neon", Colors = { 0x3a1fb0, 0x8a2be2, 0xd03cf0 }, Spark = 0xffffff, Light = 0x9a4bff, Order = 1 },
-	s_gold = { Name = "זהב", Icon = "🏆", Price = 12000, Material = "Metal", Shine = 0.35, Colors = { 0xf0b92e, 0xd99a1a }, Spark = 0xffe9a0, Order = 2 },
-	s_ice = { Name = "קרח", Icon = "🧊", Price = 6000, Material = "Ice", Shine = 0.2, Colors = { 0xa6e6ff, 0x6cc4f2 }, Spark = 0xe8fbff, Order = 3 },
-	s_lava = { Name = "לבה", Icon = "🌋", Price = 9000, Material = "CrackedLava", Colors = { 0xff4a12, 0xd12a0a }, Spark = 0xffa52e, Light = 0xff5a1f, Order = 4 },
-	s_shadow = { Name = "צל", Icon = "🥷", Price = 5000, Material = "SmoothPlastic", Colors = { 0x0e0f14, 0x1a1c26 }, Order = 5 },
-	s_neon = { Name = "נאון", Icon = "⚡", Price = 8000, Material = "Neon", Colors = { 0x1fe0ff, 0xff3fae }, Light = 0x35c8ff, Order = 6 },
-	s_toxic = { Name = "רעיל", Icon = "☢️", Price = 7000, Material = "Neon", Colors = { 0x5fe01f, 0x2a7a14 }, Spark = 0xb8ff5a, Light = 0x6cff2e, Order = 7 },
-	s_chrome = { Name = "כרום", Icon = "🤖", Price = 10000, Material = "Metal", Shine = 0.5, Colors = { 0xd3dae0, 0x9aa5b0 }, Order = 8 },
+	s_galaxy = { Name = "גלקסיה", Icon = "🌌", Price = 9000, Material = "Neon", Colors = { 0x3a1fb0, 0x8a2be2, 0xd03cf0 }, Spark = 0xffffff, Light = 0x9a4bff, Order = 5 },
+	s_gold = { Name = "זהב", Icon = "🏆", Price = 12000, Material = "Metal", Shine = 0.35, Colors = { 0xf0b92e, 0xd99a1a }, Spark = 0xffe9a0, Order = 6 },
+	s_ice = { Name = "קרח", Icon = "🧊", Price = 6000, Material = "Ice", Shine = 0.2, Colors = { 0xa6e6ff, 0x6cc4f2 }, Spark = 0xe8fbff, Order = 7 },
+	s_lava = { Name = "לבה", Icon = "🌋", Price = 9000, Material = "CrackedLava", Colors = { 0xff4a12, 0xd12a0a }, Spark = 0xffa52e, Light = 0xff5a1f, Order = 8 },
+	s_shadow = { Name = "צל", Icon = "🥷", Price = 5000, Material = "SmoothPlastic", Colors = { 0x0e0f14, 0x1a1c26 }, Order = 9 },
+	s_neon = { Name = "נאון", Icon = "⚡", Price = 8000, Material = "Neon", Colors = { 0x1fe0ff, 0xff3fae }, Light = 0x35c8ff, Order = 10 },
+	s_toxic = { Name = "רעיל", Icon = "☢️", Price = 7000, Material = "Neon", Colors = { 0x5fe01f, 0x2a7a14 }, Spark = 0xb8ff5a, Light = 0x6cff2e, Order = 11 },
+	s_chrome = { Name = "כרום", Icon = "🤖", Price = 10000, Material = "Metal", Shine = 0.5, Colors = { 0xd3dae0, 0x9aa5b0 }, Order = 12 },
+	-- דמויות מלאות, מצוירות ב-build/suit.luau
+	o_street = { Name = "סטרייט", Icon = "🛹", Price = 5000, Outfit = true, Colors = { 0x7a3cf0, 0x35e0c8 }, Order = 1 },
+	o_suit = { Name = "איש עסקים", Icon = "🤵", Price = 8000, Outfit = true, Colors = { 0x2b3452, 0x8a93b5 }, Order = 2 },
+	o_biker = { Name = "רוכב מירוץ", Icon = "🏍️", Price = 10000, Outfit = true, Colors = { 0xe2263c, 0x3a0d14 }, Order = 3 },
+	o_astro = { Name = "אסטרונאוט", Icon = "🧑‍🚀", Price = 20000, Outfit = true, Colors = { 0x1b2a6b, 0xff7a2e }, Order = 4 },
 }
 
 -- אוכל בשוק. Heal: כמה בריאות, Energy: כמה שניות רצים מהר יותר

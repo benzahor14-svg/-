@@ -88,7 +88,7 @@ end
 local isa = {
 	Part = { "BasePart" }, WedgePart = { "BasePart" }, SpawnLocation = { "BasePart", "Part" }, Seat = { "BasePart" },
 	VehicleSeat = { "BasePart" }, TextLabel = { "GuiObject" }, TextButton = { "GuiObject" }, TextBox = { "GuiObject" },
-	Frame = { "GuiObject" }, ImageLabel = { "GuiObject" }, ScrollingFrame = { "GuiObject" },
+	Frame = { "GuiObject" }, ImageLabel = { "GuiObject" }, ScrollingFrame = { "GuiObject" }, ViewportFrame = { "GuiObject" },
 }
 local signals = { "AttributeChanged", "Activated", "Deactivated", "Equipped", "Unequipped", "Destroying", "ChildAdded",
 	"ChildRemoved", "InputBegan", "InputChanged", "InputEnded", "Died", "Seated", "CharacterAdded", "CharacterAppearanceLoaded", "PlayerAdded", "PlayerRemoving",
@@ -448,9 +448,10 @@ local function join(id, name)
 		for _, t in p.Backpack:GetChildren() do t:Destroy() end
 		local c = new("Model")
 		c.Name = name
-		for _, part in { "HumanoidRootPart", "Head", "UpperTorso" } do
+		for _, part in { "HumanoidRootPart", "Head", "UpperTorso", "LeftLowerArm" } do
 			local x = new("Part")
 			x.Name, x.Size = part, roblox.Vector3.new(2, 2, 1)
+			x.Transparency, x.Color = 0, roblox.Color3.fromRGB(200, 150, 120)
 			x.Parent = c
 		end
 		new("Humanoid").Parent = c
@@ -485,6 +486,7 @@ local function join(id, name)
 	rawset(folder.Shoot, "FireServer", function(_, ...) shared.Shoot.OnServerEvent:Fire(p, ...) end)
 	clientRemotes[p] = folder
 	services.ReplicatedStorage.VehicleDetails:Clone().Parent = rs
+	services.ReplicatedStorage.Outfits:Clone().Parent = rs
 	local mine = setmetatable({}, { __index = function(_, k) return k == "LocalPlayer" and p or players[k] end })
 	run(real:GetService("StarterPlayer").StarterPlayerScripts.Client.Source, "Client", environment({
 		Players = mine, ReplicatedStorage = rs, UserInputService = services.UserInputService,
@@ -552,7 +554,7 @@ local function snap(p, name)
 		local out = { class = o.ClassName, name = o.Name, pos = u(o.Position), size = u(o.Size),
 			anchor = o.AnchorPoint and { o.AnchorPoint.X, o.AnchorPoint.Y } or { 0, 0 }, bg = col(o.BackgroundColor3),
 			bt = o.BackgroundTransparency or 0, text = o.Text, tt = o.TextTransparency, hint = o.PlaceholderText, ts = o.TextSize, tc = col(o.TextColor3),
-			align = o.TextXAlignment and o.TextXAlignment.Name or "Center", rot = o.Rotation, kids = {} }
+			align = o.TextXAlignment and o.TextXAlignment.Name or "Center", rot = o.Rotation, clip = o.ClipsDescendants, z = o.ZIndex, kids = {} }
 		for _, c in o._c do
 			if c:IsA("GuiObject") and c.Visible ~= false then table.insert(out.kids, dump(c))
 			elseif c.ClassName == "UICorner" then out.radius = c.CornerRadius.Offset
@@ -560,8 +562,10 @@ local function snap(p, name)
 			elseif c.ClassName == "UIScale" then out.scale = c.Scale
 			elseif c.ClassName == "UIGradient" and c.Color then
 				out.grad = { c.Rotation or 0 }
-				for _, k in c.Color.Keypoints do table.insert(out.grad, col(k.Value)) end
-			elseif c.ClassName == "UIGradient" and c.Transparency then out.fade = c.Rotation or 0
+				for _, k in c.Color.Keypoints do local v = col(k.Value) table.insert(v, k.Time) table.insert(out.grad, v) end
+			elseif c.ClassName == "UIGradient" and c.Transparency then
+				out.fade = { c.Rotation or 0 }
+				for _, k in c.Transparency.Keypoints do table.insert(out.fade, { k.Time, k.Value }) end
 			elseif c.ClassName == "UIStroke" then out.stroke = { col(c.Color), c.Thickness or 1, c.Transparency or 0 } end
 		end
 		return out
@@ -875,6 +879,20 @@ do -- שדרוגים בכסף. הרכב של האורח בחוץ
 		ui(guest, "Skin_s_galaxy").Activated:Fire()
 		check("מורידים והבגדים חוזרים", torso.Color == before and shirt.Parent == c and c.HumanoidRootPart:FindFirstChild("SkinSpark") == nil)
 		had -= Config.Skins.s_galaxy.Price
+		do -- דמות מלאה: האיברים מוסתרים, והגוף החדש במקומם
+			advance(1.1)
+			local bare = c.Head.Color
+			check("הדמויות מוצגות בתלת ממד", ui(guest, "Stand") ~= nil)
+			ui(guest, "Skin_o_street").Activated:Fire()
+			local g = c.RoleGear
+			local arm
+			for _, p in g:GetChildren() do if p:GetAttribute("Skin") then arm = p end end
+			check("דמות מלאה נלבשת", torso.Transparency == 1 and shirt.Parent == nil and g:FindFirstChild("Hood") ~= nil and c.Head.Transparency == 0)
+			check("העור בצבע של השחקן", arm ~= nil and arm.Color == c.LeftLowerArm.Color and bare ~= nil)
+			ui(guest, "Skin_o_street").Activated:Fire()
+			check("מורידים דמות והגוף חוזר", torso.Transparency == 0 and shirt.Parent == c and c.RoleGear:FindFirstChild("Hood") == nil)
+			had -= Config.Skins.o_street.Price
+		end
 		check("סקין לא קיים נדחה", not shared.Request.OnServerInvoke(guest, "skin", { id = "x" }).ok and not shared.Request.OnServerInvoke(guest, "skin", nil).ok)
 	end
 	vehicle.Chassis.CFrame = spot
@@ -1167,9 +1185,9 @@ shared.Request.OnServerInvoke(admin, "setPolice", { userId = 1, value = true })
 do
 	local gear = admin.Character.RoleGear
 	check("שוטר לובש מדים במקום הבגדים שלו", gear:FindFirstChild("Vest") and gear:FindFirstChild("Cap") and gear.Vest.Weld.Part0 == admin.Character.UpperTorso
-		and own.Parent == nil and gear:FindFirstChild("Boot") == nil)
+		and own.Parent == nil and admin.Character.UpperTorso.Transparency == 1)
 	shared.Request.OnServerInvoke(admin, "setPolice", { userId = 1, value = false })
-	check("מפסיק להיות שוטר: הבגדים חוזרים", own.Parent == admin.Character and admin.Character.RoleGear:FindFirstChild("Vest") == nil and admin.Character.UpperTorso.Color == skin)
+	check("מפסיק להיות שוטר: הבגדים חוזרים", own.Parent == admin.Character and admin.Character.RoleGear:FindFirstChild("Vest") == nil and admin.Character.UpperTorso.Color == skin and admin.Character.UpperTorso.Transparency == 0)
 	shared.Request.OnServerInvoke(admin, "setPolice", { userId = 1, value = true })
 end
 check("אדמין ממנה שוטר, והוא מקבל אזיקים", admin:GetAttribute("IsPolice") and admin.Backpack:FindFirstChild("אזיקים"))
@@ -1354,6 +1372,20 @@ for _, name in { "מפה", "ארנק", "מוקד 100", "מזג אוויר", "מ�
 	ui(guest, "Home").Activated:Fire()
 	advance(0.1)
 end
+app(guest, "מצלמה")
+check("המצלמה מראה את המשחק עצמו", ui(guest, "Phone").BackgroundTransparency == 1)
+ui(guest, "Zoom_2").Activated:Fire()
+check("זום", workspace.CurrentCamera.FieldOfView < 45)
+ui(guest, "Home").Activated:Fire()
+check("אחרי המצלמה הכול חוזר", ui(guest, "Phone").BackgroundTransparency == 0 and workspace.CurrentCamera.FieldOfView == 70)
+ui(guest, "Controls").Activated:Fire()
+ui(guest, "Control_quiet").Activated:Fire()
+ui(guest, "Bright_2").Activated:Fire()
+check("מרכז השליטה משנה בהירות", ui(guest, "Dim").BackgroundTransparency < 0.7)
+snap(guest, "phone_control")
+ui(guest, "Bright_5").Activated:Fire()
+ui(guest, "Control_quiet").Activated:Fire()
+ui(guest, "Home").Activated:Fire()
 app(guest, "מחשבון")
 snap(guest, "phone_calc")
 for _, key in { "1", "2", "×", "3", "+", "4", "=" } do

@@ -113,11 +113,29 @@ return function(kit)
 	box(shell, W + 2, 170, 3, 74, hex(0xa9a49d), 1)
 	local wall = box(shell, 10, 10, SW, SH, WHITE, 37)
 	local gradient = make("UIGradient", { Parent = wall, Rotation = 65 })
-	for i, orb in { { 150, 60, 190, 0.86 }, { -60, 260, 210, 0.88 }, { 120, 400, 150, 0.9 } } do -- כתמי אור רכים על הרקע
-		local glow = box(wall, orb[1], orb[2], orb[3], orb[3], WHITE, orb[3] // 2)
-		glow.Name, glow.BackgroundTransparency = "Orb" .. i, 1
-		make("UIGradient", { Parent = glow, Rotation = 90, Transparency = NumberSequence.new(0, 1) })
-		glow.BackgroundTransparency = orb[4]
+	-- נוף מפרץ אילת: שמש, הרים בשלוש שכבות, ים והשתקפות. הצבעים נלקחים מהרקע שנבחר
+	local scene: any = { hills = {}, glints = {} }
+	for i, size in { 190, 136, 92 } do
+		local halo = box(wall, 176 - size / 2, 218 - size / 2, size, size, WHITE, size // 2)
+		halo.Name, halo.BackgroundTransparency = "Halo", 0.94 - i * 0.05
+	end
+	scene.sun = box(wall, 147, 189, 58, 58, WHITE, 29)
+	for i, hill in { { -120, 270, 300, 1 }, { 110, 284, 300, 1 }, { -20, 308, 240, 2 }, { 170, 318, 240, 2 }, { -170, 326, 260, 2 }, { -90, 350, 260, 3 }, { 110, 358, 320, 3 } } do
+		local shape = box(wall, hill[1], hill[2], hill[3], 170, WHITE, 85)
+		shape.Name, shape.ZIndex = "Hill" .. i, hill[4] + 1
+		scene.hills[i] = { shape = shape, layer = hill[4] }
+	end
+	local shore = 396 -- קו החוף. הים בשני חלקים, כדי שרק הפינות למטה יהיו עגולות
+	scene.sea = box(wall, 0, shore, SW, SH - shore, WHITE, 37)
+	scene.edge = box(wall, 0, shore, SW, 40, WHITE)
+	scene.sea.Name, scene.sea.ZIndex, scene.edge.ZIndex = "Sea", 5, 5
+	scene.water = make("UIGradient", { Parent = scene.sea, Rotation = 90 })
+	scene.near = make("UIGradient", { Parent = scene.edge, Rotation = 90 })
+	for i = 0, 6 do -- השתקפות השמש
+		local wide = 74 - i * 8 + (i % 2) * 14
+		local glint = box(wall, 176 - wide / 2 + (i % 2 == 0 and 4 or -4), 404 + i * 13, wide, 3, WHITE, 2)
+		glint.Name, glint.ZIndex, glint.BackgroundTransparency = "Glint", 6, 0.25 + i * 0.09
+		scene.glints[i + 1] = glint
 	end
 	wall.ClipsDescendants = true
 	local content = make("Frame", {
@@ -127,7 +145,21 @@ return function(kit)
 		Name = "Bar", Parent = shell, Position = UDim2.fromOffset(10, 10), Size = UDim2.fromOffset(SW, 40), BackgroundTransparency = 1, ZIndex = 3,
 	})
 	local clock = text(bar, 22, 10, 60, 20, "", 14, WHITE, "Left")
-	local signal = text(bar, 190, 10, 60, 20, "5G  🔋", 13, WHITE, "Right")
+	-- קליטה וסוללה מצוירות. הסוללה יורדת לאט ככל שמשחקים
+	local signs, charge = {}, nil
+	for i = 1, 4 do
+		signs[i] = box(bar, 180 + i * 5, 25 - i * 3, 3, i * 3, WHITE, 1)
+	end
+	signs[5] = text(bar, 204, 10, 22, 20, "5G", 11, WHITE, "Center")
+	local cell = box(bar, 228, 14, 24, 12, WHITE, 4)
+	cell.BackgroundTransparency = 1
+	local cellEdge = style.edge(cell, 0xffffff, 1.2, 0.35)
+	charge = box(cell, 2, 2, 20, 8, WHITE, 2)
+	signs[6], signs[7] = charge, box(bar, 254, 18, 2, 4, WHITE, 1)
+	local started = os.clock()
+	local function battery()
+		return math.max(100 - (os.clock() - started) // 60, 12)
+	end
 	-- האי שלמעלה: נפתח כשמגיעה הודעה, ומראה מרחק בזמן ניווט
 	local island = box(bar, 97, 9, 76, 22, hex(0x000000), 11)
 	island.Name, island.ClipsDescendants = "Island", true
@@ -154,15 +186,50 @@ return function(kit)
 	local homeLine = box(homeBar, 15, 12, 120, 5, WHITE, 3)
 
 	local function paintWall()
-		gradient.Color = blend(wallpapers[player:GetAttribute("Wallpaper") or 1] or wallpapers[1])
+		local colors = wallpapers[player:GetAttribute("Wallpaper") or 1] or wallpapers[1]
+		local top, mid, low = hex(colors[1]), hex(colors[2]), hex(colors[3])
+		gradient.Rotation, gradient.Color = 90, ColorSequence.new({
+			ColorSequenceKeypoint.new(0, top), ColorSequenceKeypoint.new(0.36, mid), ColorSequenceKeypoint.new(0.62, low), ColorSequenceKeypoint.new(1, low),
+		})
+		scene.sun.BackgroundColor3 = low:Lerp(WHITE, 0.65)
+		for _, hill in scene.hills do
+			hill.shape.BackgroundColor3 = mid:Lerp(top, hill.layer * 0.27):Lerp(hex(0x05060c), hill.layer * 0.17)
+		end
+		local bright1, deep = mid:Lerp(top, 0.6), top:Lerp(hex(0x05060c), 0.45)
+		scene.water.Color, scene.near.Color = ColorSequence.new(bright1, deep), ColorSequence.new(bright1, bright1:Lerp(deep, 40 / (SH - shore)))
 	end
+
+	-- מצלמה: גוף המכשיר נהיה שקוף, ורואים דרכו את המשחק עצמו
+	local bezel = box(shell, 10, 10, SW, SH, WHITE, 37)
+	bezel.Name, bezel.BackgroundTransparency, bezel.Visible = "Bezel", 1, false
+	style.edge(bezel, 0x0c0d10, 10)
+	local zoom
+	local function lens(level) -- 1 בלי זום, nil סוגר את המצלמה
+		shell.BackgroundTransparency = level and 1 or 0
+		wall.Visible, bezel.Visible = level == nil, level ~= nil
+		local camera = workspace.CurrentCamera
+		if camera and (level or zoom) then
+			camera.FieldOfView = level and math.deg(2 * math.atan(math.tan(math.rad(35)) / level)) or 70
+		end
+		zoom = level
+	end
+	-- בהירות: שכבה כהה מעל המסך. אפשר לשנות במרכז השליטה
+	local dim = box(shell, 10, 10, SW, SH, hex(0x000000), 37)
+	dim.Name, dim.BackgroundTransparency, dim.ZIndex = "Dim", 1, 8
+	local bright, quiet = 1, false
 
 	local function show(draw, dark)
 		clear(content)
+		if zoom then
+			lens()
+		end
 		current = draw
 		openChat = nil
 		local ink = dark and INK or WHITE
-		clock.TextColor3, signal.TextColor3, homeLine.BackgroundColor3 = ink, ink, ink
+		clock.TextColor3, homeLine.BackgroundColor3, cellEdge.Color = ink, ink, ink
+		for i, sign in signs do
+			sign[i == 5 and "TextColor3" or "BackgroundColor3"] = ink
+		end
 		draw()
 	end
 
@@ -482,23 +549,83 @@ return function(kit)
 	local function weatherApp()
 		local raining = workspace:GetAttribute("Rain") == true
 		local sheet = page("מזג אוויר", raining and hex(0x4d6478) or hex(0x3b93d6))
-		text(sheet, 20, 120, SW - 40, 30, "אילת", 24, WHITE, "Center")
+		text(sheet, 20, 80, SW - 40, 30, "אילת", 24, WHITE, "Center")
 		style.paint(sheet, raining and 0x2d3f57 or 0x1f6fd0, raining and 0x7d93a6 or 0xffc27a, 80)
-		style.emoji(sheet, SW / 2 - 47, 152, 72, raining and "🌧️" or "☀️", raining and "float" or "spin")
-		text(sheet, 20, 256, SW - 40, 60, raining and "19°" or "34°", 54, WHITE, "Center")
-		text(sheet, 20, 320, SW - 40, 30, raining and "גשום, כדאי לנהוג לאט" or "שמשי וחם", 17, WHITE, "Center", true)
-		text(sheet, 20, 360, SW - 40, 26, "טמפרטורת הים 24°", 15, WHITE, "Center", true)
+		style.emoji(sheet, SW / 2 - 34, 108, 52, raining and "🌧️" or "☀️", raining and "float" or "spin")
+		local base = raining and 19 or 34
+		text(sheet, 20, 176, SW - 40, 58, base .. "°", 56, WHITE, "Center")
+		text(sheet, 20, 234, SW - 40, 22, (raining and "גשום, כדאי לנהוג לאט" or "שמשי וחם") .. "  ·  הים 24°", 14, WHITE, "Center", true)
+		local function pane(y, h)
+			local p = box(sheet, 14, y, SW - 28, h, WHITE, 18)
+			p.BackgroundTransparency = 0.82
+			style.edge(p, 0xffffff, 1, 0.65)
+			return p
+		end
+		local hours = pane(268, 84)
+		local hour = tonumber(os.date("%H")) or 12
+		for i = 0, 4 do -- השעות הקרובות. בלילה קר יותר
+			local at = (hour + i) % 24
+			local night = at < 6 or at >= 19
+			local x = SW - 28 - 48 - i * 48
+			text(hours, x, 7, 46, 16, i == 0 and "עכשיו" or string.format("%02d:00", at), 11, WHITE, "Center", true)
+			style.emoji(hours, x + 11, 25, 19, raining and "🌧️" or night and "🌙" or "☀️", "float")
+			text(hours, x, 57, 46, 20, base - i - (night and 6 or 0) .. "°", 15, WHITE, "Center")
+		end
+		local week = pane(360, 160)
+		local names, today = { "ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת" }, tonumber(os.date("%w")) or 0
+		for i = 0, 4 do
+			local y, low, high = 6 + i * 30, 21 + (today + i) % 3, 32 + (today + i * 2) % 5
+			text(week, 158, y, 74, 28, i == 0 and "היום" or names[(today + i) % 7 + 1], 14, WHITE)
+			style.emoji(week, 134, y + 4, 15, "☀️", "spin")
+			text(week, 102, y, 30, 28, low .. "°", 13, WHITE, "Center", true)
+			local track = box(week, 42, y + 12, 58, 5, hex(0x0c0d10), 3)
+			track.BackgroundTransparency = 0.7
+			style.paint(box(track, 6, 0, (high - 24) * 4, 5, WHITE, 3), 0xff6a3c, 0xffd35c, 0)
+			text(week, 8, y, 32, 28, high .. "°", 13, WHITE, "Center")
+		end
 	end
 
 	local function cameraApp()
-		local sheet = page("מצלמה", hex(0x0c0d10))
+		lens(1)
+		local sheet = make("Frame", { Name = "Page", Parent = content, Size = UDim2.fromOffset(SW, SH), BackgroundTransparency = 1 })
+		local DARK = hex(0x0c0d10)
+		for _, y in { 0, 412 } do -- פס שחור למעלה ולמטה, ובאמצע רואים את המשחק
+			box(sheet, 0, y, SW, y == 0 and 84 or SH - 412, DARK, 37)
+			box(sheet, 0, y == 0 and 42 or y, SW, 42, DARK)
+		end
+		tap(sheet, 14, 44, 40, 34, "‹", 30, WHITE, nil, 0, function()
+			home()
+		end)
+		text(sheet, 60, 46, SW - 120, 30, "מצלמה", 17, hex(0xffd35c), "Center")
+		for i = 1, 2 do -- קווי עזר
+			box(sheet, SW * i / 3, 84, 1, 328, WHITE).BackgroundTransparency = 0.65
+			box(sheet, 0, 84 + 328 * i / 3, SW, 1, WHITE).BackgroundTransparency = 0.65
+		end
+		local focus = box(sheet, SW / 2 - 30, 218, 60, 60, WHITE, 8)
+		focus.BackgroundTransparency = 1
+		style.edge(focus, 0xffd35c, 1.5, 0.2)
+		local levels = {}
+		local function pickZoom(level)
+			lens(level)
+			for value, b in levels do
+				b.TextColor3 = value == level and hex(0xffd35c) or WHITE
+				b.BackgroundTransparency = value == level and 0.25 or 0.55
+			end
+		end
+		for i, level in { 0.5, 1, 2, 5 } do
+			levels[level] = tap(sheet, 53 + (i - 1) * 42, 372, 34, 32, level .. "x", 12, WHITE, DARK, 16, function()
+				pickZoom(level)
+			end)
+			levels[level].Name = "Zoom_" .. level
+		end
+		pickZoom(1)
 		local preview = make("ImageLabel", {
-			Parent = sheet, Position = UDim2.fromOffset(16, 92), Size = UDim2.fromOffset(SW - 32, 300),
-			BackgroundColor3 = hex(0x1d2026), BorderSizePixel = 0, Image = "", ScaleType = Enum.ScaleType.Crop,
-		}, { corner(16) })
-		local hint = text(preview, 10, 130, SW - 52, 40, "מכוונים את המבט ולוחצים על הכפתור", 14, GREY, "Center", true)
+			Name = "Shot", Parent = sheet, Position = UDim2.fromOffset(24, 440), Size = UDim2.fromOffset(52, 52),
+			BackgroundColor3 = hex(0x23262d), BorderSizePixel = 0, Image = "", ScaleType = Enum.ScaleType.Crop,
+		}, { corner(12) })
+		style.edge(preview, 0xffffff, 1, 0.6)
 		local shot
-		local save = tap(sheet, 60, 402, SW - 120, 34, "לשמור לגלריה", 14, WHITE, BLUE, 17, function()
+		local save = tap(sheet, SW - 88, 448, 72, 36, "לשמור", 14, WHITE, BLUE, 18, function()
 			if shot then
 				pcall(function()
 					game:GetService("CaptureService"):PromptSaveCapturesToGallery({ shot }, function() end)
@@ -507,7 +634,7 @@ return function(kit)
 		end)
 		save.Visible = false
 		local busy = false
-		local shutter = tap(sheet, SW / 2 - 30, 446, 60, 60, "", 1, WHITE, WHITE, 30, function()
+		local shutter = tap(sheet, SW / 2 - 29, 437, 58, 58, "", 1, WHITE, WHITE, 29, function()
 			if busy then
 				return
 			end
@@ -519,7 +646,7 @@ return function(kit)
 					kit.gui.Enabled = true
 					busy = false
 					if preview.Parent then
-						shot, preview.Image, hint.Visible, save.Visible = id, id, false, true
+						shot, preview.Image, save.Visible = id, id, true
 					end
 				end)
 			end)
@@ -529,7 +656,11 @@ return function(kit)
 			task.wait(ok and 3 or 0)
 			kit.gui.Enabled, busy = true, false -- גם אם הצילום נתקע, הממשק חוזר
 		end)
-		make("UIStroke", { Parent = shutter, Color = GREY, Thickness = 4, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+		shutter.Name = "Shutter"
+		local ring = box(sheet, SW / 2 - 35, 431, 70, 70, WHITE, 35)
+		ring.BackgroundTransparency = 1
+		style.edge(ring, 0xffffff, 3)
+		text(sheet, 20, 506, SW - 40, 18, "מה שרואים במסגרת זה מה שמצלמים", 11, GREY, "Center", true)
 	end
 
 	local function settingsApp()
@@ -676,9 +807,14 @@ return function(kit)
 		b.Name = "App_" .. info[1]
 		local on = info[5] == "torch" and torchOn
 		style.paint(b, on and 0xffe27a or info[3], on and 0xf5a623 or info[4], 60)
-		style.edge(b, 0xffffff, 1, 0.6)
-		local gloss = box(b, 4, 3, 46, 20, WHITE, 12)
-		gloss.BackgroundTransparency = 0.82
+		make("UIGradient", { Parent = style.edge(b, 0xffffff, 1.2, 0.2), Rotation = 60, Transparency = NumberSequence.new({ -- ברק על השפה
+			NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.45, 0.9), NumberSequenceKeypoint.new(1, 0.4),
+		}) })
+		local shine = box(b, 0, 0, 54, 54, WHITE, 16)
+		shine.BackgroundTransparency = 0.6
+		make("UIGradient", { Parent = shine, Rotation = 90, Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(0.55, 1), NumberSequenceKeypoint.new(1, 1),
+		}) })
 		style.emoji(b, 9, 9, 28, info[2], info[6])
 		if label then
 			text(parent, x - 8, y + 56, 70, 16, info[1], 11, WHITE, "Center", true)
@@ -690,9 +826,11 @@ return function(kit)
 	end
 
 	local function glass(parent, x, y, w, h, radius) -- לוח זכוכית שקוף
-		local pane = box(parent, x, y, w, h, hex(0x0c0d10), radius)
-		pane.BackgroundTransparency = 0.6
-		style.edge(pane, 0xffffff, 1, 0.75)
+		local pane = box(parent, x, y, w, h, hex(0x10131c), radius)
+		pane.BackgroundTransparency = 0.58
+		make("UIGradient", { Parent = style.edge(pane, 0xffffff, 1.2, 0.15), Rotation = 55, Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.88), NumberSequenceKeypoint.new(1, 0.35),
+		}) })
 		return pane
 	end
 	local function homeScreen()
@@ -720,16 +858,18 @@ return function(kit)
 	end
 
 	local function lockScreen()
-		style.emoji(content, SW / 2 - 14, 54, 22, "🔒", "ring")
-		text(content, 0, 88, SW, 26, os.date("%d/%m/%Y"), 17, WHITE, "Center", true)
-		text(content, 0, 110, SW, 88, os.date("%H:%M"), 76, WHITE, "Center").Name = "Time"
-		local pane = glass(content, 14, 212, SW - 28, 54, 18)
+		style.emoji(content, SW / 2 - 12, 42, 18, "🔒", "ring")
+		local days, months = { "ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת" },
+			{ "ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר" }
+		text(content, 0, 70, SW, 24, "יום " .. days[(tonumber(os.date("%w")) or 0) + 1] .. ", " .. (tonumber(os.date("%d")) or 1) .. " ב" .. months[tonumber(os.date("%m")) or 1], 17, WHITE, "Center")
+		text(content, 0, 92, SW, 96, os.date("%H:%M"), 78, WHITE, "Center").Name = "Time"
+		local pane = glass(content, 14, 198, SW - 28, 50, 18)
 		local raining = workspace:GetAttribute("Rain") == true
-		style.emoji(pane, 200, 9, 26, raining and "🌧️" or "☀️", raining and "float" or "spin")
-		text(pane, 12, 0, 184, 54, (raining and "19° גשם" or "34° שמש") .. "  ·  " .. money(player:GetAttribute("Money") or 0), 15, WHITE)
+		style.emoji(pane, 200, 8, 25, raining and "🌧️" or "☀️", raining and "float" or "spin")
+		text(pane, 12, 0, 184, 50, (raining and "19° גשם" or "34° שמש") .. "  ·  " .. money(player:GetAttribute("Money") or 0), 15, WHITE)
 		if unread > 0 then
 			local last = data.inbox[#data.inbox]
-			local card = box(content, 14, 276, SW - 28, 62, WHITE, 18)
+			local card = box(content, 14, 258, SW - 28, 62, WHITE, 18)
 			card.BackgroundTransparency = 0.15
 			text(card, 12, 8, SW - 52, 22, last and last.name or "הודעות", 15, INK)
 			text(card, 12, 31, SW - 52, 20, last and last.text or "", 13, INK, "Right", true)
@@ -756,8 +896,59 @@ return function(kit)
 		end
 	end
 
+	local function controls() -- מרכז השליטה: נוגעים בפינה עם הסוללה
+		text(content, 20, 52, SW - 40, 30, "מרכז השליטה", 20, WHITE)
+		text(content, 20, 52, 90, 30, battery() .. "%", 15, WHITE, "Left", true)
+		local function toggle(i, name, glyph, label, on, color, act)
+			local x, y = 14 + (i - 1) % 2 * 125, 92 + (i - 1) // 2 * 82
+			local pane = glass(content, x, y, 117, 72, 24)
+			local dot = box(pane, 72, 17, 38, 38, on and hex(color) or hex(0x4a5060), 19)
+			style.emoji(dot, 7, 7, 19, glyph, "wiggle")
+			text(pane, 6, 16, 62, 20, label, 13, WHITE)
+			text(pane, 6, 36, 62, 18, on and "פועל" or "כבוי", 11, hex(0xd7dbe4), "Right", true)
+			tap(pane, 0, 0, 117, 72, "", 1, WHITE, nil, 24, function()
+				act()
+				if current == controls then
+					show(controls, false)
+				end
+			end).Name = "Control_" .. name
+		end
+		toggle(1, "quiet", "🌙", "שקט", quiet, 0x7b5cff, function()
+			quiet = not quiet
+		end)
+		toggle(2, "torch", "🔦", "פנס", torchOn, 0xf5a623, flip)
+		local pane = glass(content, 14, 176, SW - 28, 86, 24)
+		text(pane, 14, 8, SW - 56, 22, "בהירות", 14, WHITE)
+		style.emoji(pane, 12, 8, 17, "☀️", "spin")
+		for i = 1, 5 do
+			local value = 0.2 + i * 0.16
+			local b = tap(pane, 12 + (i - 1) * 44, 40, 40, 32, "", 1, WHITE, bright >= value - 0.01 and WHITE or hex(0x4a5060), 10, function()
+				bright = value
+				dim.BackgroundTransparency = 0.25 + bright * 0.75
+				show(controls, false)
+			end)
+			b.Name = "Bright_" .. i
+		end
+		for i, item in { { "📷", cameraApp }, { "🧮", calcApp }, { "⏱️", watchApp }, { "⚙️", settingsApp } } do
+			local pane2 = glass(content, 14 + (i - 1) * 62, 274, 56, 56, 28)
+			style.emoji(pane2, 12, 12, 24, item[1], "bounce")
+			tap(pane2, 0, 0, 56, 56, "", 1, WHITE, nil, 28, function()
+				locked = false
+				show(item[2], item[2] == settingsApp)
+			end)
+		end
+		text(content, 0, SH - 74, SW, 24, "הקו למטה חוזר לבית", 13, WHITE, "Center", true)
+	end
+	make("TextButton", {
+		Name = "Controls", Parent = bar, Position = UDim2.fromOffset(178, 0), Size = UDim2.fromOffset(92, 38), BackgroundTransparency = 1, Text = "", ZIndex = 5,
+	}).Activated:Connect(function()
+		show(controls, false)
+	end)
+
 	homeBar.Activated:Connect(function()
-		if locked or current == homeScreen then
+		if current == controls and locked then
+			show(lockScreen, false)
+		elseif locked or current == homeScreen then
 			phone.close()
 		else
 			home()
@@ -845,7 +1036,7 @@ return function(kit)
 			phone.badge()
 			if shell.Visible then
 				announce("💬", entry.name .. "\n" .. entry.text)
-			else
+			elseif not quiet then
 				toast("💬 " .. entry.name .. ": " .. entry.text)
 			end
 		end
@@ -854,6 +1045,11 @@ return function(kit)
 		end
 	end
 
+	shell:GetPropertyChangedSignal("Visible"):Connect(function() -- סגירה תמיד מחזירה את המבט הרגיל
+		if not shell.Visible and zoom then
+			lens()
+		end
+	end)
 	player:GetAttributeChangedSignal("Money"):Connect(function()
 		if shell.Visible and (current == homeScreen or current == bankApp) then
 			show(current, current == bankApp)
@@ -869,6 +1065,7 @@ return function(kit)
 		since = 0
 		if shell.Visible then
 			clock.Text = os.date("%H:%M")
+			charge.Size = UDim2.fromOffset(20 * battery() / 100, 8)
 			local now = content:FindFirstChild("Time")
 			if now then
 				now.Text = clock.Text

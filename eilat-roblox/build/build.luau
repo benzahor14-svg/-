@@ -5,6 +5,7 @@ local roblox = require("@lune/roblox")
 local B = require("./parts")
 local buildMap = require("./map")
 local Instance, Enum, Color3, Vector3, CFrame = roblox.Instance, roblox.Enum, roblox.Color3, roblox.Vector3, roblox.CFrame
+local UDim, UDim2, ColorSequence, ColorSequenceKeypoint = roblox.UDim, roblox.UDim2, roblox.ColorSequence, roblox.ColorSequenceKeypoint
 
 local game = Instance.new("DataModel")
 local function service(name)
@@ -102,8 +103,9 @@ for id in B.vehicles do
 	B.vehicleDetails(details, id, B.driveVehicle(vehicles, id))
 end
 local helmet = B.helmet(serverStorage)
-local uniform = B.uniform(serverStorage)
-require("./wear").build(serverStorage)
+local Suit = require("./suit")
+local uniform, outfits = Suit.police(serverStorage), Suit.build(storage)
+local wear = require("./wear").build(serverStorage)
 local tools = B.folder(serverStorage, "Tools")
 local C, V = CFrame.new, Vector3.new
 for id in B.weapons do
@@ -124,23 +126,76 @@ end
 cardTool("IdCard", "תעודת זהות", "id", 0x14788c)
 cardTool("License", "רישיון נהיגה", "license", 0xe0683c)
 local phone = B.tool(tools, "Phone", "phone", function(add)
-	-- המסך פונה לשחקן (+Z), המצלמות החוצה (-Z)
-	local body, frame, glass = 0x2f3b45, 0x8f9aa3, 0x101216
-	add("Handle", V(0.7, 1.46, 0.09), C(0, 0.35, 0), body)
-	for _, s in { -1, 1 } do
-		add("Side", V(1.4, 0.1, 0.1), C(s * 0.35, 0.35, 0) * CFrame.Angles(0, 0, math.pi / 2), frame, Enum.Material.Metal, "Cylinder")
-		add("Edge", V(0.7, 0.1, 0.1), C(0, 0.35 + s * 0.71, 0), frame, Enum.Material.Metal, "Cylinder")
+	-- המסך פונה לשחקן (+Z), המצלמות החוצה (-Z). מסגרת טיטניום, גב זכוכית ובליטת מצלמות
+	local metal, back, dark = 0xb9b2a8, 0x23415c, 0x07080b
+	local Metal, Glass, turn, up = Enum.Material.Metal, Enum.Material.Glass, CFrame.Angles(0, math.pi / 2, 0), CFrame.Angles(0, 0, math.pi / 2)
+	local function slab(name, w, h, t, r, at, color, material) -- לוח עם פינות עגולות
+		add(name, V(w - 2 * r, h, t), at, color, material)
+		add(name, V(w, h - 2 * r, t), at, color, material)
+		for _, x in { -1, 1 } do
+			for _, y in { -1, 1 } do
+				add(name, V(t, 2 * r, 2 * r), at * C(x * (w / 2 - r), y * (h / 2 - r), 0) * turn, color, material, "Cylinder")
+			end
+		end
 	end
-	add("Glass", V(0.68, 1.4, 0.02), C(0, 0.35, 0.045), glass, Enum.Material.Glass)
-	add("Screen", V(0.62, 1.34, 0.02), C(0, 0.35, 0.052), 0x2fb3c9, Enum.Material.Neon)
-	add("Pill", V(0.16, 0.05, 0.02), C(0, 0.93, 0.06), glass)
-	add("CameraBar", V(0.6, 0.3, 0.05), C(0, 0.84, -0.06), 0x3a4854)
+	local mid = C(0, 0.35, 0)
+	slab("Handle", 0.78, 1.6, 0.075, 0.13, mid, metal, Metal)
+	slab("Back", 0.74, 1.56, 0.02, 0.115, mid * C(0, 0, -0.036), back, Glass)
+	slab("Glass", 0.75, 1.57, 0.02, 0.12, mid * C(0, 0, 0.034), dark, Enum.Material.SmoothPlastic)
+	add("Screen", V(0.7, 1.52, 0.012), mid * C(0, 0, 0.042), dark, Enum.Material.SmoothPlastic)
+	-- מדף מצלמות לכל הרוחב, שלוש עדשות, פלאש וחיישן
+	slab("Camera", 0.7, 0.46, 0.05, 0.12, mid * C(0, 0.51, -0.06), 0x2b4d6b, Metal)
+	for _, at in { { 0.2, 0.62 }, { 0.2, 0.4 }, { 0.0, 0.51 } } do
+		add("LensRing", V(0.05, 0.19, 0.19), mid * C(at[1], at[2], -0.095) * turn, 0xd8d1c7, Metal, "Cylinder")
+		add("LensBody", V(0.055, 0.165, 0.165), mid * C(at[1], at[2], -0.096) * turn, dark, nil, "Cylinder")
+		add("Lens", V(0.057, 0.1, 0.1), mid * C(at[1], at[2], -0.097) * turn, 0x1c2f66, Glass, "Cylinder")
+		add("LensDot", V(0.059, 0.026, 0.026), mid * C(at[1] - 0.02, at[2] + 0.022, -0.097) * turn, 0xa9c8ff, Enum.Material.Neon, "Cylinder")
+	end
+	add("Flash", V(0.02, 0.075, 0.075), mid * C(-0.22, 0.62, -0.086) * turn, 0xfff2cf, Enum.Material.Neon, "Cylinder")
+	add("Sensor", V(0.02, 0.07, 0.07), mid * C(-0.22, 0.4, -0.086) * turn, dark, nil, "Cylinder")
+	-- סמל מקורי: שמש וגל
+	add("Logo", V(0.012, 0.13, 0.13), mid * C(0, -0.08, -0.043) * turn, 0xd8d1c7, Metal, "Cylinder")
 	for i = -1, 1 do
-		add("LensRing", V(0.05, 0.19, 0.19), C(i * 0.18, 0.84, -0.1) * CFrame.Angles(0, math.pi / 2, 0), frame, Enum.Material.Metal, "Cylinder")
-		add("Lens", V(0.05, 0.14, 0.14), C(i * 0.18, 0.84, -0.11) * CFrame.Angles(0, math.pi / 2, 0), glass, Enum.Material.Glass, "Cylinder")
+		add("Logo", V(0.09, 0.022, 0.012), mid * C(i * 0.075, -0.19, -0.043) * CFrame.Angles(0, 0, i % 2 == 0 and 0.3 or -0.3), 0xd8d1c7, Metal)
+	end
+	for _, key in { { -0.395, 0.5, 0.09 }, { -0.395, 0.33, 0.16 }, { -0.395, 0.13, 0.16 }, { 0.395, 0.28, 0.24 } } do
+		add("Key", V(key[3], 0.03, 0.03), mid * C(key[1], key[2], 0) * up, 0x9c958b, Metal, "Cylinder")
+	end
+	for i = -2, 2 do -- רמקול ושקע טעינה למטה
+		add("Port", V(i == 0 and 0.12 or 0.03, 0.01, 0.026), mid * C(i * 0.09 + (i == 0 and 0 or math.sign(i) * 0.03), -0.8, 0), dark)
 	end
 end)
 phone:SetAttribute("Title", "טלפון")
+do -- מסך הבית נראה גם על המכשיר עצמו, לכל השחקנים
+	local face = Instance.new("SurfaceGui")
+	face.Name, face.Face, face.LightInfluence = "Face", Enum.NormalId.Back, 0
+	face.SizingMode, face.PixelsPerStud = Enum.SurfaceGuiSizingMode.PixelsPerStud, 200
+	face.Parent = phone.Screen
+	local function frame(x, y, w, h, color, radius, parent)
+		local f = Instance.new("Frame")
+		f.Position, f.Size, f.BackgroundColor3, f.BorderSizePixel = UDim2.fromOffset(x, y), UDim2.fromOffset(w, h), B.rgb(color), 0
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, radius)
+		corner.Parent = f
+		f.Parent = parent or face
+		return f
+	end
+	local wall = frame(0, 0, 140, 304, 0xffffff, 20)
+	local blend = Instance.new("UIGradient")
+	blend.Rotation = 90
+	blend.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, B.rgb(0x12688f)), ColorSequenceKeypoint.new(0.55, B.rgb(0xe2577a)), ColorSequenceKeypoint.new(1, B.rgb(0xffb25c)) })
+	blend.Parent = wall
+	frame(50, 7, 40, 12, 0x000000, 6)
+	frame(8, 28, 59, 46, 0x2b2f45, 11).BackgroundTransparency = 0.45
+	frame(73, 28, 59, 46, 0x2b2f45, 11).BackgroundTransparency = 0.45
+	for i, color in { 0x3cb371, 0x5a7cf0, 0x2b3142, 0xc8304a, 0xf78b4d, 0x2aa3d8, 0xf0862e, 0x8a3cd8, 0x4aa8e6, 0x6b7482, 0x8f98a4, 0x252a36 } do
+		frame(9 + (i - 1) % 4 * 32, 84 + (i - 1) // 4 * 38, 26, 26, color, 8)
+	end
+	frame(7, 258, 126, 38, 0xffffff, 14).BackgroundTransparency = 0.65
+	for i, color in { 0x3cb371, 0x34c26a, 0xf26a4d } do
+		frame(20 + (i - 1) * 38, 264, 26, 26, color, 8)
+	end
+end
 local torch = Instance.new("SpotLight")
 torch.Name, torch.Enabled, torch.Range, torch.Angle, torch.Brightness = "Torch", false, 45, 60, 3
 torch.Face = Enum.NormalId.Front
@@ -225,7 +280,7 @@ if process.args[1] then
 			dump(rigs[name], model, look:GetChildren())
 		end
 	end
-	for id in B.weapons do -- תצוגה מקדימה של הנשקים
+	for _, id in { "bat", "pistol", "rifle", "shotgun", "smg", "sniper", "Phone" } do -- תצוגה מקדימה של הנשקים והטלפון
 		local list = {}
 		for _, p in tools:FindFirstChild(id):GetChildren() do
 			if p:IsA("BasePart") then
@@ -246,16 +301,23 @@ if process.args[1] then
 		})
 	end
 	fs.writeFile(process.args[1] .. ".helmet", serde.encode("json", shell))
-	local suit = {}
-	for _, p in uniform:GetChildren() do
-		local gui = p:FindFirstChildOfClass("SurfaceGui")
-		table.insert(suit, {
-			n = p.Name, s = { p.Size.X, p.Size.Y, p.Size.Z }, c = { p.CFrame:GetComponents() }, k = p.Shape.Name, limb = p:GetAttribute("Limb"),
-			col = { p.Color.R, p.Color.G, p.Color.B }, m = p.Material.Name, text = gui and gui:FindFirstChildOfClass("TextLabel").Text, face = gui and gui.Face.Name,
-		})
+	local looks = { uniform = uniform, o_street = outfits.o_street, o_suit = outfits.o_suit, o_biker = outfits.o_biker, o_astro = outfits.o_astro }
+	for _, model in wear:GetChildren() do
+		looks[model.Name] = model
 	end
-	fs.writeFile(process.args[1] .. ".uniform", serde.encode("json", suit))
-	print("uniform:", #suit)
+	for id, model in looks do
+		local suit = {}
+		for _, p in model:GetChildren() do
+			local gui = p:FindFirstChildOfClass("SurfaceGui")
+			table.insert(suit, {
+				n = p.Name, s = { p.Size.X, p.Size.Y, p.Size.Z }, c = { p.CFrame:GetComponents() }, k = p.Shape.Name, limb = p:GetAttribute("Limb"), t = p.Transparency,
+				col = { p.Color.R, p.Color.G, p.Color.B }, m = p.Material.Name, text = gui and gui:FindFirstChildOfClass("TextLabel").Text, face = gui and gui.Face.Name,
+				tc = gui and "#" .. gui:FindFirstChildOfClass("TextLabel").TextColor3:ToHex(),
+			})
+		end
+		fs.writeFile(process.args[1] .. "." .. id, serde.encode("json", suit))
+		print(id, #suit)
+	end
 	print("parts:", #out)
 end
 print("built Eilat.rbxl")

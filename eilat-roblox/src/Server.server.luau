@@ -447,25 +447,24 @@ local function setHelmet(player, on, model)
 	return true
 end
 
----- מדי משטרה: מחליפים את הבגדים של הדמות, ומחזירים אותם כשמפסיקים להיות שוטר
-local SHIRT, PANTS, BLACK = 0x86aede, 0x1c2a4a, 0x0e0f12
--- { איבר ב-R15, איבר ב-R6, מרכז וגובה החלק בתוך האיבר של R6, צבע הבד (בלי צבע: עור), צבע הגוף }
+---- מדים ודמויות מוכנות: מסתירים את האיברים, מלבישים גוף מצויר במקומם, ומחזירים הכול כשמורידים
+-- { איבר ב-R15, איבר ב-R6, מרכז וגובה החלק בתוך האיבר של R6 }
 local LIMBS = {
 	{ "Head", "Head", 0, 1 },
-	{ "UpperTorso", "Torso", 0.1, 0.8, SHIRT, "TorsoColor3" },
-	{ "LowerTorso", "Torso", -0.4, 0.2, PANTS, "TorsoColor3" },
+	{ "UpperTorso", "Torso", 0.1, 0.8 },
+	{ "LowerTorso", "Torso", -0.4, 0.2 },
 }
 for _, side in { "Left", "Right" } do
 	for _, limb in {
-		{ "UpperArm", " Arm", 0.21, 0.58, SHIRT }, { "LowerArm", " Arm", -0.2, 0.52 }, { "Hand", " Arm", -0.42, 0.15, BLACK },
-		{ "UpperLeg", " Leg", 0.2, 0.6, PANTS }, { "LowerLeg", " Leg", -0.2, 0.6, PANTS }, { "Foot", " Leg", -0.43, 0.15, BLACK },
+		{ "UpperArm", " Arm", 0.21, 0.58 }, { "LowerArm", " Arm", -0.2, 0.52 }, { "Hand", " Arm", -0.42, 0.15 },
+		{ "UpperLeg", " Leg", 0.2, 0.6 }, { "LowerLeg", " Leg", -0.2, 0.6 }, { "Foot", " Leg", -0.43, 0.15 },
 	} do
-		table.insert(LIMBS, { side .. limb[1], side .. limb[2], limb[3], limb[4], limb[5], side .. string.sub(limb[2], 2) .. "Color3" })
+		table.insert(LIMBS, { side .. limb[1], side .. limb[2], limb[3], limb[4] })
 	end
 end
 local LIMB_SIZE = { -- המידות שבהן המדים צוירו (build/parts.luau)
 	Head = Vector3.new(1.2, 1.2, 1.2), UpperTorso = Vector3.new(2, 1.6, 1), LowerTorso = Vector3.new(2, 0.4, 1), UpperArm = Vector3.new(1, 1.17, 1),
-	LowerArm = Vector3.new(1, 1.05, 1), UpperLeg = Vector3.new(1, 1.22, 1), LowerLeg = Vector3.new(1, 1.19, 1), Foot = Vector3.new(1, 0.3, 1),
+	LowerArm = Vector3.new(1, 1.05, 1), Hand = Vector3.new(1, 0.3, 1), UpperLeg = Vector3.new(1, 1.22, 1), LowerLeg = Vector3.new(1, 1.19, 1), Foot = Vector3.new(1, 0.3, 1),
 }
 local civil = setmetatable({}, { __mode = "k" }) -- [character] = { items, looks }
 local KEEP = { "HairAttachment", "FaceFrontAttachment", "FaceCenterAttachment" }
@@ -485,16 +484,14 @@ local function isClothing(item)
 	return true
 end
 
-function wearUniform(character, gear, police)
+-- look: תיקיית החלקים של הגוף, או nil כדי להחזיר את הבגדים
+function wearUniform(character, gear, look)
 	local own = civil[character]
-	if not police then
+	if not look then
 		if own then
 			civil[character] = nil
-			for part, look in own.looks do
-				part.Color = look.color
-				if look.texture then
-					part.TextureID = look.texture
-				end
+			for part, before in own.hidden do
+				part.Transparency = before
 			end
 			for _, item in own.items do
 				item.Parent = character
@@ -503,7 +500,7 @@ function wearUniform(character, gear, police)
 		return
 	end
 	if not own then
-		own = { items = {}, looks = {} }
+		own = { items = {}, hidden = {} }
 		civil[character] = own
 	end
 	for _, item in character:GetChildren() do
@@ -523,29 +520,35 @@ function wearUniform(character, gear, police)
 				size = Vector3.new(size.X, size.Y * limb[4], size.Z)
 			end
 			spots[limb[1]] = { part = part, size = size, middle = middle }
-			if limb[5] and not (r6 and (limb[1] == "LowerTorso" or string.find(limb[1], "Hand") or string.find(limb[1], "Foot"))) then
-				if not own.looks[part] then
-					own.looks[part] = { color = part.Color, texture = part:IsA("MeshPart") and part.TextureID or nil }
-				end
-				part.Color = rgb(limb[5])
-				if part:IsA("MeshPart") then
-					part.TextureID = ""
-				end
+			if limb[1] ~= "Head" and own.hidden[part] == nil then
+				own.hidden[part] = part.Transparency
+				part.Transparency = 1
 			end
 		end
 	end
-	for _, template in ServerStorage.PoliceUniform:GetChildren() do
+	for _, template in look:GetChildren() do
 		local name = template:GetAttribute("Limb")
 		local spot = spots[name]
 		if spot then
 			local part, offset = template:Clone(), template.CFrame
 			local drawn = LIMB_SIZE[name] or LIMB_SIZE[string.gsub(string.gsub(name, "^Left", ""), "^Right", "")]
 			local grow = spot.size / drawn
+			if template:GetAttribute("Skin") then
+				part.Color = spot.part.Color
+			end
 			if name == "Head" then -- הכובע נשאר עגול
 				local g = math.clamp(math.max(spot.size.X, spot.size.Y, spot.size.Z) / 1.2, 0.8, 1.6)
 				grow = Vector3.new(g, g, g)
 			end
-			part.Size *= Vector3.new((offset.RightVector * grow).Magnitude, (offset.UpVector * grow).Magnitude, (offset.LookVector * grow).Magnitude)
+			local x, y, z = (offset.RightVector * grow).Magnitude, (offset.UpVector * grow).Magnitude, (offset.LookVector * grow).Magnitude
+			if part.Shape == Enum.PartType.Cylinder then -- רובלוקס מצייר גליל לפי הצד הקטן, ואז נשאר חור
+				y = math.max(y, z)
+				z = y
+			elseif part.Shape == Enum.PartType.Ball then
+				x = math.max(x, y, z)
+				y, z = x, x
+			end
+			part.Size *= Vector3.new(x, y, z)
 			weldTo(part, spot.part, spot.middle * (offset - offset.Position + offset.Position * grow))
 			part.CanTouch = false
 			part.Parent = gear
@@ -690,8 +693,9 @@ local function dress(player)
 
 	gear.Parent = character
 	takeSkin(character) -- קודם מחזירים את המקור, כדי שהמדים ישמרו את הבגדים האמיתיים
-	wearUniform(character, gear, data.police)
-	if Config.Skins[data.skin] and not data.police then
+	local skin = not data.police and Config.Skins[data.skin] or nil
+	wearUniform(character, gear, data.police and ServerStorage.PoliceUniform or skin and skin.Outfit and ReplicatedStorage.Outfits[data.skin])
+	if skin and not skin.Outfit then
 		putSkin(character, Config.Skins[data.skin])
 	end
 	for _, id in data.worn do
