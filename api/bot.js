@@ -1,0 +1,66 @@
+// The site's own API: list skills, then check, start or stop a bot.
+import { discord } from '../lib/discord.js';
+import { seal } from '../lib/seal.js';
+import { COMMANDS, SKILLS, invitePermissions, registration } from '../lib/skills.js';
+
+const fail = (status, error) => Response.json({ error }, { status });
+const siteOrigin = () => `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+
+export function GET() {
+  const skills = SKILLS.map(({ id, name, about, preview, commands }) => ({ id, name, about, preview, commands: commands.map((c) => c.name) }));
+  return Response.json({ skills }, { headers: { 'Cache-Control': 'public, max-age=300' } });
+}
+
+function describe(app, commands) {
+  const names = commands.map((c) => c.name);
+  const url = app.interactions_endpoint_url ?? '';
+  const running = url.startsWith(`${siteOrigin()}/api/i/`);
+  const skills = SKILLS.filter((s) => s.commands.some((c) => names.includes(c.name))).map((s) => s.id);
+  return {
+    id: app.id,
+    name: app.bot?.username ?? app.name,
+    avatar: app.bot?.avatar ? `https://cdn.discordapp.com/avatars/${app.bot.id}/${app.bot.avatar}.png?size=128` : null,
+    servers: app.approximate_guild_count ?? 0,
+    running,
+    skills: running ? skills : [],
+    // What starting would replace, so the person can decide first.
+    replaces: { endpoint: Boolean(url) && !running, commands: names.filter((n) => !running || !COMMANDS.has(n)) },
+    invite: `https://discord.com/oauth2/authorize?client_id=${app.id}&scope=bot+applications.commands&permissions=${invitePermissions(skills)}`,
+  };
+}
+
+export async function POST(request) {
+  const input = await request.json().catch(() => null);
+  const token = typeof input?.token === 'string' ? input.token.trim().replace(/^Bot\s+/i, '') : '';
+  if (!/^[\w-]{20,40}\.[\w-]{5,10}\.[\w-]{25,60}$/.test(token)) return fail(400, 'זה לא נראה כמו טוקן של בוט. מעתיקים אותו מהעמוד Bot ב־Discord Developer Portal.');
+
+  try {
+    let app = await discord(token, 'GET', '/applications/@me');
+    const path = `/applications/${app.id}/commands`;
+    let commands = await discord(token, 'GET', path);
+    const now = describe(app, commands);
+
+    if (input.action === 'start') {
+      const ids = Array.isArray(input.skills) ? input.skills : [];
+      const wanted = registration(ids);
+      if (!wanted.length) return fail(400, 'צריך לבחור לפחות יכולת אחת.');
+      if ((now.replaces.endpoint || now.replaces.commands.length) && input.replace !== true) return Response.json({ error: 'לבוט הזה כבר יש פקודות. אשרו את ההחלפה כדי להמשיך.', bot: now }, { status: 409 });
+      // Address first: Discord tests it, and if that fails nothing else changed.
+      app = await discord(token, 'PATCH', '/applications/@me', { interactions_endpoint_url: `${siteOrigin()}/api/i/${seal({ publicKey: app.verify_key, token })}` });
+      commands = await discord(token, 'PUT', path, wanted);
+    } else if (input.action === 'stop') {
+      if (!now.running) return fail(409, 'הבוט הזה לא מופעל מהאתר.');
+      const clear = (value) => discord(token, 'PATCH', '/applications/@me', { interactions_endpoint_url: value });
+      app = await clear(null).catch((err) => (err.status === 400 ? clear('') : Promise.reject(err)));
+      commands = await discord(token, 'PUT', path, commands.filter((c) => !COMMANDS.has(c.name)));
+    } else if (input.action !== 'check') {
+      return fail(400, 'פעולה לא מוכרת.');
+    }
+    return Response.json({ bot: describe(app, commands) }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (err) {
+    if (err.status === 401) return fail(401, 'Discord לא מכיר את הטוקן הזה. צרו טוקן חדש עם Reset Token והדביקו אותו כאן.');
+    console.error('bot api', input.action, err.status, err.code, err.message);
+    if (err.status === 429) return fail(429, 'Discord ביקש להאט. נסו שוב בעוד דקה.');
+    return fail(502, `Discord לא השלים את הפעולה: ${err.message}`);
+  }
+}
