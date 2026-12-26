@@ -4,7 +4,7 @@ import { PermissionFlagsBits as P } from 'discord.js';
 export const BOT_NAME = 'Eilat City';
 export const COLOR = 0x1fa2d6;
 // המספר מהקישור של המשחק (roblox.com/games/המספר), למספר השחקנים בפרופיל של הבוט. 0 = עוד לא חובר
-export const GAME = { place: 0 };
+export const GAME = { place: 129441376908769 };
 
 // מהגבוה לנמוך. perms = הרשאות בכל השרת.
 export const ROLES = [
