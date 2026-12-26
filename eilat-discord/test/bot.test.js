@@ -102,6 +102,7 @@ test('גישות', async () => {
   assert.ok(see('welcome', []) && !write('welcome', []) && write('verify', []));
   for (const k of ['general', 'police', 'staffchat', 'vip', 'ticket', 'logs']) assert.ok(!see(k, []), k);
   assert.ok(write('general', ['member']) && !write('announcements', ['member']) && see('announcements', ['member']));
+  assert.ok(!see('leaks', []) && see('leaks', ['member']) && !write('leaks', ['member']) && write('leaks', ['moderator']));
   for (const [k, r] of [['police', 'police'], ['ems', 'ems'], ['vip', 'vip'], ['viproom', 'vip'], ['creators', 'creator']]) {
     assert.ok(write(k, ['member', r]), k);
     assert.ok(!see(k, ['member']), k);

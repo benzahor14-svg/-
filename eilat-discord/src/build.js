@@ -77,6 +77,8 @@ async function buildChannels(guild, saved, report) {
 
 export const embed = (title, text) => new EmbedBuilder().setColor(COLOR).setTitle(title).setDescription(text);
 
+export const leaksPost = () => ({ embeds: [embed('🤫 הדלפות', TEXT.leaks)] });
+
 export const giftPost = () => ({
   embeds: [embed('🎁 קוד מתנה למשחק', TEXT.gift)],
   components: [new ActionRowBuilder().addComponents(
@@ -110,6 +112,7 @@ export async function buildServer(guild) {
       new ButtonBuilder().setCustomId('ticket:open').setLabel('פתיחת טיקט').setEmoji('🎫').setStyle(ButtonStyle.Primary))],
   });
   await post(guild, saved, 'gift', giftPost());
+  await post(guild, saved, 'leaks', leaksPost());
   save();
   const owner = await guild.fetchOwner();
   for (const [member, keys] of [[owner, ['owner', 'member']], [guild.members.me, ['bots']]]) {
