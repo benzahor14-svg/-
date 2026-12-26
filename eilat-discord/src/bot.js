@@ -1,7 +1,7 @@
 import { ApplicationFlags, Client, Events, GatewayIntentBits as I, MessageFlags, REST, Routes } from 'discord.js';
 import fs from 'node:fs';
 import { BOT_NAME } from './config.js';
-import { COMMANDS, endGiveaways, onInteraction, onJoin, onLeave, onMessage, updateStats } from './features.js';
+import { COMMANDS, endGiveaways, onInteraction, onJoin, onMessage, updateStats, verifyWaiting } from './features.js';
 import { data, save } from './store.js';
 
 const env = new URL('../.env', import.meta.url).pathname;
@@ -40,7 +40,6 @@ const safe = (fn) => async (...a) => {
 client.on(Events.InteractionCreate, safe(onInteraction));
 client.on(Events.MessageCreate, safe(onMessage));
 client.on(Events.GuildMemberAdd, safe(onJoin));
-client.on(Events.GuildMemberRemove, safe(onLeave));
 client.on(Events.Error, (e) => console.error(e));
 
 const every = (ms, fn) => {
@@ -60,6 +59,7 @@ client.once(Events.ClientReady, safe(async () => {
   console.log(`${client.user.tag} מחובר ל-${client.guilds.cache.size} שרתים`);
   console.log(`קישור להוספה: https://discord.com/oauth2/authorize?client_id=${client.user.id}&scope=bot+applications.commands&permissions=8`);
   for (const g of client.guilds.cache.values()) await g.members.fetch();
+  for (const g of client.guilds.cache.values()) await safe(verifyWaiting)(g);
   every(15_000, endGiveaways);
   every(600_000, updateStats);
 }));

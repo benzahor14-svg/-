@@ -111,27 +111,43 @@ test('גישות', async () => {
   assert.deepEqual(ROLES.filter((r) => r.perms.includes(P.Administrator)).map((r) => r.key), ['owner']);
 });
 
-test('אימות: בקשה, רק צוות מאשר, מקבל רול ושם', async () => {
+test('אימות: שם אמיתי מאושר לבד, שם לא קיים או רובלוקס למטה לא', async () => {
   const g = fakeGuild();
   await buildServer(g);
   const d = data(g.id);
   const dan = g.member('dan');
+  const verify = (name, lookup, who = dan) => f.verifyMessage(say(g, who, d.channels.verify, name), lookup);
+  const real = async () => ({ id: 1, name: 'Dan_RBX' });
+  const requests = g.channels.cache.get(d.channels.requests);
   const bad = say(g, dan, d.channels.verify, 'שלום לכולם');
   await f.verifyMessage(bad, async () => assert.fail());
   assert.ok(bad.deleted);
-  await f.verifyMessage(say(g, dan, d.channels.verify, 'nobody_x'), async () => null);
-  const requests = g.channels.cache.get(d.channels.requests);
-  assert.equal(requests.sent.length, 0);
-  await f.verifyMessage(say(g, dan, d.channels.verify, 'dan_rbx'), async () => ({ id: 1, name: 'Dan_RBX' }));
-  await f.verifyMessage(say(g, dan, d.channels.verify, 'dan_rbx'), async () => ({ id: 1, name: 'Dan_RBX' }));
-  assert.equal(requests.sent.length, 1);
-  const message = { embeds: [{ title: 't', description: 'd' }] };
-  await f.onInteraction(press(g, dan, 'verify:ok:dan', message));
+  await verify('nobody_x', async () => null);
+  await verify('dan_rbx', async () => undefined);
   assert.ok(!dan.roles.cache.has(d.roles.member));
-  await f.onInteraction(press(g, g.member('mod', { keys: ['moderator'] }), 'verify:ok:dan', message));
+  assert.equal(requests.sent.length, 0);
+  await Promise.all([verify('dan_rbx', real), verify('dan_rbx', real)]);
   assert.ok(dan.roles.cache.has(d.roles.member));
   assert.equal(dan.nick, 'Dan_RBX');
-  assert.equal(dan.dms.length, 1);
+  assert.equal(requests.sent.length, 1);
+  // הבוט בלי הרשאה: הצוות מקבל הודעה
+  const eve = g.member('eve');
+  eve.roles.add = async () => { throw new Error('Missing Permissions'); };
+  await verify('eve_rbx', real, eve);
+  assert.equal(g.channels.cache.get(d.channels.logs).sent.length, 1);
+  assert.equal(requests.sent.length, 1);
+});
+
+test('אימות: מי שכתב כשהבוט היה כבוי מאושר בהפעלה', async () => {
+  const g = fakeGuild();
+  await buildServer(g);
+  const d = data(g.id);
+  const dan = g.member('dan');
+  const bot = say(g, g.members.me, d.channels.verify, 'הסבר');
+  bot.author.bot = true;
+  g.channels.cache.get(d.channels.verify).messages.fetch = async () => new Map([[1, say(g, dan, d.channels.verify, 'dan_rbx')], [2, bot]]);
+  await f.verifyWaiting(g, async () => ({ id: 1, name: 'Dan_RBX' }));
+  assert.ok(dan.roles.cache.has(d.roles.member) && !bot.deleted);
 });
 
 test('טיקט: אחד לאדם, רק הוא והצוות סוגרים, השיחה נשמרת', async () => {

@@ -78,7 +78,7 @@ async function buildChannels(guild, saved, report) {
 export const embed = (title, text) => new EmbedBuilder().setColor(COLOR).setTitle(title).setDescription(text);
 
 // הודעה קבועה בחדר: בהרצה חוזרת עורכים אותה במקום לשלוח עוד אחת
-async function post(guild, saved, key, body) {
+export async function post(guild, saved, key, body) {
   const channel = guild.channels.cache.get(saved.channels[key]);
   const old = saved.posts[key] && await channel.messages.fetch(saved.posts[key]).catch(() => null);
   if (old) return old.edit(body);

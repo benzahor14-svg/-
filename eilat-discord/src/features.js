@@ -157,7 +157,7 @@ export async function robloxUser(name) {
     if (!r.ok) return undefined;
     return (await r.json()).data[0] ?? null; // null = אין משתמש כזה
   } catch {
-    return undefined; // רובלוקס לא ענה, הצוות יבדוק ידנית
+    return undefined; // רובלוקס לא ענה
   }
 }
 
@@ -166,52 +166,45 @@ async function brief(channel, text) {
   setTimeout(() => m.delete().catch(() => {}), 15_000);
 }
 
+// אישור אוטומטי: שם שקיים ברובלוקס מקבל מיד את הרול. לא מוכיח שהחשבון שלו, לכן הצוות מקבל רישום
+const checking = new Set();
 export async function verifyMessage(m, lookup = robloxUser) {
   const saved = data(m.guild.id);
   await m.delete().catch(() => {});
   if (m.member.roles.cache.has(saved.roles.member)) return brief(m.channel, `${m.author} אתה כבר מאומת ✅`);
-  if (saved.pending[m.author.id]) return brief(m.channel, `${m.author} הבקשה שלך כבר מחכה לצוות ⏳`);
+  if (checking.has(m.author.id)) return;
   const name = m.content.trim().replace(/^@/, '');
   if (!/^[A-Za-z0-9_]{3,20}$/.test(name)) return brief(m.channel, `${m.author} זה לא שם משתמש של רובלוקס. כתוב רק את השם, באנגלית.`);
-  saved.pending[m.author.id] = { name };
-  const found = await lookup(name);
-  if (found === null) {
-    delete saved.pending[m.author.id];
-    return brief(m.channel, `${m.author} לא מצאתי ברובלוקס משתמש בשם הזה. בדוק את האיות.`);
-  }
-  if (found) saved.pending[m.author.id].name = found.name;
-  save();
-  const days = Math.floor((Date.now() - m.author.createdTimestamp) / 86_400_000);
+  checking.add(m.author.id);
   try {
-    await room(m.guild, 'requests').send({
-      embeds: [embed('✅ בקשת אימות', `דיסקורד: ${m.author} (${m.author.tag})\nרובלוקס: ${found ? `[${found.name}](https://www.roblox.com/users/${found.id}/profile)` : `**${name}** (לא נבדק מול רובלוקס)`}\nגיל חשבון הדיסקורד: ${days} ימים`)],
-      components: [row(button(`verify:ok:${m.author.id}`, 'אישור', ButtonStyle.Success), button(`verify:no:${m.author.id}`, 'דחייה', ButtonStyle.Danger))],
-    });
-  } catch (e) {
-    delete saved.pending[m.author.id];
-    save();
-    throw e;
+    const found = await lookup(name);
+    if (found === null) return await brief(m.channel, `${m.author} לא מצאתי ברובלוקס משתמש בשם הזה. בדוק את האיות.`);
+    if (!found) return await brief(m.channel, `${m.author} רובלוקס לא עונה כרגע. נסה שוב בעוד דקה.`);
+    try {
+      await m.member.roles.add(saved.roles.member);
+    } catch (e) {
+      await log(m.guild, '⚠️ האימות נכשל', `לא הצלחתי לתת ל-${m.author} את הרול Member: ${e.message}\nצריך לגרור את הרול של הבוט לראש הרשימה.`);
+      return await brief(m.channel, `${m.author} משהו השתבש, הצוות קיבל הודעה.`);
+    }
+    await m.member.setNickname(found.name).catch(() => {}); // אי אפשר לבעל השרת
+    await brief(m.channel, `${m.author} אומתת ✅ ברוך הבא לעיר!`);
+    const days = Math.floor((Date.now() - m.author.createdTimestamp) / 86_400_000);
+    await room(m.guild, 'requests')?.send({
+      embeds: [embed('✅ אומת אוטומטית', `דיסקורד: ${m.author} (${m.author.tag})\nרובלוקס: [${found.name}](https://www.roblox.com/users/${found.id}/profile)\nגיל חשבון הדיסקורד: ${days} ימים`)],
+    }).catch((e) => console.error('requests:', e.message));
+  } finally {
+    checking.delete(m.author.id);
   }
-  await brief(m.channel, `${m.author} הבקשה נשלחה לצוות. חכה לאישור ⏳`);
 }
 
-async function verifyButton(i, answer, userId) {
-  if (!isStaff(i.member)) return i.reply(hidden('רק הצוות יכול לאשר.'));
-  const saved = data(i.guildId);
-  const request = saved.pending[userId];
-  if (!request) return i.update({ components: [] });
-  const member = await i.guild.members.fetch(userId).catch(() => null);
-  let result = '🚪 המשתמש עזב את השרת';
-  if (member && answer === 'ok') {
-    await member.roles.add(saved.roles.member);
-    await member.setNickname(request.name).catch(() => {}); // אי אפשר לבעל השרת
-    result = `✅ אושר על ידי ${i.user}`;
-  } else if (member) result = `❌ נדחה על ידי ${i.user}`;
-  delete saved.pending[userId];
-  save();
-  const old = i.message.embeds[0];
-  await i.update({ embeds: [embed(old.title, `${old.description}\n\n${result}`)], components: [] });
-  await member?.send(answer === 'ok' ? `✅ אושרת ב-${i.guild.name}! תהנה 🎮` : `❌ בקשת האימות שלך ב-${i.guild.name} נדחתה. אפשר לכתוב שוב את שם המשתמש הנכון.`).catch(() => {});
+// מי שכתב את השם שלו כשהבוט היה כבוי
+export async function verifyWaiting(guild, lookup = robloxUser) {
+  const waiting = await room(guild, 'verify')?.messages.fetch({ limit: 100 });
+  for (const m of [...(waiting?.values() ?? [])].reverse()) {
+    if (m.author.bot) continue;
+    m.member ?? await guild.members.fetch(m.author.id).catch(() => null);
+    if (m.member) await verifyMessage(m, lookup);
+  }
 }
 
 ///// טיקטים
@@ -355,17 +348,11 @@ export async function onJoin(member) {
   if (days < SECURITY.newAccountDays) await log(member.guild, '⚠️ חשבון חדש', `${member} (${member.user.tag}) נוצר לפני ${days} ימים.`);
 }
 
-export function onLeave(member) {
-  const saved = data(member.guild.id);
-  if (delete saved.pending[member.id]) save();
-}
-
 export async function onInteraction(i) {
   if (!i.inCachedGuild()) return;
   if (i.isChatInputCommand()) return handlers[i.commandName]?.(i);
   if (!i.isButton()) return;
-  const [kind, action, id] = i.customId.split(':');
-  if (kind === 'verify') return verifyButton(i, action, id);
+  const [kind, action] = i.customId.split(':');
   if (kind === 'ticket') return action === 'open' ? openTicket(i) : closeTicket(i, action === 'sure');
   if (kind === 'giveaway') return joinGiveaway(i);
 }
