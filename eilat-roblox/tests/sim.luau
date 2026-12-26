@@ -397,13 +397,14 @@ for _, name in { "Push", "Effect" } do
 	end)
 end
 
-local sources = { Games = fs.readFile("src/Games.luau"), Play = fs.readFile("src/Play.luau"), Style = fs.readFile("src/Style.luau"), Ride = fs.readFile("src/Ride.luau") }
+local sources = { Games = fs.readFile("src/Games.luau"), Play = fs.readFile("src/Play.luau"), Style = fs.readFile("src/Style.luau"), Ride = fs.readFile("src/Ride.luau"), Skins = fs.readFile("src/Skins.luau") }
 local logoArt, Codes = require("../src/Logo"), require("../src/Codes")
 local bound
 local function environment(over)
 	local game = { JobId = "test", CreatorType = roblox.Enum.CreatorType.User, CreatorId = 1 }
 	function game:GetService(name) return (over and over[name]) or services[name] end
 	function game:BindToClose(f) bound = f end
+	function game:IsLoaded() return true end
 	local env
 	env = {
 		script = { Parent = services.ServerScriptService }, Region3 = { new = function(a, b) return { a = a, b = b } end },
@@ -469,7 +470,7 @@ local function join(id, name)
 	rs._c[3].Name = "Logo"
 	new("ModuleScript").Parent = rs
 	rs._c[4].Name = "Play"
-	for _, name in { "Style", "Ride" } do
+	for _, name in { "Style", "Ride", "Skins" } do
 		local m = new("ModuleScript")
 		m.Name, m.Parent = name, rs
 	end
@@ -745,6 +746,27 @@ do -- הגדרות: קפיצים, הרמת גלגל ומראה
 	set(guest, "motion", 1)
 	advance(1.1)
 end
+do -- רכב שמגיע לאט מהרשת: הגלגל האחרון מאחר
+	local real = vehicle
+	local late = real:Clone()
+	late.Name = real.Name
+	for _, item in late:GetChildren() do if item.Name == "Details" then item:Destroy() end end -- גם של הלקוח השני
+	local last
+	for _, part in late:GetChildren() do if part.Name == "Tire" then last = part end end
+	last.Parent = nil
+	late.Parent = workspace.ActiveVehicles
+	late.Chassis.Position = real.Chassis.Position
+	advance(1)
+	for _ = 1, 60 do services.RunService.RenderStepped:Fire(1 / 60) end
+	check("בלי כל הגלגלים לא נוגעים ברכב", late:FindFirstChild("Details") == nil)
+	last.Parent = late
+	for _ = 1, 120 do services.RunService.RenderStepped:Fire(1 / 60) end
+	local wheel = 0
+	for _, part in late.Details:GetChildren() do if part:GetAttribute("Mount") == last:GetAttribute("Wheel") then wheel += 1 end end
+	check("וכשהם מגיעים, כל חלקי הגלגל שם", wheel > 0 and #late.Details:GetChildren() == #services.ReplicatedStorage.VehicleDetails[real.Name]:GetChildren())
+	late:Destroy()
+	services.RunService.RenderStepped:Fire(1 / 60)
+end
 do -- קסדה
 	local c = guest.Character
 	local function toggle() return shared.Request.OnServerInvoke(guest, "helmet").ok end
@@ -804,6 +826,63 @@ do -- שדרוגים בכסף. הרכב של האורח בחוץ
 	up(guest, "paint", 12)
 	frames(1)
 	check("צבע זהב מתכתי", painted.Material == roblox.Enum.Material.Metal)
+	local spot = vehicle.Chassis.CFrame
+	vehicle.Chassis.CFrame = vehicle.Body.CFrame -- הבדיקות הזיזו רק את השלדה
+	frames(60)
+	services.UserInputService.InputBegan:Fire({ KeyCode = roblox.Enum.KeyCode.U }, false)
+	services.RunService.Heartbeat:Fire(1 / 60)
+	check("U פותח סקינים וסוגר חלונות אחרים", ui(guest, "Skins").Visible and not ui(guest, "Upgrade").Visible)
+	snap(guest, "skins")
+	shared.Request.OnServerInvoke(admin, "giveMoney", { userId = 2, amount = 49000 })
+	had += 49000
+	local rich = guest:GetAttribute("Money")
+	local function look()
+		local out = {}
+		for _, part in vehicle:GetDescendants() do if part:IsA("BasePart") then table.insert(out, tostring(part.Color)) end end
+		return table.concat(out, "|")
+	end
+	ui(guest, "Skin_mosaic").Activated:Fire()
+	frames(2)
+	local many, kinds = {}, 0
+	for _, part in vehicle:GetDescendants() do if part.Name == "Body" and part.Parent ~= vehicle then many[tostring(part.Color)] = true end end
+	for _ in many do kinds += 1 end
+	check("סקין פסיפס צובע חלקים בצבעים שונים", kinds > 1 and guest:GetAttribute("Money") == rich - 4000)
+	advance(1.1)
+	ui(guest, "Skin_mosaic").Activated:Fire()
+	ui(guest, "Skin_mosaic").Activated:Fire()
+	check("סקין שקנית לא עולה שוב", guest:GetAttribute("Money") == rich - 4000 and guest:GetAttribute("Skins") == "mosaic")
+	for n, color in shop.Colors do
+		if color.Skin then
+			advance(1.1)
+			up(guest, "paint", n)
+			frames(1)
+			local a = look()
+			now += 0.4
+			frames(1)
+			check("סקין " .. color.Skin .. (color.Moves and " זז" or " עומד"), (look() ~= a) == (color.Moves == true))
+			had -= color.Price
+		end
+	end
+	advance(1.1)
+	do -- סקין לדמות
+		local c, torso = guest.Character, guest.Character.UpperTorso
+		local before, shirt = torso.Color, new("Shirt")
+		shirt.Parent = c
+		ui(guest, "SkinTab_body").Activated:Fire()
+		snap(guest, "skins_body")
+		ui(guest, "Skin_s_galaxy").Activated:Fire()
+		check("סקין גלקסיה על הדמות", torso.Color ~= before and shirt.Parent == nil and c.HumanoidRootPart:FindFirstChild("SkinSpark") ~= nil and guest:GetAttribute("Skin") == "s_galaxy")
+		ui(guest, "Skin_s_galaxy").Activated:Fire()
+		check("מורידים והבגדים חוזרים", torso.Color == before and shirt.Parent == c and c.HumanoidRootPart:FindFirstChild("SkinSpark") == nil)
+		had -= Config.Skins.s_galaxy.Price
+		check("סקין לא קיים נדחה", not shared.Request.OnServerInvoke(guest, "skin", { id = "x" }).ok and not shared.Request.OnServerInvoke(guest, "skin", nil).ok)
+	end
+	vehicle.Chassis.CFrame = spot
+	frames(60)
+	press(guest, "Status", "קהילה")
+	check("כפתור הקהילה מסביר, בלי קישור", ui(guest, "Community").Visible and not ui(guest, "Skins").Visible)
+	snap(guest, "community")
+	ui(guest, "Community").Visible = false
 	had -= 3 * shop.SpecialPrice
 	advance(1.1)
 	up(guest, "paint", 0)

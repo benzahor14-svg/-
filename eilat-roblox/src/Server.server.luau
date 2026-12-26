@@ -107,7 +107,7 @@ end
 local function newProfile()
 	return {
 		money = Config.StartMoney, vehicles = {}, weapons = {}, police = false, jail = 0,
-		ammo = {}, inbox = {}, log = {}, wallpaper = 1, upgrades = {}, record = {}, settings = {},
+		ammo = {}, inbox = {}, log = {}, wallpaper = 1, upgrades = {}, record = {}, settings = {}, skins = {}, -- skins: סקינים שנקנו, skin: מה על הדמות
 		items = {}, worn = {}, bag = {}, rockets = 0, -- פריטים מהחנות, מה לובשים, ירקות בשק, זיקוקים
 		-- at = המקום והבריאות, car = הרכב שהיה בחוץ
 	}
@@ -291,6 +291,8 @@ local function publish(player)
 	end
 	player:SetAttribute("Items", table.concat(data.items, ","))
 	player:SetAttribute("Worn", table.concat(data.worn, ","))
+	player:SetAttribute("Skins", table.concat(data.skins, ","))
+	player:SetAttribute("Skin", data.skin or "")
 	player:SetAttribute("Rockets", data.rockets)
 	player:SetAttribute("Gift", data.gift == true)
 	player:SetAttribute("GiftCode", data.gift and "" or giftCode(player))
@@ -589,6 +591,71 @@ local function wearItem(character, gear, id, police)
 	end
 end
 
+---- סקין לדמות: צובע את האיברים ומסתיר את הבגדים, ומחזיר הכול כשמורידים
+local skinned = setmetatable({}, { __mode = "k" }) -- [character] = { items, looks, extra }
+local function takeSkin(character)
+	local own = skinned[character]
+	if not own then
+		return
+	end
+	skinned[character] = nil
+	for part, look in own.looks do
+		part.Color, part.Material, part.Reflectance = look.color, look.material, look.shine
+		if look.texture then
+			part.TextureID = look.texture
+		end
+	end
+	for _, item in own.items do
+		item.Parent = character
+	end
+	for _, item in own.extra do
+		item:Destroy()
+	end
+end
+local function putSkin(character, info)
+	local own = { items = {}, looks = {}, extra = {} }
+	skinned[character] = own
+	for _, item in character:GetChildren() do
+		if item:IsA("Shirt") or item:IsA("Pants") or item:IsA("ShirtGraphic") then
+			table.insert(own.items, item)
+			item.Parent = nil
+		end
+	end
+	for _, limb in LIMBS do
+		for n, name in { limb[1], limb[2] } do
+			local part = name ~= "Head" and character:FindFirstChild(name)
+			if part and not own.looks[part] then
+				local mesh = part:IsA("MeshPart")
+				own.looks[part] = { color = part.Color, material = part.Material, shine = part.Reflectance, texture = mesh and part.TextureID or nil }
+				local low = string.find(name, "Lower") or string.find(name, "Hand") or string.find(name, "Foot")
+				local shade = n == 2 and (string.find(name, "Leg") and 2 or 1) or string.find(name, "Foot") and 3 or low and 2 or 1
+				part.Color = rgb(info.Colors[(shade - 1) % #info.Colors + 1])
+				part.Material = Enum.Material[info.Material]
+				part.Reflectance = info.Shine or 0
+				if mesh then
+					part.TextureID = ""
+				end
+			end
+		end
+	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if root and info.Spark then
+		local spark = Instance.new("ParticleEmitter")
+		spark.Name, spark.Texture = "SkinSpark", "rbxasset://textures/particles/sparkles_main.dds"
+		spark.Color, spark.LightEmission, spark.Rate = ColorSequence.new(rgb(info.Spark)), 1, 9
+		spark.Size, spark.Lifetime, spark.Speed = NumberSequence.new(0.28, 0), NumberRange.new(0.6, 1.2), NumberRange.new(0.3, 1.2)
+		spark.SpreadAngle = Vector2.new(180, 180)
+		spark.Parent = root
+		table.insert(own.extra, spark)
+	end
+	if root and info.Light then
+		local light = Instance.new("PointLight")
+		light.Name, light.Color, light.Range, light.Brightness = "SkinLight", rgb(info.Light), 9, 1.4
+		light.Parent = root
+		table.insert(own.extra, light)
+	end
+end
+
 local function dress(player)
 	local character = player.Character
 	local head = character and character:FindFirstChild("Head")
@@ -622,7 +689,11 @@ local function dress(player)
 	tag.Parent = gear
 
 	gear.Parent = character
+	takeSkin(character) -- קודם מחזירים את המקור, כדי שהמדים ישמרו את הבגדים האמיתיים
 	wearUniform(character, gear, data.police)
+	if Config.Skins[data.skin] and not data.police then
+		putSkin(character, Config.Skins[data.skin])
+	end
 	for _, id in data.worn do
 		wearItem(character, gear, id, data.police)
 	end
@@ -1207,7 +1278,7 @@ function actions.upgrade(player, payload)
 		return { ok = false, message = "אי אפשר לשדרג עכשיו" }
 	end
 	local info, owned = Config.Vehicles[id], data.upgrades[id] or {}
-	local value, price, label
+	local value, price, label, skin
 	if kind == "paint" or kind == "glow" then
 		value = payload.color
 		if type(value) ~= "number" or (value ~= 0 and not shop.Colors[value]) or (kind == "glow" and value ~= 0 and shop.Colors[value].NoGlow) then
@@ -1216,8 +1287,10 @@ function actions.upgrade(player, payload)
 		if value == (owned[kind] or 0) then
 			return { ok = false, message = "זה כבר הצבע שלך" }
 		end
-		price = value == 0 and 0 or shop.Colors[value].Special and shop.SpecialPrice or kind == "paint" and shop.PaintPrice or shop.GlowPrice
-		label = kind == "paint" and "צבע" or "תאורה"
+		local color = shop.Colors[value]
+		skin = color and color.Skin
+		price = (value == 0 or skin and table.find(data.skins, skin)) and 0 or skin and color.Price or shop.Colors[value].Special and shop.SpecialPrice or kind == "paint" and shop.PaintPrice or shop.GlowPrice
+		label = skin and "סקין " .. color.Name or kind == "paint" and "צבע" or "תאורה"
 	elseif type(kind) == "string" and table.find(shop.Order, kind) then
 		value = (owned[kind] or 0) + 1
 		if not shop.Levels[value] then
@@ -1233,6 +1306,9 @@ function actions.upgrade(player, payload)
 	end
 	data.money -= price
 	owned[kind] = value
+	if skin and price > 0 then
+		table.insert(data.skins, skin)
+	end
 	data.upgrades[id] = owned
 	if price > 0 then
 		addTo(data.log, { text = info.Name .. ": " .. label, amount = -price, at = os.time() }, 20)
@@ -1695,6 +1771,31 @@ function actions.wear(player, payload)
 		return { ok = false, message = "אי אפשר עכשיו" }
 	end
 	wear(player, id)
+	return { ok = true }
+end
+
+-- סקין לדמות: קונה אם אין, ואם יש שם או מוריד
+function actions.skin(player, payload)
+	local data = profiles[player]
+	local id = type(payload) == "table" and payload.id
+	local info = type(id) == "string" and Config.Skins[id]
+	if not info or not isFree(player) then
+		return { ok = false, message = "אי אפשר עכשיו" }
+	end
+	if not table.find(data.skins, id) then
+		if data.money < info.Price then
+			return { ok = false, message = "חסרים לך ₪" .. (info.Price - data.money) }
+		end
+		data.money -= info.Price
+		table.insert(data.skins, id)
+		addTo(data.log, { text = "סקין " .. info.Name, amount = -info.Price, at = os.time() }, 20)
+		data.skin = id
+	else
+		data.skin = data.skin ~= id and id or nil
+	end
+	dirty[player] = true
+	publish(player)
+	dress(player)
 	return { ok = true }
 end
 

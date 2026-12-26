@@ -2093,6 +2093,7 @@ function B.driveVehicle(parent, id)
 	model:SetAttribute("Space", V(space.X + 1, 4, space.Z + 1))
 	model:SetAttribute("Car", spec.chassis ~= nil)
 	model:SetAttribute("Detail", id)
+	model:SetAttribute("Wheels", wheels) -- הלקוח מחכה שכולם יגיעו לפני שהוא מוסיף פרטים
 	return model
 end
 

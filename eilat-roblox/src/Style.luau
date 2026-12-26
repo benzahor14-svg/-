@@ -113,8 +113,38 @@ return function(kit)
 		TweenService:Create(scale, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	end
 
+	-- הצבע של חלק אחד בסקין. at: המקום ברכב, i: מספר החלק, t: זמן
+	function style.skin(info, at, i, t)
+		local list, kind = info.Palette, info.Skin
+		local function pick(n)
+			return hex(list[math.floor(n) % #list + 1])
+		end
+		local function flow(n) -- מעבר רך בין הצבעים
+			local a = math.floor(n)
+			return pick(a):Lerp(pick(a + 1), n - a)
+		end
+		local luck = math.sin(i * 127.1 + 3.7) * 43758.5 % 1
+		if kind == "camo" then
+			return pick((math.noise(at.X * 0.5 + 7.3, at.Y * 1.1 + 2.1, at.Z * 0.9 + 0.7) + 1) * #list)
+		elseif kind == "check" then
+			return pick(math.floor(at.Y * 2) + math.floor(at.Z * 1.6))
+		elseif kind == "candy" then
+			return pick((at.Y + at.Z) * 1.7)
+		elseif kind == "fire" then -- מקדימה צהוב, ואחורה נשרף לשחור
+			return flow(math.clamp((at.Z + 3.4) * 0.5 + math.sin(t * 7 + i * 1.7) * 0.4 + luck * 0.5, 0, #list - 1.01))
+		elseif kind == "sea" then
+			return flow(at.Z * 0.55 + math.sin(at.Y * 2.2 + t * 1.6) * 0.7 - t * 0.6)
+		elseif kind == "neon" then
+			return flow(at.Z * 0.5 - t * 1.4)
+		elseif kind == "galaxy" then
+			local star = math.sin(t * 2.5 + luck * 40) > 0.94
+			return star and WHITE or flow(at.Z * 0.45 + luck * 1.3 + t * 0.25)
+		end
+		return pick(luck * #list)
+	end
+
 	------------------------------------------------------------ הכפתורים שבצד
-	style.W, style.H, style.STEP = 194, 42, 48
+	style.W, style.H, style.STEP = 194, 38, 43
 	local tiles = {}
 	local function colors(slot)
 		local theme = Config.Themes[player:GetAttribute("Set_theme") or 1] or Config.Themes[1]
@@ -136,11 +166,11 @@ return function(kit)
 			Font = Enum.Font.GothamBold, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Right, Text = "", TextStrokeTransparency = 0.75, TextScaled = false,
 		})
 		local chip = make("TextLabel", {
-			Name = "Key", Parent = b, Position = UDim2.fromOffset(8, 10), Size = UDim2.fromOffset(22, 22), BackgroundColor3 = hex(0x000000), BackgroundTransparency = 0.65, TextColor3 = WHITE,
+			Name = "Key", Parent = b, Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(22, 22), BackgroundColor3 = hex(0x000000), BackgroundTransparency = 0.65, TextColor3 = WHITE,
 			Font = Enum.Font.GothamBold, TextSize = 13, Text = "", BorderSizePixel = 0,
 		}, { make("UICorner", { CornerRadius = UDim.new(0, 7) }) })
 		local plate = make("Frame", {
-			Name = "Plate", Parent = b, Position = UDim2.fromOffset(style.W - 39, 4), Size = UDim2.fromOffset(34, 34), BackgroundColor3 = WHITE, BackgroundTransparency = 0.72, BorderSizePixel = 0,
+			Name = "Plate", Parent = b, Position = UDim2.fromOffset(style.W - 39, 2), Size = UDim2.fromOffset(34, 34), BackgroundColor3 = WHITE, BackgroundTransparency = 0.72, BorderSizePixel = 0,
 		}, { make("UICorner", { CornerRadius = UDim.new(0, 17) }) })
 		local face = style.emoji(plate, 1, 1, 24, glyph, move)
 		face.Size = UDim2.fromOffset(32, 32)
@@ -173,7 +203,7 @@ return function(kit)
 		for i, item in list do
 			item.button.Position = UDim2.fromOffset(0, i * style.STEP)
 		end
-		parent.Size = UDim2.fromOffset(style.W, (#list + 1) * style.STEP - 6)
+		parent.Size = UDim2.fromOffset(style.W, (#list + 1) * style.STEP - 5)
 	end
 	player:GetAttributeChangedSignal("Set_theme"):Connect(function()
 		for _, item in tiles do

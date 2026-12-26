@@ -42,8 +42,8 @@ Config.Settings = {
 }
 -- צבעי הכפתורים שבצד, לפי הסדר ב"צבעי הכפתורים". כל זוג: מאיפה לאיפה הצבע עובר
 Config.Themes = {
-	{ Colors = { { 0x14b8c4, 0x1466b8 }, { 0x7b5cff, 0xc04bff }, { 0xff9a3c, 0xf2426b }, { 0x1fbf83, 0x0f7f8c }, { 0xff5fa2, 0x9a3cff }, { 0x3d6bff, 0x1b2f9e }, { 0xff4b4b, 0xa3102f } } },
-	{ Colors = { { 0x00b8ff, 0x7a00ff }, { 0xff00c8, 0x7a00ff }, { 0xff2f7e, 0xff8a00 }, { 0x00c987, 0x00a2ff }, { 0xb400ff, 0xff0084 }, { 0x2a5bff, 0x00c2ff }, { 0xff0040, 0xff6a00 } } },
+	{ Colors = { { 0x14b8c4, 0x1466b8 }, { 0x7b5cff, 0xc04bff }, { 0xff9a3c, 0xf2426b }, { 0x1fbf83, 0x0f7f8c }, { 0xff5fa2, 0x9a3cff }, { 0xff3f8e, 0x3d4bff }, { 0x5865f2, 0x8a3cff }, { 0x3d6bff, 0x1b2f9e }, { 0xff4b4b, 0xa3102f } } },
+	{ Colors = { { 0x00b8ff, 0x7a00ff }, { 0xff00c8, 0x7a00ff }, { 0xff2f7e, 0xff8a00 }, { 0x00c987, 0x00a2ff }, { 0xb400ff, 0xff0084 }, { 0x2a5bff, 0x00c2ff }, { 0x5865f2, 0xff3fd0 }, { 0x00c2ff, 0x2a5bff }, { 0xff0040, 0xff6a00 } } },
 	{ Colors = { { 0xd9a02a, 0x8f5a12 }, { 0xc98a1e, 0x6e430e } } },
 	{ Colors = { { 0x33405e, 0x141a2b }, { 0x3b3560, 0x171429 } } },
 }
@@ -75,6 +75,15 @@ Config.Upgrades = {
 		{ Name = "טורקיז אילת", Hex = 0x12c2c9, Special = true }, { Name = "ורוד", Hex = 0xff4f9a, Special = true }, { Name = "ליים", Hex = 0x9be12d, Special = true },
 		{ Name = "זהב", Hex = 0xe8b02a, Finish = "metal", Special = true }, { Name = "כרום", Hex = 0xd3dae0, Finish = "metal", Special = true }, { Name = "סגול מתכתי", Hex = 0x7a3cff, Finish = "metal", Special = true },
 		{ Name = "נאון", Hex = 0x39e6ff, Finish = "neon", Special = true }, { Name = "קשת", Hex = 0xff3f8e, Finish = "rainbow", Special = true },
+		-- סקינים: קונים פעם אחת, ושמים על כל הרכבים. הציור עצמו: style.skin ב-Style
+		{ Name = "פסיפס", Icon = "🔺", Hex = 0x7a3cff, Skin = "mosaic", Price = 4000, NoGlow = true, Palette = { 0xff2f4e, 0xff9a1f, 0xffe02e, 0x2fd35a, 0x1fb8ff, 0x3d4bff, 0xa03cff, 0xff4fb8 } },
+		{ Name = "גלקסיה", Icon = "🌌", Hex = 0x4b2fae, Skin = "galaxy", Price = 6000, NoGlow = true, Moves = true, Palette = { 0x0c0a2e, 0x2a1a7a, 0x6a2bd0, 0xc03cf0, 0x1f4bd8 } },
+		{ Name = "להבות", Icon = "🔥", Hex = 0xff5a1f, Skin = "fire", Price = 6000, NoGlow = true, Moves = true, Palette = { 0xffe14a, 0xff9a1f, 0xf2421f, 0x8a0f12, 0x1a0c0e } },
+		{ Name = "ים סוף", Icon = "🌊", Hex = 0x12a5c9, Skin = "sea", Price = 5000, NoGlow = true, Moves = true, Palette = { 0x053b66, 0x0a7fb0, 0x19c8d0, 0xa6f5e4 } },
+		{ Name = "הסוואה מדברית", Icon = "🏜️", Hex = 0xb08d57, Skin = "camo", Price = 3000, NoGlow = true, Palette = { 0xc9a873, 0x8f6d43, 0x5d4a30, 0xe0cfa4 } },
+		{ Name = "מירוץ", Icon = "🏁", Hex = 0x1a1c20, Skin = "check", Price = 3000, NoGlow = true, Palette = { 0xf4f5f7, 0x14161a } },
+		{ Name = "סוכריה", Icon = "🍭", Hex = 0xff8ac8, Skin = "candy", Price = 4000, NoGlow = true, Palette = { 0xff8ac8, 0xffffff, 0x8adfff, 0xffe28a } },
+		{ Name = "נאון זז", Icon = "⚡", Hex = 0x35e0ff, Skin = "neon", Price = 9000, NoGlow = true, Moves = true, Glow = true, Palette = { 0x35e0ff, 0x3d4bff, 0xff3fd0, 0x7a00ff } },
 	},
 }
 
@@ -199,6 +208,18 @@ Config.Items = {
 }
 Config.Jet = { Fuel = 5, Refill = 0.5, Rise = 30, MaxHeight = 90, GlideFall = 9 } -- שניות דלק, מילוי לשנייה על הקרקע, מהירות עלייה, גובה
 
+-- סקינים לדמות. Colors: מתחלפים בין האיברים. Spark: נצנוצים, Light: אור מסביב
+Config.Skins = {
+	s_galaxy = { Name = "גלקסיה", Icon = "🌌", Price = 9000, Material = "Neon", Colors = { 0x3a1fb0, 0x8a2be2, 0xd03cf0 }, Spark = 0xffffff, Light = 0x9a4bff, Order = 1 },
+	s_gold = { Name = "זהב", Icon = "🏆", Price = 12000, Material = "Metal", Shine = 0.35, Colors = { 0xf0b92e, 0xd99a1a }, Spark = 0xffe9a0, Order = 2 },
+	s_ice = { Name = "קרח", Icon = "🧊", Price = 6000, Material = "Ice", Shine = 0.2, Colors = { 0xa6e6ff, 0x6cc4f2 }, Spark = 0xe8fbff, Order = 3 },
+	s_lava = { Name = "לבה", Icon = "🌋", Price = 9000, Material = "CrackedLava", Colors = { 0xff4a12, 0xd12a0a }, Spark = 0xffa52e, Light = 0xff5a1f, Order = 4 },
+	s_shadow = { Name = "צל", Icon = "🥷", Price = 5000, Material = "SmoothPlastic", Colors = { 0x0e0f14, 0x1a1c26 }, Order = 5 },
+	s_neon = { Name = "נאון", Icon = "⚡", Price = 8000, Material = "Neon", Colors = { 0x1fe0ff, 0xff3fae }, Light = 0x35c8ff, Order = 6 },
+	s_toxic = { Name = "רעיל", Icon = "☢️", Price = 7000, Material = "Neon", Colors = { 0x5fe01f, 0x2a7a14 }, Spark = 0xb8ff5a, Light = 0x6cff2e, Order = 7 },
+	s_chrome = { Name = "כרום", Icon = "🤖", Price = 10000, Material = "Metal", Shine = 0.5, Colors = { 0xd3dae0, 0x9aa5b0 }, Order = 8 },
+}
+
 -- אוכל בשוק. Heal: כמה בריאות, Energy: כמה שניות רצים מהר יותר
 Config.Foods = {
 	juice = { Name = "מיץ רימונים", Price = 60, Energy = 60 },
@@ -236,7 +257,7 @@ Config.Tips = {
 		{ When = "noVehicle", Icon = "🛵", Title = "עוד אין לך רכב?", Text = "בחנות הרכבים קונים קורקינט, אופנוע ורכב. בטלפון פותחים מפה ולוחצים על החנות." },
 		{ When = "poor", Icon = "💰", Title = "צריך כסף?", Text = "עושים משלוחים, דגים על המזח, או קוטפים ירקות בחווה ומוכרים בשוק." },
 		{ When = "noItems", Icon = "🚀", Title = "היית כבר במגה אילת?", Text = "ג'טפק, כנפי מלאך, כתר וזיקוקים. החנות עם הנאון, צפונית לקניון." },
-		{ When = "always", Icon = "👥", Title = "יש לנו שרת קהילה", Text = "עדכונים, אירועים והגרלות. הקישור בעמוד המשחק." },
+		{ When = "always", Icon = "👥", Title = "יש לנו שרת קהילה", Text = "עדכונים, הדלפות והגרלות. לוחצים על 💬 בצד ורואים איך נכנסים." },
 	},
 }
 

@@ -95,6 +95,7 @@ workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(functio
 end)
 
 local style = require(ReplicatedStorage:WaitForChild("Style"))({ make = make, hex = hex, player = player, Config = Config })
+local skinShop: any
 local ride: any -- הגדרות והרמת גלגל, נטען למטה
 
 local windows = {} -- כל החלונות, כדי לדעת אם משהו פתוח
@@ -516,11 +517,16 @@ local function refreshUpgrade()
 		local f = row(10 + i, 142)
 		text(f, 130, 8, 288, 26, kind == "paint" and "🎨 צבע · ₪" .. shop.PaintPrice or "💡 תאורה · ₪" .. shop.GlowPrice, 17, INK)
 		text(f, 130, 28, 288, 16, "שורה שנייה: מיוחדים · ₪" .. shop.SpecialPrice, 12, GREY, "Right", true)
+		if kind == "paint" then
+			button(f, 128, 8, 96, 30, "🎨 סקינים", hex(0x7b5cff), function()
+				skinShop.toggle()
+			end).TextSize = 14
+		end
 		button(f, 10, 8, 110, 30, kind == "paint" and "צבע מקורי" or "בלי תאורה", tune[kind] == 0 and SEA or GREY, function()
 			ask("upgrade", { id = id, kind = kind, color = 0 })
 		end).TextSize = 14
 		for n, color in shop.Colors do
-			if kind == "glow" and color.NoGlow then
+			if color.Skin or kind == "glow" and color.NoGlow then
 				continue
 			end
 			local swatch = button(f, 10 + (n - 1) % 8 * 52, 48 + (n - 1) // 8 * 46, 44, 40, tune[kind] == n and "✓" or "", hex(color.Hex), function()
@@ -1200,7 +1206,7 @@ do
 		end
 		police = now
 		if not opener then
-			opener = style.tile(policePanel.status, 7, "🚨", "alarm", "משטרה (K)", policePanel.toggle)
+			opener = style.tile(policePanel.status, 9, "🚨", "alarm", "משטרה (K)", policePanel.toggle)
 			opener.Name = "PoliceButton"
 		end
 		opener.Visible = now
@@ -1225,8 +1231,11 @@ do
 	end
 	win:GetPropertyChangedSignal("Visible"):Connect(function()
 		if win.Visible then
-			cardWindow.Visible, garageWindow.Visible, upgradeWindow.Visible = false, false, false
-			adminPanel.hide()
+			for _, other in windows do
+				if other ~= win and (other.Name == "Admin" or policePanel.PANELS[other.Name]) then
+					other.Visible = false
+				end
+			end
 			phone.close()
 			showCalls()
 			showPeople()
@@ -1273,7 +1282,7 @@ end
 ------------------------------------------------------------------ תצוגה קבועה
 local status = scaled(make("Frame", {
 	Name = "Status", Parent = gui, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.42, 0),
-	Size = UDim2.fromOffset(194, 356), BackgroundTransparency = 1, Visible = false,
+	Size = UDim2.fromOffset(194, 380), BackgroundTransparency = 1, Visible = false,
 }))
 if not UserInputService.TouchEnabled then -- במחשב הצ'אט של רובלוקס יושב למעלה משמאל, אז הכפתורים למטה
 	status.AnchorPoint, status.Position = Vector2.new(0, 1), UDim2.new(0, 14, 1, -14)
@@ -1281,15 +1290,16 @@ end
 policePanel.status = status
 local moneyLabel
 do
-	local purse = frame(status, 0, 0, 194, 42, WHITE, 14)
+	local purse = frame(status, 0, 0, 194, 38, WHITE, 14)
 	style.paint(purse, 0x2b2350, 0x12203f, 15)
 	style.edge(purse, 0xffd35c, 2, 0.15)
-	style.emoji(purse, 156, 5, 26, "💰", "pulse")
-	moneyLabel = text(purse, 8, 0, 142, 42, "", 23, hex(0xffd35c), "Center")
+	style.emoji(purse, 156, 2, 26, "💰", "pulse")
+	moneyLabel = text(purse, 8, 0, 142, 38, "", 23, hex(0xffd35c), "Center")
 end
 style.tile(status, 1, "🛵", "drive", "הרכבים שלי", function()
-	garageWindow.Visible = not garageWindow.Visible
-	upgradeWindow.Visible = false
+	local open = not garageWindow.Visible
+	policePanel.closeAll()
+	garageWindow.Visible = open
 	refreshGarage()
 end)
 local phoneButton = style.tile(status, 2, "📱", "ring", "טלפון (P)", function()
@@ -1362,7 +1372,7 @@ local function refreshStatus()
 	moneyLabel.Text = "₪" .. tostring(player:GetAttribute("Money") or 0)
 	if player:GetAttribute("IsAdmin") and not adminPanel.window then
 		adminPanel.build()
-		style.tile(status, 6, "🛠️", "wiggle", "פאנל ניהול", function()
+		style.tile(status, 8, "🛠️", "wiggle", "פאנל ניהול", function()
 			policePanel.hide()
 			adminPanel.window.Visible = not adminPanel.window.Visible
 		end)
@@ -1410,11 +1420,25 @@ phone = require(ReplicatedStorage:WaitForChild("Phone"))({
 		phoneButton.Text = count > 0 and count .. " הודעות חדשות" or "טלפון (P)"
 	end,
 	onOpen = function()
-		cardWindow.Visible, garageWindow.Visible, upgradeWindow.Visible = false, false, false
-		adminPanel.hide()
-		policePanel.hide()
+		policePanel.closeAll()
 	end,
 })
+
+-- לפני שפותחים חלון סוגרים את האחרים, כדי שלא יעלו זה על זה
+local PANELS = { Card = true, Garage = true, Upgrade = true, Things = true, Settings = true, Skins = true, Community = true }
+policePanel.PANELS = PANELS
+function policePanel.closeAll()
+	for _, win in windows do
+		if PANELS[win.Name] then
+			win.Visible = false
+		end
+	end
+	adminPanel.hide()
+	policePanel.hide()
+	if gui.Phone.Visible then
+		phone.close()
+	end
+end
 
 function policePanel.busy(cardToo) -- משהו גדול פתוח על המסך
 	for _, win in windows do
@@ -1429,12 +1453,12 @@ ride = require(ReplicatedStorage:WaitForChild("Ride"))({
 	busy = policePanel.busy,
 	Config = Config, player = player, gui = gui, make = make, scaled = scaled, hex = hex, ask = ask, toast = toast, corner = corner, style = style,
 	window = window, closeButton = closeButton, text = text, frame = frame, status = status,
-	onOpen = function()
-		cardWindow.Visible, garageWindow.Visible, upgradeWindow.Visible = false, false, false
-		phone.close()
-		adminPanel.hide()
-		policePanel.hide()
-	end,
+	onOpen = policePanel.closeAll,
+})
+
+skinShop = require(ReplicatedStorage:WaitForChild("Skins"))({
+	Config = Config, player = player, make = make, hex = hex, ask = ask, style = style, window = window, closeButton = closeButton, button = button,
+	text = text, frame = frame, clear = clear, status = status, onOpen = policePanel.closeAll,
 })
 
 things = require(ReplicatedStorage:WaitForChild("Play"))({
@@ -1444,12 +1468,7 @@ things = require(ReplicatedStorage:WaitForChild("Play"))({
 	end,
 	Config = Config, player = player, gui = gui, make = make, scaled = scaled, hex = hex, ask = ask, toast = toast, toasts = toasts, corner = corner,
 	window = window, closeButton = closeButton, button = button, text = text, frame = frame, clear = clear, status = status,
-	onOpen = function()
-		cardWindow.Visible, garageWindow.Visible, upgradeWindow.Visible = false, false, false
-		phone.close()
-		adminPanel.hide()
-		policePanel.hide()
-	end,
+	onOpen = policePanel.closeAll,
 })
 
 -- טבלת השחקנים של רובלוקס עולה על חלונות פתוחים, אז מסתירים אותה כל עוד משהו פתוח
@@ -1871,6 +1890,8 @@ UserInputService.InputBegan:Connect(function(input, typing)
 		ask("helmet")
 	elseif not typing and input.KeyCode == Enum.KeyCode.B and status.Visible then
 		things.toggle()
+	elseif not typing and input.KeyCode == Enum.KeyCode.U and status.Visible then
+		skinShop.toggle()
 	elseif not typing and input.KeyCode == Enum.KeyCode.O and status.Visible then
 		ride.toggle()
 	elseif not typing and policePanel.answer and (input.KeyCode == Enum.KeyCode.Y or input.KeyCode == Enum.KeyCode.X) then
@@ -2084,7 +2105,35 @@ do
 		end
 	end
 
+	-- הרכב מגיע מהשרת בחלקים. עד שכל הגלגלים והכיסא כאן לא נוגעים בו, אחרת חלקים הולכים לאיבוד
+	local function arrived(model)
+		local count = 0
+		for _, part in model:GetChildren() do
+			if part.Name == "Tire" then
+				count += 1
+			end
+		end
+		return count == model:GetAttribute("Wheels") and model:FindFirstChild("DriverSeat") ~= nil
+	end
+	local function baseOf(model, look, name)
+		local base = look.bases[name]
+		if not base and type(name) == "string" then
+			base = model:FindFirstChild(name)
+		elseif not base then
+			for _, part in model:GetChildren() do
+				if part.Name == "Tire" and part:GetAttribute("Wheel") == name then
+					base = part
+				end
+			end
+		end
+		look.bases[name] = base
+		return base
+	end
+
 	local function chooseDetailed(eye)
+		if not game:IsLoaded() then
+			return
+		end
 		for model, look in details do
 			if not model.Parent then
 				look.folder:Destroy()
@@ -2097,7 +2146,7 @@ do
 			for _, model in folder and folder:GetChildren() or {} do
 				local at, chassis = model:GetAttribute("At"), model:FindFirstChild("Chassis")
 				local position = at and at.Position or chassis and chassis.Position
-				if position and templates:FindFirstChild(model:GetAttribute("Detail") or "") then
+				if position and templates:FindFirstChild(model:GetAttribute("Detail") or "") and (at or arrived(model)) then
 					local distance = (position - eye).Magnitude
 					if details[model] and details[model].shown then
 						distance *= 0.8 -- מי שכבר מפורט נשאר קצת יותר, כדי שלא יהבהב על הגבול
@@ -2125,17 +2174,8 @@ do
 		for model in wanted do
 			local look = details[model]
 			if not look then
-				local bases = {}
-				for _, name in { "Chassis", "Body", "Steer", "Front", "Rear" } do
-					bases[name] = model:FindFirstChild(name)
-				end
-				for _, part in model:GetChildren() do
-					if part.Name == "Tire" then
-						bases[part:GetAttribute("Wheel")] = part
-					end
-				end
 				look = {
-					folder = make("Folder", { Name = "Details" }), bases = bases, at = model:GetAttribute("At"),
+					folder = make("Folder", { Name = "Details" }), bases = {}, at = model:GetAttribute("At"),
 					parts = templates[model:GetAttribute("Detail")]:GetChildren(), built = 0,
 				}
 				details[model] = look
@@ -2156,21 +2196,23 @@ do
 			end
 			while budget > 0 and look.built < #look.parts do
 				budget -= 1
+				local template = look.parts[look.built + 1]
+				local base = not look.at and baseOf(model, look, template:GetAttribute("Mount"))
+				if not look.at and not base then
+					break -- עוד לא הגיע: מנסים שוב בפריים הבא, והדגם הפשוט נשאר
+				end
 				look.built += 1
-				local part = look.parts[look.built]:Clone()
+				local part = template:Clone()
 				local weld = part:FindFirstChildOfClass("Weld")
-				local base = look.bases[part:GetAttribute("Mount")]
 				if look.at then -- רכב תצוגה: מעוגן במקום
 					part.CFrame = look.at * part.CFrame
 					part.Anchored = true
 					weld:Destroy()
-				elseif base then
+				else
 					part.CFrame = base.CFrame * weld.C0
 					weld.Part0, weld.Part1 = base, part
 				end
-				if look.at or base then
-					part.Parent = look.folder
-				end
+				part.Parent = look.folder
 			end
 			if look.built >= #look.parts then
 				showSimple(model, false)
@@ -2605,10 +2647,15 @@ do
 		end
 		rig.look = info.Text
 		local paint, glow = Config.Upgrades.Colors[info.Tune.paint], Config.Upgrades.Colors[info.Tune.glow]
-		for _, item in rig.painted do
+		for i, item in rig.painted do
 			local finish = paint and paint.Finish
-			item.part.Color = paint and hex(paint.Hex) or item.color
-			item.part.Material = finish == "metal" and Enum.Material.Metal or finish == "neon" and Enum.Material.Neon or item.material
+			if paint and paint.Skin then
+				item.at = item.at or rig.chassis.CFrame:PointToObjectSpace(item.part.Position)
+				item.part.Color = style.skin(paint, item.at, i, 0)
+			else
+				item.part.Color = paint and hex(paint.Hex) or item.color
+			end
+			item.part.Material = finish == "metal" and Enum.Material.Metal or (finish == "neon" or paint and paint.Glow) and Enum.Material.Neon or item.material
 			item.part.Reflectance = finish == "metal" and 0.32 or item.shine
 		end
 		if glow and not rig.glow then
@@ -2625,10 +2672,20 @@ do
 			light.Color = glow and hex(glow.Hex) or WHITE
 		end
 		rig.rainbow = paint and paint.Finish == "rainbow"
+		rig.moving = if paint and paint.Moves then paint else nil
 		rig.glowbow = glow and glow.Finish == "rainbow"
 	end
 	local function rainbow(rig) -- הצבע רץ לאורך הרכב
+		if not (rig.rainbow or rig.glowbow or rig.moving) or os.clock() - (rig.paintedAt or 0) < 0.06 then
+			return -- 16 פעמים בשנייה מספיק לעין, וקל לטלפון
+		end
+		rig.paintedAt = os.clock()
 		local now = os.clock() * 0.12
+		if rig.moving then
+			for i, item in rig.painted do
+				item.part.Color = style.skin(rig.moving, item.at, i, os.clock())
+			end
+		end
 		if rig.rainbow then
 			for i, item in rig.painted do
 				item.part.Color = Color3.fromHSV((now + i * 0.035) % 1, 0.85, 1)
@@ -2646,7 +2703,7 @@ do
 		local seat, info = model:FindFirstChild("DriverSeat"), Config.Vehicles[model.Name] and tuned(model)
 		local steerWeld = steer and steer:FindFirstChildOfClass("Weld")
 		local body, front, rear = model:FindFirstChild("Body"), model:FindFirstChild("Front"), model:FindFirstChild("Rear")
-		if not chassis or not body or not steerWeld or not seat or not info then
+		if not chassis or not body or not steerWeld or not seat or not info or not arrived(model) then
 			return nil
 		end
 		local rig = {
@@ -2778,7 +2835,9 @@ do
 			local slowing = gain < -12
 			rig.gain += (gain - rig.gain) * math.min(dt * 10, 1)
 			dress(rig)
-			rainbow(rig)
+			if (rig.chassis.Position - eye).Magnitude < 130 then
+				rainbow(rig)
+			end
 			updateSounds(rig.sounds, model, rider, speed, rig.gain, rig.info, dt)
 			updateSprings(rig, rider, speed, dt, (rig.chassis.Position - eye).Magnitude < 110)
 			updateEffects(rig, rider, speed, raining)
