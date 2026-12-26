@@ -49,7 +49,9 @@ const every = (ms, fn) => {
   setInterval(run, ms);
 };
 client.once(Events.ClientReady, safe(async () => {
-  await client.application.commands.set(COMMANDS);
+  // כשהאתר bot-er מקבל את הפקודות, הרשימה שלו קובעת
+  if (!app.interactions_endpoint_url) await client.application.commands.set(COMMANDS);
+  process.send?.('ready');
   // שם ותמונה: פעם אחת, כי דיסקורד מגביל כמה פעמים משנים
   const me = data('bot');
   if (!me.profile) {
