@@ -57,6 +57,7 @@ export const CATEGORIES = [
     chat('jobs', '💼・jobs'),
     chat('screenshots', '📸・game-screenshots'),
     chat('creators', '🎥・content-creators', ['creator']),
+    read('creatorinfo', '🎬・become-a-creator'),
   ] },
   { name: '🎮・GAMING', channels: [
     chat('lfp', '🎮・looking-for-players'),
