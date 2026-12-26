@@ -1,7 +1,7 @@
 // Eilat City's own buttons: personal gift codes and tickets.
 // Only this exact bot in this exact server may use them. The site is open to
 // any bot, and the gift key must never work for someone else's.
-import { createHmac } from 'node:crypto';
+import { createDecipheriv, createHash, createHmac } from 'node:crypto';
 import { get, put } from '@vercel/blob';
 
 const APP = '1586097423913324778';
@@ -22,6 +22,23 @@ export function giftCode(key, robloxId) {
   const hash = createHmac('sha256', key).update(`gift:${robloxId}`).digest();
   const out = [...hash.subarray(0, 10)].map((b) => LETTERS[b % 32]).join('');
   return `EILAT-${out.slice(0, 5)}-${out.slice(5)}`;
+}
+
+// The gift key is stored encrypted with this bot's own token, so the value
+// saved on Vercel is useless without it. A new token needs a new value.
+export const lockKey = (token) => createHash('sha256').update(`eilat-code-key:${token}`).digest();
+function giftKey(token) {
+  if (process.env.CODE_KEY) return process.env.CODE_KEY;
+  if (!process.env.CODE_KEY_SEALED) return null;
+  try {
+    const raw = Buffer.from(process.env.CODE_KEY_SEALED, 'base64url');
+    const d = createDecipheriv('aes-256-gcm', lockKey(token), raw.subarray(0, 12), { authTagLength: 16 });
+    d.setAuthTag(raw.subarray(12, 28));
+    return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8');
+  } catch (err) {
+    console.error('gift key cannot be opened', err.message);
+    return null;
+  }
 }
 
 // One small private file per member. The first one written wins, so nobody can
@@ -57,17 +74,18 @@ async function robloxUser(name) {
   }
 }
 
-const codeText = ({ id, name }) => `🎁 הקוד האישי שלך, לחשבון **${name.replaceAll('_', '\\_')}**:\n\`\`\`${giftCode(process.env.CODE_KEY, id)}\`\`\`במשחק: "הדברים שלי" (B), מקלידים את הקוד ומקבלים ₪10,000.\nהקוד עובד רק בחשבון הזה ורק פעם אחת. זה לא החשבון שלך? פתח טיקט.`;
+const codeText = (key, { id, name }) => `🎁 הקוד האישי שלך, לחשבון **${name.replaceAll('_', '\\_')}**:\n\`\`\`${giftCode(key, id)}\`\`\`במשחק: "הדברים שלי" (B), מקלידים את הקוד ומקבלים ₪10,000.\nהקוד עובד רק בחשבון הזה ורק פעם אחת. זה לא החשבון שלך? פתח טיקט.`;
 
 const log = (ctx, title, text) => ctx.api('POST', `/channels/${ids().channels.logs}/messages`, { embeds: [embed(title, text)], allowed_mentions: { parse: [] } })
   .catch((err) => console.error('eilat log', err.status, err.message));
 
 async function gift(ctx, action, { later, whisper }) {
-  if (!process.env.CODE_KEY) return whisper('הקודים עוד לא הופעלו. נסה מאוחר יותר.');
+  const key = giftKey(ctx.token);
+  if (!key) return whisper('הקודים עוד לא הופעלו. נסה מאוחר יותר.');
   const { user } = ctx.i.member;
   if (action === 'get') {
     const known = await store.read(user.id);
-    if (known) return whisper(codeText(known));
+    if (known) return whisper(codeText(key, known));
     return { type: 9, data: { custom_id: 'gift:name', title: 'קוד מתנה', components: [{ type: 1, components: [
       { type: 4, custom_id: 'name', style: 1, label: 'שם המשתמש שלך ברובלוקס (באנגלית)', min_length: 3, max_length: 20 }] }] } };
   }
@@ -78,7 +96,7 @@ async function gift(ctx, action, { later, whisper }) {
     if (!found) return 'רובלוקס לא עונה כרגע. נסה שוב בעוד דקה.';
     const { account, first } = await store.claim(user.id, { id: found.id, name: found.name });
     if (first) await log(ctx, '🎁 קוד מתנה', `<@${user.id}> (${user.username}) קיבל קוד לחשבון [${account.name}](https://www.roblox.com/users/${account.id}/profile)`);
-    return codeText(account);
+    return codeText(key, account);
   });
 }
 

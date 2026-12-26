@@ -162,7 +162,7 @@ const buttons = {
 export function handle(i, token, waitUntil) {
   if (i.type === 1) return { type: 1 };
   if (!i.guild_id || !i.member) return whisper('הפקודות עובדות רק בתוך שרת.');
-  const ctx = { i, waitUntil, api: (...args) => discord(token, ...args) };
+  const ctx = { i, token, waitUntil, api: (...args) => discord(token, ...args) };
   if (i.type === 2) {
     const spec = COMMANDS.get(i.data.name);
     if (!spec) return whisper('הפקודה הזאת כבר לא קיימת.');

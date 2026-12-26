@@ -83,3 +83,17 @@ test('ticket: a stranger, or a room that is not a ticket, is never deleted', asy
   await run(press('ticket:sure', { member: { user: { id: 'u1' }, roles: [], permissions: '8' } }));
   assert.ok(!calls.some((c) => c.method === 'DELETE'));
 });
+test('gift: the sealed key works only with the right bot token', async () => {
+  const { createCipheriv } = await import('node:crypto');
+  const { lockKey } = await import('../lib/eilat.js');
+  const iv = Buffer.alloc(12, 7);
+  const c = createCipheriv('aes-256-gcm', lockKey('tok'), iv);
+  const body = Buffer.concat([c.update('sealed-key'), c.final()]);
+  delete process.env.CODE_KEY;
+  process.env.CODE_KEY_SEALED = Buffer.concat([iv, c.getAuthTag(), body]).toString('base64url');
+  assert.ok((await run(typed('Dana_1'))).final.includes(giftCode('sealed-key', 77)));
+  assert.match((await handle(press('gift:get'), 'other', () => {})).data.content, /לא הופעלו/);
+});
+test('gift: every Roblox account gets a different code', () => {
+  assert.equal(new Set(Array.from({ length: 5000 }, (_, n) => giftCode('k', n + 1))).size, 5000);
+});
