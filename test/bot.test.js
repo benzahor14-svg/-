@@ -134,3 +134,14 @@ test('bad tokens get a clear answer', async () => {
   routes['GET /applications/@me'] = { status: 401, body: { message: '401: Unauthorized' } };
   assert.equal((await api({ action: 'check', token: TOKEN })).status, 401);
 });
+
+test('a saved device key manages the bot but is not an interactions address', async () => {
+  const state = { url: '', commands: [] };
+  fakeApp(state);
+  const { key } = await api({ action: 'check', token: TOKEN, remember: true });
+  assert.ok(key && !key.includes(TOKEN));
+  assert.equal(open(key), null);
+  assert.equal((await api({ action: 'start', key, skills: ['fun'] })).bot.running, true);
+  assert.equal((await api({ action: 'check', key: state.url.split('/').pop() })).status, 401);
+  assert.equal((await api({ action: 'check', token: TOKEN })).key, undefined);
+});

@@ -2,7 +2,7 @@ const $ = (id) => document.getElementById(id);
 const DEFAULTS = ['moderation', 'fun', 'info'];
 let skills = [];
 let bot = null;
-let token = '';
+let auth = {}; // { token } as typed, or { key } saved on this device
 let last = 'fun';
 
 const make = (tag, className, text) => {
@@ -11,7 +11,16 @@ const make = (tag, className, text) => {
   if (text !== undefined) el.textContent = text;
   return el;
 };
+// Storage can be blocked, for example in a private window.
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+  clear: () => { try { localStorage.clear(); } catch {} },
+};
+const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const chosen = () => [...document.querySelectorAll('#skills input:checked')].map((x) => x.value);
+
+const setSkills = (ids) => document.querySelectorAll('#skills input').forEach((x) => (x.checked = ids.includes(x.value)));
 
 function showError(message) {
   $('error').textContent = message ?? '';
@@ -55,7 +64,17 @@ function drawSkills() {
   }
 }
 
+function forget() {
+  store.clear();
+  auth = {};
+  bot = null;
+  refresh();
+}
+
 function refresh() {
+  const saved = Boolean(auth.key);
+  for (const id of ['token-label', 'token', 'token-note', 'remember-row', 'where']) $(id).hidden = saved;
+  $('forget').hidden = !saved;
   const { endpoint, commands } = bot?.replaces ?? { endpoint: false, commands: [] };
   const replacing = Boolean(bot && (endpoint || commands.length));
   $('replace-row').hidden = !replacing;
@@ -94,10 +113,17 @@ async function send(action, button, busy) {
     const res = await fetch('/api/bot', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, token, skills: chosen(), replace: $('replace').checked }),
+      body: JSON.stringify({ action, ...auth, skills: chosen(), replace: $('replace').checked, remember: $('remember').checked && !auth.key }),
     });
     const data = await res.json().catch(() => ({ error: 'השרת לא ענה כמו שצריך. נסו שוב.' }));
     if (data.bot) bot = data.bot;
+    if (data.key) {
+      auth = { key: data.key };
+      store.set('key', data.key);
+      $('token').value = '';
+    }
+    if (res.status === 401 && auth.key) forget();
+    if (res.ok && action === 'start') store.set('skills', JSON.stringify(chosen()));
     if (data.error) showError(data.error);
     return res.ok;
   } catch {
@@ -115,25 +141,25 @@ let watch;
 function watchOnline(tries = 40) {
   clearTimeout(watch);
   if (!tries || !bot?.running || bot.online !== 'soon') return;
-  const watched = token;
+  const watched = auth;
   watch = setTimeout(async () => {
     try {
-      const res = await fetch('/api/bot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'check', token: watched }) });
+      const res = await fetch('/api/bot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'check', ...watched }) });
       const data = await res.json();
       // Only the connection state: skills being edited must not jump back.
-      if (bot && token === watched && data.bot) { bot.online = data.bot.online; refresh(); }
+      if (bot && auth === watched && data.bot) { bot.online = data.bot.online; refresh(); }
     } catch {}
     watchOnline(tries - 1);
   }, 8000);
 }
 
 async function switchOn() {
-  token = $('token').value.trim();
-  if (!token) return showError('הדביקו כאן את הטוקן של הבוט.');
+  if (!auth.key) auth = { token: $('token').value.trim() };
+  if (!auth.key && !auth.token) return showError('הדביקו כאן את הטוקן של הבוט.');
   if (!bot) {
     if (!await send('check', $('power'), 'מדליק…')) return;
     if (bot.running) {
-      document.querySelectorAll('#skills input').forEach((x) => (x.checked = bot.skills.includes(x.value)));
+      setSkills(bot.skills);
       drawChat();
     }
     if ((bot.replaces.endpoint || bot.replaces.commands.length) && !$('replace').checked) {
@@ -160,6 +186,20 @@ $('token').addEventListener('input', () => {
 $('replace').addEventListener('change', refresh);
 $('save').addEventListener('click', async () => { await send('start', $('save'), 'שומר…'); watchOnline(); });
 
+$('forget').addEventListener('click', forget);
+
+$('remember').checked = installed;
+$('install').hidden = installed;
+let prompt;
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  prompt = e;
+  $('install-now').hidden = false;
+});
+$('install-now').addEventListener('click', () => { prompt.prompt(); $('install-now').hidden = true; });
+addEventListener('appinstalled', () => ($('install').hidden = true));
+navigator.serviceWorker?.register('/sw.js').catch(() => {});
+
 const tick = () => ($('clock').textContent = new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', hour12: false }));
 tick();
 setInterval(tick, 5000);
@@ -167,8 +207,17 @@ setInterval(tick, 5000);
 try {
   ({ skills } = await (await fetch('/api/bot')).json());
   drawSkills();
+  const key = store.get('key');
+  if (key) {
+    auth = { key };
+    const last = JSON.parse(store.get('skills') ?? 'null');
+    if (last) setSkills(last);
+    refresh();
+    if (await send('check', $('power'), 'טוען…') && bot.running) setSkills(bot.skills);
+    watchOnline();
+  }
   drawChat();
 } catch {
-  showError('רשימת היכולות לא נטענה. רעננו את העמוד.');
+  showError('אין חיבור לשרת. בדקו את האינטרנט ופתחו שוב.');
 }
 refresh();

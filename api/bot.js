@@ -1,7 +1,7 @@
 // The site's own API: list skills, then check, start or stop a bot.
 import { discord } from '../lib/discord.js';
 import { onlineState, setOffline, setOnline } from '../lib/online.js';
-import { seal } from '../lib/seal.js';
+import { open, seal } from '../lib/seal.js';
 import { COMMANDS, SKILLS, invitePermissions, registration } from '../lib/skills.js';
 
 const fail = (status, error) => Response.json({ error }, { status });
@@ -39,7 +39,9 @@ function describe(app, commands, online = 'off') {
 export async function POST(request) {
   if (!configured()) return fail(500, 'האתר עוד לא הוגדר עד הסוף: חסרים BOT_SECRET או SITE_HOST.');
   const input = await request.json().catch(() => null);
-  const token = typeof input?.token === 'string' ? input.token.trim().replace(/^Bot\s+/i, '') : '';
+  const saved = typeof input?.key === 'string' ? open(input.key, 'device') : null;
+  if (input?.key && !saved) return fail(401, 'החיבור השמור כבר לא תקף. הדביקו את הטוקן שוב.');
+  const token = saved ? saved.token : typeof input?.token === 'string' ? input.token.trim().replace(/^Bot\s+/i, '') : '';
   if (!/^[\w-]{20,40}\.[\w-]{5,10}\.[\w-]{25,60}$/.test(token)) return fail(400, 'זה לא נראה כמו טוקן של בוט. מעתיקים אותו מהעמוד Bot ב־Discord Developer Portal.');
 
   try {
@@ -70,7 +72,9 @@ export async function POST(request) {
     } else {
       return fail(400, 'פעולה לא מוכרת.');
     }
-    return Response.json({ bot: describe(app, commands, online) }, { headers: { 'Cache-Control': 'no-store' } });
+    // Lets a phone manage the bot again without keeping the token itself.
+    const key = input.remember === true ? seal({ publicKey: app.verify_key, token }, 'device') : undefined;
+    return Response.json({ bot: describe(app, commands, online), key }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     if (err.status === 401) return fail(401, 'Discord לא מכיר את הטוקן הזה. צרו טוקן חדש עם Reset Token והדביקו אותו כאן.');
     console.error('bot api', input.action, err.status, err.code, err.message);

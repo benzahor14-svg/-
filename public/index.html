@@ -2,9 +2,14 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>בוט ער: בוט דיסקורד שעונה 24/7</title>
 <meta name="description" content="מדביקים טוקן, בוחרים יכולות, והבוט עונה בשרת שלכם בכל שעה.">
+<meta name="theme-color" content="#1f2a63">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="בוט ער">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Karantina:wght@700&family=Assistant:wght@400;600;700&display=swap">
@@ -17,13 +22,15 @@
     <p class="lead">מדביקים טוקן של בוט דיסקורד, בוחרים מה הוא יודע לעשות, והוא עונה לפקודות בשרת בכל שעה.</p>
 
     <form id="form" novalidate>
-      <label class="field-label" for="token">הטוקן של הבוט</label>
+      <label class="field-label" id="token-label" for="token">הטוקן של הבוט</label>
       <div class="token">
         <input id="token" type="password" dir="ltr" autocomplete="off" spellcheck="false" aria-describedby="token-note error" required>
         <button type="submit" id="power" class="primary">הדלקת הבוט</button>
       </div>
       <p id="token-note" class="note">הטוקן נשמר מוצפן, רק כדי להשאיר את הבוט מחובר, ונמחק כשמכבים אותו.</p>
-      <details>
+      <label class="replace" id="remember-row"><input type="checkbox" id="remember"> <span>לזכור את הבוט במכשיר הזה</span></label>
+      <button type="button" id="forget" class="plain" hidden>הסרת הבוט מהמכשיר</button>
+      <details id="where">
         <summary>איפה מוצאים טוקן?</summary>
         <ol>
           <li>נכנסים ל־<a href="https://discord.com/developers/applications" target="_blank" rel="noopener">Discord Developer Portal</a> ולוחצים New Application.</li>
@@ -58,6 +65,13 @@
       <button type="button" id="save" class="secondary" hidden>שמירת היכולות</button>
     </div>
     <p class="note">הבוט רץ בענן, אז אפשר לכבות את המחשב.</p>
+
+    <section id="install" class="install">
+      <h2>אפליקציה לטלפון</h2>
+      <button type="button" id="install-now" class="secondary" hidden>התקנת האפליקציה</button>
+      <p><b>אנדרואיד:</b> פותחים את האתר ב־Chrome, לוחצים על תפריט שלוש הנקודות ובוחרים "הוספה למסך הבית" או "התקנת האפליקציה".</p>
+      <p><b>אייפון:</b> פותחים את האתר ב־Safari, לוחצים על כפתור השיתוף ובוחרים "הוספה למסך הבית".</p>
+    </section>
   </section>
 
   <aside class="night" aria-label="כך זה ייראה בשרת">

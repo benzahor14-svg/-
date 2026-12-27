@@ -67,9 +67,16 @@ fieldset { border: 0; padding: 0; margin: 2.25rem 0 0; }
 .msg .press { display: inline-block; border: 1.5px solid currentColor; border-radius: 6px; padding: .2rem .8rem; margin-top: .5rem; font-weight: 700; }
 .empty { color: #c3cdf6; }
 
+.plain { background: none; border: 0; padding: .6rem 0; color: var(--dusk); text-decoration: underline; font-size: 1rem; }
+#remember-row { margin-top: 1rem; }
+.install { margin-top: 2.5rem; }
+.install h2 { font: 700 2rem/1 var(--display); margin: 0 0 .75rem; }
+.install p { margin: .75rem 0 0; }
+
 @media (max-width: 860px) {
   main { grid-template-columns: 1fr; }
-  .setup { padding-block: 2.25rem; max-width: none; }
+  .setup { padding-block: calc(2.25rem + env(safe-area-inset-top)) 2.25rem; max-width: none; }
+  .token button { padding-block: 1.1rem; }
   .night { position: static; height: auto; padding-block: 2.5rem; }
   .token { flex-direction: column; }
   .bot { flex-wrap: wrap; }

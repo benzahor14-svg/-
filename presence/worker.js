@@ -52,9 +52,9 @@ async function sync() {
 
 async function loop() {
   await sync().catch((err) => console.error('sync failed', err.message));
-  // Blob's free plan has 10,000 reads a month; every 5 minutes uses about 8,900.
+  // Blob's free plan has 10,000 reads a month; leave room for the site's own reads.
   const waitingForFirst = !running.size && Date.now() - started < 180 * MINUTE;
-  setTimeout(loop, waitingForFirst ? MINUTE : 5 * MINUTE);
+  setTimeout(loop, waitingForFirst ? MINUTE : (running.size ? 10 : 5) * MINUTE);
 }
 
 process.on('SIGTERM', () => {
