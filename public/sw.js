@@ -4,6 +4,14 @@ const CACHE = 'shell';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
+self.addEventListener('push', (e) => {
+  const { title, body, bot } = e.data.json();
+  e.waitUntil(self.registration.showNotification(title, { body, icon: '/icon-192.png', lang: 'he', dir: 'rtl', data: { bot } }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(clients.openWindow(`/?bot=${e.notification.data.bot ?? ''}`));
+});
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;

@@ -22,7 +22,7 @@ export function connect(token, { url = GATEWAY, log = console.log, onState = () 
       clearTimeout(beat);
       try { socket.close(4000); } catch {}
       if (stopped) return;
-      if (FATAL.has(code)) { onState(false); return log(`gave up, Discord closed with ${code}`); }
+      if (FATAL.has(code)) { onState(code === 4004 ? 'bad' : false); return log(`gave up, Discord closed with ${code}`); }
       // One dropped connection is routine; several in a row is an outage.
       if (failures === 2) onState(false);
       if (code === 4007 || code === 4009) session = null;

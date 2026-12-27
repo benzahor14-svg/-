@@ -1,6 +1,7 @@
 // The site's own API: list skills, then check, start or stop a bot.
 import { discord } from '../lib/discord.js';
-import { onlineState, setOffline, setOnline } from '../lib/online.js';
+import { deliverTo, subscribe, validSubscription } from '../presence/push.js';
+import { onlineState, onlineStates, setOffline, setOnline } from '../lib/online.js';
 import { open, seal } from '../lib/seal.js';
 import { COMMANDS, SKILLS, invitePermissions, registration } from '../lib/skills.js';
 
@@ -11,7 +12,7 @@ const configured = () => Boolean(siteHost() && process.env.BOT_SECRET?.length >=
 
 export function GET() {
   const skills = SKILLS.map(({ id, name, about, preview, commands }) => ({ id, name, about, preview, commands: commands.map((c) => c.name) }));
-  return Response.json({ skills, host: siteHost(), configured: configured() }, { headers: { 'Cache-Control': 'public, max-age=300' } });
+  return Response.json({ skills, host: siteHost(), push: process.env.VAPID_PUBLIC, configured: configured() }, { headers: { 'Cache-Control': 'public, max-age=300' } });
 }
 
 // The green dot is an extra: if its storage fails, commands must still work.
@@ -36,9 +37,29 @@ function describe(app, commands, online = 'off') {
   };
 }
 
+// The first part of a bot token is the bot's own ID.
+const botId = (token) => Buffer.from(token.split('.')[0], 'base64').toString();
+
+// Actions on all the bots saved on one device. Each needs its own device key.
+async function manyBots({ action, keys, subscription, on, greet }) {
+  const ids = (Array.isArray(keys) ? keys.slice(0, 100) : []).map((k) => (typeof k === 'string' ? open(k, 'device') : null)).filter(Boolean).map((b) => botId(b.token));
+  try {
+    if (action === 'states') return Response.json({ states: ids.length ? await onlineStates(ids) : {} }, { headers: { 'Cache-Control': 'no-store' } });
+    if (!validSubscription(subscription)) return fail(400, 'הדפדפן הזה לא תומך בהתראות.');
+    if (!ids.length) return fail(400, 'קודם שומרים בוט באפליקציה.');
+    await subscribe(ids, subscription, on === true);
+    if (on === true && greet === true) await deliverTo(subscription, { title: 'ההתראות פועלות', body: 'נעדכן כשבוט מתנתק, חוזר, או כשנפתחת פנייה.' });
+    return Response.json({ ok: true });
+  } catch (err) {
+    console.error('bot api', action, err.statusCode, err.message);
+    return fail(502, 'לא הצלחנו להגדיר התראות. נסו שוב בעוד רגע.');
+  }
+}
+
 export async function POST(request) {
   if (!configured()) return fail(500, 'האתר עוד לא הוגדר עד הסוף: חסרים BOT_SECRET או SITE_HOST.');
   const input = await request.json().catch(() => null);
+  if (input?.action === 'states' || input?.action === 'notify') return manyBots(input);
   const saved = typeof input?.key === 'string' ? open(input.key, 'device') : null;
   if (input?.key && !saved) return fail(401, 'החיבור השמור כבר לא תקף. הדביקו את הטוקן שוב.');
   const token = saved ? saved.token : typeof input?.token === 'string' ? input.token.trim().replace(/^Bot\s+/i, '') : '';

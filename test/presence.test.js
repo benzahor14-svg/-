@@ -62,3 +62,17 @@ test('gives up on a bad token instead of hammering Discord', async (t) => {
   assert.match(logs[0], /gave up/);
   assert.equal(seen.filter((m) => m.op === 2).length, 1);
 });
+
+test('eilat: a reset token is reported once and not retried', async () => {
+  process.env.EILAT_DATA = '{}';
+  const { writeFileSync, mkdtempSync } = await import('node:fs');
+  const script = `${mkdtempSync('/tmp/eilat-')}/bot.mjs`;
+  writeFileSync(script, 'process.exit(1)');
+  const { runEilat } = await import('../presence/eilat.js');
+  const states = [];
+  const stop = runEilat('t', { log() {}, script, retryMs: 5, tokenWorks: async () => false, onState: (s) => states.push(s) });
+  await until(() => states.includes('bad'));
+  await new Promise((r) => setTimeout(r, 200));
+  stop();
+  assert.deepEqual(states, [false, 'bad']);
+});

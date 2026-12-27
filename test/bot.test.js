@@ -145,3 +145,13 @@ test('a saved device key manages the bot but is not an interactions address', as
   assert.equal((await api({ action: 'check', key: state.url.split('/').pop() })).status, 401);
   assert.equal((await api({ action: 'check', token: TOKEN })).key, undefined);
 });
+
+test('states and notifications need a device key', async () => {
+  fakeApp({ url: '', commands: [] });
+  const { key } = await api({ action: 'check', token: TOKEN, remember: true });
+  assert.deepEqual(await api({ action: 'states', keys: ['junk', 5] }), { status: 200, states: {} });
+  const subscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: 'A'.repeat(87), auth: 'b'.repeat(22) } };
+  assert.equal((await api({ action: 'notify', keys: ['junk'], subscription, on: true })).status, 400);
+  for (const endpoint of ['http://169.254.169.254/', 'https://evil.test/', 'https://fcm.googleapis.com.evil.test/', 'https://evil.test/.push.apple.com/'])
+    assert.equal((await api({ action: 'notify', keys: [key], subscription: { ...subscription, endpoint }, on: true })).status, 400, endpoint);
+});

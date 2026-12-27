@@ -10,5 +10,5 @@ export async function POST(request) {
   if (!validSignature(bot.publicKey, request.headers.get('x-signature-ed25519'), request.headers.get('x-signature-timestamp'), body)) {
     return new Response('invalid request signature', { status: 401 });
   }
-  return Response.json(handle(JSON.parse(body), bot.token, waitUntil));
+  return Response.json(await handle(JSON.parse(body), bot.token, waitUntil));
 }

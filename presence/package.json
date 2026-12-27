@@ -2,5 +2,5 @@
   "name": "presence",
   "private": true,
   "type": "module",
-  "dependencies": { "@vercel/blob": "^3.0.1" }
+  "dependencies": { "@vercel/blob": "^3.0.1", "web-push": "^3.6.7" }
 }

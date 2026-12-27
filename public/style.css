@@ -39,6 +39,7 @@ ol { margin: .5rem 0 0; padding-inline-start: 1.25rem; }
 .bot div { flex: 1; min-width: 0; }
 #dot::before { content: ""; display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; background: #7c87b4; margin-inline-end: .4rem; }
 #dot[data-state=on]::before { background: #23875a; }
+#dot[data-state=bad]::before { background: var(--alarm); }
 #dot[data-state=soon]::before { background: var(--lamp); }
 .bot h2 { font: 700 2rem/1 var(--display); margin: 0; overflow-wrap: anywhere; }
 .bot p { margin: .15rem 0 0; }
@@ -67,6 +68,20 @@ fieldset { border: 0; padding: 0; margin: 2.25rem 0 0; }
 .msg .press { display: inline-block; border: 1.5px solid currentColor; border-radius: 6px; padding: .2rem .8rem; margin-top: .5rem; font-weight: 700; }
 .empty { color: #c3cdf6; }
 
+.bots { margin-bottom: 2rem; }
+.bots h2 { font: 700 2rem/1 var(--display); margin: 0 0 .75rem; }
+.bots ul { list-style: none; padding: 0; margin: 0 0 1rem; max-height: 22rem; overflow-y: auto; }
+.bots .secondary { padding: .6rem 1rem; margin-inline-end: .4rem; }
+.pick { display: flex; align-items: center; gap: .75rem; width: 100%; background: none; color: var(--ink); text-align: start; padding: .55rem .75rem; }
+.pick:hover:not(:disabled) { background: var(--paper); }
+.pick[aria-pressed=true] { background: var(--night); color: #fff; }
+.pick img { width: 2.25rem; height: 2.25rem; border-radius: 50%; }
+.pick b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pick small { font-weight: 600; }
+.pick small[data-state]:not([data-state=""])::before { content: ""; display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: #7c87b4; margin-inline-end: .35rem; }
+.pick small[data-state=on]::before { background: #2fa36d; }
+.pick small[data-state=soon]::before { background: var(--lamp); }
+.pick small[data-state=bad]::before { background: #e0566a; }
 .plain { background: none; border: 0; padding: .6rem 0; color: var(--dusk); text-decoration: underline; font-size: 1rem; }
 #remember-row { margin-top: 1rem; }
 .install { margin-top: 2.5rem; }
@@ -84,7 +99,8 @@ fieldset { border: 0; padding: 0; margin: 2.25rem 0 0; }
   .saved .lead { display: none; }
   .saved h1 { font-size: 2.25rem; }
   .saved .setup { display: flex; flex-direction: column; }
-  .saved h1 { order: -2; }
+  .saved h1 { order: -3; }
+  .saved .bots { order: -2; }
   .saved .bot { order: -1; margin: 0 0 1.5rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

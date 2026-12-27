@@ -15,8 +15,14 @@ const make = (tag, className, text) => {
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
-  clear: () => { try { localStorage.clear(); } catch {} },
+  json: (k, otherwise) => { try { return JSON.parse(localStorage.getItem(k)) ?? otherwise; } catch { return otherwise; } },
 };
+// Everything the app remembers: { botId: { key, name, avatar, skills } }
+let saved = store.json('bots', {});
+let current = null; // ID of the saved bot on screen; null while adding one
+let states = {};
+let pushKey;
+const save = () => store.set('bots', JSON.stringify(saved));
 const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const chosen = () => [...document.querySelectorAll('#skills input:checked')].map((x) => x.value);
 
@@ -57,6 +63,7 @@ function drawSkills() {
     input.addEventListener('change', () => {
       if (input.checked) last = s.id;
       drawChat();
+      remember();
       refresh();
     });
     row.append(text, input);
@@ -64,18 +71,131 @@ function drawSkills() {
   }
 }
 
-function forget() {
-  store.clear();
-  auth = {};
+function drawBots() {
+  const ids = Object.keys(saved);
+  $('bots').hidden = !ids.length;
+  $('add').hidden = !current;
+  $('bot-list').replaceChildren(...ids.map((id) => {
+    const row = make('button', 'pick');
+    row.type = 'button';
+    row.setAttribute('aria-pressed', id === current);
+    const face = make('img');
+    face.src = saved[id].avatar ?? '/icon.svg';
+    face.alt = '';
+    const state = states[id] ?? '';
+    const status = make('small', '', { on: 'מחובר', soon: 'מתחבר', off: 'לא מחובר', bad: 'צריך טוקן חדש' }[state] ?? '');
+    status.dataset.state = state;
+    row.append(face, make('b', '', saved[id].name), status);
+    row.addEventListener('click', () => select(id));
+    const li = make('li');
+    li.append(row);
+    return li;
+  }));
+}
+
+async function select(id) {
+  current = id;
   bot = null;
+  auth = { key: saved[id].key };
+  $('replace').checked = false;
+  $('token').value = '';
+  setSkills(saved[id].skills ?? DEFAULTS);
+  drawChat();
+  refresh();
+  if (await send('check', $('power'), 'טוען…') && bot.running) {
+    setSkills(bot.skills);
+    drawChat();
+    remember();
+  }
+  watchOnline();
+}
+
+function addAnother() {
+  current = null;
+  bot = null;
+  auth = {};
+  showError();
+  setSkills(DEFAULTS);
+  $('replace').checked = false;
+  $('remember').checked = installed || Object.keys(saved).length > 0;
+  drawChat();
   refresh();
 }
 
+// Skills are remembered as soon as they are touched, not only when saved.
+function remember() {
+  if (!current || !saved[current]) return;
+  saved[current].skills = chosen();
+  if (bot) Object.assign(saved[current], { name: bot.name, avatar: bot.avatar });
+  save();
+}
+
+async function forget() {
+  const gone = saved[current];
+  await syncAlerts([gone.key], false).catch(() => {});
+  delete saved[current];
+  save();
+  const next = Object.keys(saved)[0];
+  if (next) select(next); else addAnother();
+}
+
+async function loadStates() {
+  if (!Object.keys(saved).length) return;
+  try {
+    const res = await fetch('/api/bot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'states', keys: Object.values(saved).map((b) => b.key) }) });
+    if (res.ok) ({ states } = await res.json());
+    drawBots();
+  } catch {}
+}
+
+const subscription = async () => (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();
+
+async function syncAlerts(keys, on, greet = false) {
+  const sub = await subscription();
+  if (!sub || !keys.length) return;
+  const res = await fetch('/api/bot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'notify', keys, subscription: sub, on, greet }) });
+  if (!res.ok) throw new Error((await res.json()).error);
+}
+
+async function drawAlerts(note) {
+  $('alerts').textContent = await subscription().catch(() => null) ? 'כיבוי התראות' : 'הפעלת התראות';
+  if (note !== undefined) $('alerts-note').textContent = note;
+  $('alerts-note').hidden = !$('alerts-note').textContent;
+}
+
+async function toggleAlerts() {
+  const keys = Object.values(saved).map((b) => b.key);
+  if (!('PushManager' in window) || !('Notification' in window)) {
+    return drawAlerts(installed ? 'המכשיר הזה לא תומך בהתראות.' : 'באייפון ההתראות עובדות רק אחרי התקנה: כפתור השיתוף, ואז "הוספה למסך הבית".');
+  }
+  $('alerts').disabled = true;
+  try {
+    const old = await subscription();
+    if (old) {
+      await syncAlerts(keys, false);
+      await old.unsubscribe();
+      return await drawAlerts('');
+    }
+    if (await Notification.requestPermission() !== 'granted') return await drawAlerts('ההתראות חסומות. מאשרים אותן בהגדרות של הטלפון עבור האפליקציה.');
+    const worker = await navigator.serviceWorker.ready;
+    const sub = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKey });
+    try { await syncAlerts(keys, true, true); } catch (err) { await sub.unsubscribe(); throw err; }
+    await drawAlerts('נעדכן כשבוט מתנתק, חוזר, או כשנפתחת פנייה.');
+  } catch (err) {
+    console.warn(err);
+    await drawAlerts('לא הצלחנו להפעיל התראות. נסו שוב.');
+  } finally {
+    $('alerts').disabled = false;
+  }
+}
+
 function refresh() {
-  const saved = Boolean(auth.key);
-  for (const id of ['token-label', 'token', 'token-note', 'remember-row', 'where']) $(id).hidden = saved;
-  $('forget').hidden = !saved;
-  document.body.classList.toggle('saved', saved);
+  const known = Boolean(auth.key);
+  for (const id of ['token-label', 'token', 'token-note', 'remember-row', 'where']) $(id).hidden = known;
+  $('forget').hidden = !current;
+  document.body.classList.toggle('saved', Object.keys(saved).length > 0);
+  if (current && bot) states[current] = bot.online;
+  drawBots();
   const { endpoint, commands } = bot?.replaces ?? { endpoint: false, commands: [] };
   const replacing = Boolean(bot && (endpoint || commands.length));
   $('replace-row').hidden = !replacing;
@@ -98,7 +218,8 @@ function refresh() {
   $('dot').dataset.state = bot.online;
   $('dot').textContent = {
     on: 'מחובר עכשיו ומופיע ירוק ב־Discord.',
-    soon: 'מתחבר ל־Discord. זה לוקח עד 5 דקות, והסטטוס כאן יתעדכן לבד.',
+    soon: 'מתחבר ל־Discord. זה לוקח עד 7 דקות, והסטטוס כאן יתעדכן לבד.',
+    bad: 'הטוקן הוחלף ב־Discord. הדביקו את הטוקן החדש.',
     off: 'עונה לפקודות, אבל לא הצלחנו להדליק את הנקודה הירוקה. כבו והדליקו שוב.',
   }[bot.online];
   $('invite').hidden = !bot.running;
@@ -120,11 +241,19 @@ async function send(action, button, busy) {
     if (data.bot) bot = data.bot;
     if (data.key) {
       auth = { key: data.key };
-      store.set('key', data.key);
+      current = bot.id;
+      saved[current] = { ...saved[current], key: data.key };
       $('token').value = '';
+      navigator.storage?.persist?.();
+      syncAlerts([data.key], true).catch(() => {});
     }
-    if (res.status === 401 && auth.key) forget();
-    if (res.ok && action === 'start') store.set('skills', JSON.stringify(chosen()));
+    // The bot stays in the list; it only needs its new token.
+    if (res.status === 401 && auth.key) {
+      states[current] = 'bad';
+      auth = {};
+      $('remember').checked = true;
+    }
+    if (data.bot && action === 'start') remember();
     if (data.error) showError(data.error);
     return res.ok;
   } catch {
@@ -151,7 +280,7 @@ function watchOnline(tries = 40) {
       if (bot && auth === watched && data.bot) { bot.online = data.bot.online; refresh(); }
     } catch {}
     watchOnline(tries - 1);
-  }, 8000);
+  }, 12_000);
 }
 
 async function switchOn() {
@@ -188,6 +317,8 @@ $('replace').addEventListener('change', refresh);
 $('save').addEventListener('click', async () => { await send('start', $('save'), 'שומר…'); watchOnline(); });
 
 $('forget').addEventListener('click', forget);
+$('add').addEventListener('click', () => { addAnother(); $('token').focus(); });
+$('alerts').addEventListener('click', toggleAlerts);
 
 $('remember').checked = installed;
 $('install').hidden = installed;
@@ -201,22 +332,20 @@ $('install-now').addEventListener('click', () => { prompt.prompt(); $('install-n
 addEventListener('appinstalled', () => ($('install').hidden = true));
 navigator.serviceWorker?.register('/sw.js').catch(() => {});
 
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadStates(); });
+
 const tick = () => ($('clock').textContent = new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', hour12: false }));
 tick();
 setInterval(tick, 5000);
 
 try {
-  ({ skills } = await (await fetch('/api/bot')).json());
+  ({ skills, push: pushKey } = await (await fetch('/api/bot')).json());
   drawSkills();
-  const key = store.get('key');
-  if (key) {
-    auth = { key };
-    const last = JSON.parse(store.get('skills') ?? 'null');
-    if (last) setSkills(last);
-    refresh();
-    if (await send('check', $('power'), 'טוען…') && bot.running) setSkills(bot.skills);
-    watchOnline();
-  }
+  drawAlerts();
+  loadStates();
+  const asked = new URLSearchParams(location.search).get('bot');
+  const first = saved[asked] ? asked : Object.keys(saved)[0];
+  if (first) select(first);
   drawChat();
 } catch {
   showError('אין חיבור לשרת. בדקו את האינטרנט ופתחו שוב.');

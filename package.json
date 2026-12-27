@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "@vercel/blob": "^3.0.1",
-    "@vercel/functions": "^3.0.0"
+    "@vercel/functions": "^3.0.0",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "ws": "^8.23.4"
