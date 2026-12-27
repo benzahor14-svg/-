@@ -75,6 +75,7 @@ function refresh() {
   const saved = Boolean(auth.key);
   for (const id of ['token-label', 'token', 'token-note', 'remember-row', 'where']) $(id).hidden = saved;
   $('forget').hidden = !saved;
+  document.body.classList.toggle('saved', saved);
   const { endpoint, commands } = bot?.replaces ?? { endpoint: false, commands: [] };
   const replacing = Boolean(bot && (endpoint || commands.length));
   $('replace-row').hidden = !replacing;

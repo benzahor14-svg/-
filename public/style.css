@@ -80,5 +80,11 @@ fieldset { border: 0; padding: 0; margin: 2.25rem 0 0; }
   .night { position: static; height: auto; padding-block: 2.5rem; }
   .token { flex-direction: column; }
   .bot { flex-wrap: wrap; }
+  .bot a.secondary { width: 100%; text-align: center; }
+  .saved .lead { display: none; }
+  .saved h1 { font-size: 2.25rem; }
+  .saved .setup { display: flex; flex-direction: column; }
+  .saved h1 { order: -2; }
+  .saved .bot { order: -1; margin: 0 0 1.5rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
