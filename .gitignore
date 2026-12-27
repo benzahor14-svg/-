@@ -2,3 +2,9 @@
 node_modules
 .vercel
 .env*
+
+/android/.gradle
+/android/**/build
+*.apk
+!/public/bot-er.apk
+*.p12
