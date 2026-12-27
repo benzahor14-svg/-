@@ -155,3 +155,10 @@ test('states and notifications need a device key', async () => {
   for (const endpoint of ['http://169.254.169.254/', 'https://evil.test/', 'https://fcm.googleapis.com.evil.test/', 'https://evil.test/.push.apple.com/'])
     assert.equal((await api({ action: 'notify', keys: [key], subscription: { ...subscription, endpoint }, on: true })).status, 400, endpoint);
 });
+
+test('stopping every bot needs an unexpired ticket from the owner', async () => {
+  const ticket = (until, purpose = 'owner') => seal({ publicKey: HEX, token: String(until) }, purpose);
+  for (const t of [undefined, 'junk', ticket(Date.now() - 1), ticket(Date.now() + 60_000, 'device')])
+    assert.equal((await api({ action: 'stop-all', ticket: t })).status, 401);
+  assert.equal(calls.length, 0);
+});

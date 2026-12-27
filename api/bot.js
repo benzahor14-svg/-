@@ -1,7 +1,7 @@
 // The site's own API: list skills, then check, start or stop a bot.
 import { discord } from '../lib/discord.js';
 import { deliverTo, subscribe, validSubscription } from '../presence/push.js';
-import { onlineState, onlineStates, setOffline, setOnline } from '../lib/online.js';
+import { listed, onlineState, onlineStates, setOffline, setOnline } from '../lib/online.js';
 import { open, seal } from '../lib/seal.js';
 import { COMMANDS, SKILLS, invitePermissions, registration } from '../lib/skills.js';
 
@@ -56,10 +56,45 @@ async function manyBots({ action, keys, subscription, on, greet }) {
   }
 }
 
+// Disconnects a bot from this site: off the online list, no address, none of our commands.
+async function stop(token, id, commands) {
+  await setOffline(id);
+  const clear = (value) => discord(token, 'PATCH', '/applications/@me', { interactions_endpoint_url: value });
+  const app = await clear(null).catch((err) => (err.status === 400 ? clear('') : Promise.reject(err)));
+  return { app, commands: await discord(token, 'PUT', `/applications/${id}/commands`, commands.filter((c) => !COMMANDS.has(c.name))) };
+}
+
+// For the site's owner only: the ticket is made with BOT_SECRET and expires.
+async function stopAll(ticket) {
+  const until = Number(open(typeof ticket === 'string' ? ticket : '', 'owner')?.token);
+  if (!(until > Date.now())) return fail(401, 'אין הרשאה.');
+  const results = [];
+  for (const [id, sealed] of Object.entries(await listed())) {
+    try {
+      const { token } = open(sealed);
+      const app = await discord(token, 'GET', '/applications/@me');
+      const name = app.bot?.username ?? app.name;
+      if (!app.interactions_endpoint_url?.startsWith(`${siteOrigin()}/api/i/`)) {
+        await setOffline(id);
+        results.push({ id, name, result: 'offline' });
+        continue;
+      }
+      await stop(token, id, await discord(token, 'GET', `/applications/${id}/commands`));
+      results.push({ id, name, result: 'stopped' });
+    } catch (err) {
+      // A reset token can't be used to change anything at Discord.
+      if (err.status === 401) await setOffline(id);
+      results.push({ id, result: err.status === 401 ? 'token rejected, taken offline' : `failed: ${err.message}` });
+    }
+  }
+  return Response.json({ results });
+}
+
 export async function POST(request) {
   if (!configured()) return fail(500, 'האתר עוד לא הוגדר עד הסוף: חסרים BOT_SECRET או SITE_HOST.');
   const input = await request.json().catch(() => null);
   if (input?.action === 'states' || input?.action === 'notify') return manyBots(input);
+  if (input?.action === 'stop-all') return stopAll(input.ticket);
   const saved = typeof input?.key === 'string' ? open(input.key, 'device') : null;
   if (input?.key && !saved) return fail(401, 'החיבור השמור כבר לא תקף. הדביקו את הטוקן שוב.');
   const token = saved ? saved.token : typeof input?.token === 'string' ? input.token.trim().replace(/^Bot\s+/i, '') : '';
@@ -84,10 +119,7 @@ export async function POST(request) {
       online = await optional(setOnline(app.id, sealed).then((ok) => (ok ? onlineState(app.id) : 'off')));
     } else if (input.action === 'stop') {
       if (!now.running) return fail(409, 'הבוט הזה לא מופעל מהאתר.');
-      await setOffline(app.id);
-      const clear = (value) => discord(token, 'PATCH', '/applications/@me', { interactions_endpoint_url: value });
-      app = await clear(null).catch((err) => (err.status === 400 ? clear('') : Promise.reject(err)));
-      commands = await discord(token, 'PUT', path, commands.filter((c) => !COMMANDS.has(c.name)));
+      ({ app, commands } = await stop(token, app.id, commands));
     } else if (input.action === 'check') {
       online = await optional(onlineState(app.id));
     } else {
