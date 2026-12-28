@@ -159,7 +159,7 @@ local function showRoles(clubId: string)
 	for _, old in emblemSlot:GetChildren() do
 		old:Destroy()
 	end
-	Art.emblem(emblemSlot, clubId, club, 0, 0, 116)
+	Art.emblem(emblemSlot, club, Config.Logos[clubId], 0, 0, 116, Config.LogoCrop[clubId])
 	local full = organizers(clubId) >= Config.MaxOrganizers
 	orgButton.Text = if full then "הארגון מלא" else "כניסה לארגון"
 	fanButton.Text = "כניסה ליציע"
@@ -186,7 +186,7 @@ for i, id in Config.ClubOrder do
 		AutoButtonColor = true,
 	}, clubPage)
 	round(card, 14)
-	Art.emblem(card, id, club, 48, 6, 88)
+	Art.emblem(card, club, Config.Logos[id], 48, 6, 88, Config.LogoCrop[id])
 	label(card, club.Name, 4, 96, 176, 30, 19, club.OnPrimary, true)
 	card.Activated:Connect(function()
 		showRoles(id)

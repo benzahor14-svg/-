@@ -3,6 +3,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Config")) :: any
 
+local Art = require(ReplicatedStorage:WaitForChild("Art")) :: any
+
 local Gear = {}
 
 local function piece(parent: Instance, name: string, size: Vector3, color: Color3, material: Enum.Material?): Part
@@ -310,7 +312,16 @@ function Gear.clothes(character: Model, clubId: string)
 	if club.ShirtId == 0 then
 		local body = cover("UpperTorso", club.Primary, 1, 1.08) or cover("Torso", club.Primary, 1, 1.05)
 		if body then
-			text(body, Enum.NormalId.Front, club.Short, club.OnPrimary)
+			local logoId = Config.Logos[clubId]
+			if logoId ~= 0 then
+				local g = Instance.new("SurfaceGui")
+				g.Face = Enum.NormalId.Front
+				g.CanvasSize = Vector2.new(200, 200)
+				g.Parent = body
+				Art.emblem(g, club, logoId, 50, 30, 100, Config.LogoCrop[clubId])
+			else
+				text(body, Enum.NormalId.Front, club.Short, club.OnPrimary)
+			end
 			text(body, Enum.NormalId.Back, "12", club.OnPrimary)
 		end
 		for _, side in { "Left", "Right" } do

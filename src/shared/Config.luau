@@ -10,6 +10,29 @@ Config.MaxOrganizers = 5 -- כמה אנשי ארגון מותר בכל קבוצ�
 Config.FlareSeconds = 45 -- כמה זמן אבוקה בוערת
 Config.ChantCooldown = 3
 
+-- הסמלים הרשמיים: מספר התמונה (Decal או Image) ברובלוקס. 0 = עדיין אין, ומוצג רק שם הקבוצה.
+Config.Logos = {
+	Haifa = 93704152117224,
+	BeerSheva = 7258356448,
+	Beitar = 17216281311,
+	MaccabiTA = 77718460734897,
+	HapoelTA = 0,
+	Netanya = 98294630265073,
+	HapoelHaifa = 0,
+	Sakhnin = 0,
+	KiryatShmona = 0,
+	Tiberias = 0,
+	HapoelPT = 0,
+	MaccabiPT = 0,
+	RamatGan = 0,
+	HapoelJLM = 0,
+} :: { [string]: number }
+
+-- חיתוך (x, y, רוחב, גובה מתוך 420) לתמונה שיש בה רקע מסביב לסמל
+Config.LogoCrop = {
+	MaccabiTA = { 30, 14, 360, 384 },
+} :: { [string]: { number } }
+
 -- 14 קבוצות ליגת העל, עונת 2026/27. הסדר הוא הסדר בתפריט.
 -- ShirtId / PantsId: מזהה של Shirt/Pants שהעליתם לרובלוקס. 0 = מדים מובנים.
 -- Known: שיר מוכר של הקהל לפי כתבות. הקובץ עצמו לא כלול; צריך להעלות שיר עם זכויות ולשים את המזהה ב-SoundId.

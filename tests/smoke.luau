@@ -218,6 +218,9 @@ local function html(node)
 				local c = n.BackgroundColor3
 				st ..= `background:rgba({c.R * 255 // 1},{c.G * 255 // 1},{c.B * 255 // 1},{1 - n.BackgroundTransparency});`
 			end
+			if n:IsA("ImageLabel") then
+				st ..= `background:url(logo_{string.match(n.Image, "id=(%d+)")}.png) center/contain no-repeat;`
+			end
 			local t = ""
 			if n:IsA("TextLabel") or n:IsA("TextButton") or n:IsA("TextBox") then
 				t = (n:IsA("TextBox") and n.Text == "") and n.PlaceholderText or n.Text
@@ -237,6 +240,13 @@ local function shot(name) shots[name] = html() end
 check("CharacterAutoLoads כבוי", Players.CharacterAutoLoads == false)
 check("תפריט פתוח בכניסה, בלי דמות", gui.Menu.Enabled and not localPlayer.Character)
 shot("menu")
+check("סמל אמיתי או שם לכל קבוצה", (function()
+	local logos, names = 0, 0
+	for _, d in gui.Menu:GetDescendants() do
+		if d.Name == "Emblem" then if d:FindFirstChild("Logo") then logos += 1 else names += 1 end end
+	end
+	return logos == 5 and names == 9
+end)())
 local canvas = gui.Menu:GetDescendants()
 local function byText(root, text) for _, d in root:GetDescendants() do if (d:IsA("TextButton") or d:IsA("TextLabel")) and d.Text == text then return d end end error("no " .. text) end
 for _, d in canvas do if d.Name == "Haifa" and d:IsA("TextButton") then d.Activated:Fire() end end

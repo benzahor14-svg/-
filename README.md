@@ -14,4 +14,8 @@
 | ארכיון מדים: [ק. שמונה](https://www.footballkitarchive.com/ironi-kiryat-shmona-2019-20-home-kit), [טבריה](https://www.footballkitarchive.com/ironi-tiberias-2025-26-home-kit/403792/) | צבעים |
 | [ספורט 1 – גמר שיר האוהדים](https://sport1.maariv.co.il/israeli-soccer/ligat-haal/article/531961/), [שירים שהפכו להמנוני אוהדים](https://sport1.maariv.co.il/israeli-soccer/ligat-haal/article/874638), [ספורט 5](https://www.sport5.co.il/articles.aspx?FolderID=4440&docID=194453) | שמות שירים מוכרים (`Known`) |
 
-צבעי סכנין, הפועל פתח תקווה, מכבי פתח תקווה והפועל ירושלים לא אומתו בחיפוש. הסמלים, התפאורות ומילות השירים מקוריים ואינם של המועדונים.
+צבעי סכנין, הפועל פתח תקווה, מכבי פתח תקווה והפועל ירושלים לא אומתו בחיפוש. התפאורות ומילות השירים מקוריות.
+
+## סמלים
+
+סמלים אמיתיים מספריית רובלוקס: מכבי חיפה, הפועל באר שבע, בית"ר, מכבי תל אביב, נתניה. לשאר: מעלים תמונה ב-create.roblox.com ומדביקים את המספר ב-`Config.Logos`. הסמלים שייכים למועדונים.

@@ -1,6 +1,6 @@
 --!strict
--- ציורים מקוריים לכל קבוצה, בלי תמונות: משמשים גם לסמל בתפריט וגם לתפאורת הענק.
--- אלה לא הסמלים הרשמיים של המועדונים.
+-- ציורים מקוריים לכל קבוצה, בלי תמונות: משמשים לתפאורת הענק.
+-- הסמלים עצמם הם תמונות לפי Config.Logos.
 local Art = {}
 
 local rgb = Color3.fromRGB
@@ -199,24 +199,35 @@ function Art.tifo(parent: any, id: string, club: any, W: number, H: number)
 	text(g, club.Tifo, W * 0.05, H * 0.08, W * 0.9, H * 0.36, club.Primary)
 end
 
-function Art.emblem(parent: any, id: string, club: any, x: number, y: number, S: number): any
+-- הסמל הרשמי לפי מספר תמונה. rbxthumb מקבל גם Decal וגם Image
+function Art.logoImage(logoId: number): string
+	return string.format("rbxthumb://type=Asset&id=%d&w=420&h=420", logoId)
+end
+
+function Art.emblem(parent: any, club: any, logoId: number, x: number, y: number, S: number, crop: { number }?): any
 	local holder = Instance.new("Frame")
 	holder.Name = "Emblem"
 	holder.Position = UDim2.fromOffset(x, y)
 	holder.Size = UDim2.fromOffset(S, S)
 	holder.BackgroundTransparency = 1
 	holder.Parent = parent
-	shape(holder, 0, 0, S, S, rgb(255, 255, 255), 0.5)
-	shape(holder, S * 0.03, S * 0.03, S * 0.94, S * 0.94, club.OnPrimary == rgb(255, 255, 255) and rgb(20, 24, 34) or club.OnPrimary, 0.5)
-	local g = group(holder, S * 0.07, S * 0.07, S * 0.86, S * 0.86, club.Primary)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0.5, 0)
-	c.Parent = g
-	local I = S * 0.86
-	local scene = shape(g, 0, -I * 0.42, I, I * 1.2, club.Primary)
-	SCENES[id](scene, I, I * 1.2, club)
-	shape(g, 0, I * 0.68, I, I * 0.4, club.Secondary)
-	text(g, club.Short, I * 0.17, I * 0.7, I * 0.66, I * 0.19, club.Primary)
+	if logoId ~= 0 then
+		local image = Instance.new("ImageLabel")
+		image.Name = "Logo"
+		image.Size = UDim2.fromScale(1, 1)
+		image.BackgroundTransparency = 1
+		image.ScaleType = Enum.ScaleType.Fit
+		image.Image = Art.logoImage(logoId)
+		if crop then
+			image.ImageRectOffset = Vector2.new(crop[1], crop[2])
+			image.ImageRectSize = Vector2.new(crop[3], crop[4])
+		end
+		image.Parent = holder
+	else
+		-- אין עדיין סמל: רק שם הקבוצה, בלי ציור מומצא
+		shape(holder, 0, 0, S, S, club.Secondary, 0.5)
+		text(holder, club.Short, S * 0.12, S * 0.34, S * 0.76, S * 0.32, club.Primary)
+	end
 	return holder
 end
 
