@@ -5,18 +5,24 @@ local Instance, CFrame, Vector3, Vector2, Color3, UDim2, UDim, Enum, BrickColor 
 	roblox.UDim2, roblox.UDim, roblox.Enum, roblox.BrickColor
 local V3 = Vector3.new
 
-local HX, HZ, R0 = 195, 135, 45 -- שפת היציע הפנימית ורדיוס הפינות
+local HX, HZ, R0 = 205, 145, 45 -- שפת היציע הפנימית ורדיוס הפינות
 local PX, PZ = 165, 105 -- חצי מגרש
-local CORNER = 6
+local CORNER = 8
 local FLOOR = 6
-local LOW_ROWS, LOW_D, LOW_H = 14, 4.5, 1.8
-local UP_ROWS, UP_D, UP_H = 12, 4.2, 2.4
+local LOW_ROWS, LOW_D, LOW_H = 18, 4.5, 1.8
+local UP_ROWS, UP_D, UP_H = 16, 4.2, 2.4
 local LOW_START = 9
 local LOW_END = LOW_START + LOW_ROWS * LOW_D
 local LOW_TOP = FLOOR + LOW_ROWS * LOW_H
-local UP_START = LOW_END + 14
-local UP_BASE = LOW_TOP + 10
+local UP_START = LOW_END + 20
+local UP_BASE = LOW_TOP + 14
 local UP_END = UP_START + UP_ROWS * UP_D
+-- כמו באצטדיון האמיתי: גג מוזהב, גבוה במערב (53 מ') ויורד למזרח (46 מ')
+local EDGE = HX + UP_END + 12
+local function tilt(x) return 11 * (1 - x / EDGE) end
+local GOLD, GOLD2 = Color3.fromRGB(206, 164, 88), Color3.fromRGB(190, 148, 74)
+-- מושבי הפינות: תערובת כחולים
+local BLUES = { Color3.fromRGB(28, 78, 150), Color3.fromRGB(44, 104, 178), Color3.fromRGB(22, 58, 116), Color3.fromRGB(86, 142, 204) }
 
 local rgb = Color3.fromRGB
 local WHITE, CONCRETE, DARK = rgb(240, 242, 245), rgb(150, 154, 160), rgb(45, 50, 58)
@@ -165,7 +171,8 @@ return function(Config, Art, workspace)
 
 	---------------------------------------------------------------- קרקע ומגרש
 	local ground = folder("Ground")
-	part(ground, V3(1300, 4, 1100), CFrame.new(0, -2.2, 0), rgb(112, 116, 120), { mat = "Concrete", name = "Plaza" })
+	part(ground, V3(2000, 4, 1800), CFrame.new(0, -2.35, 0), rgb(92, 128, 76), { mat = "Grass", name = "Land" })
+	part(ground, V3(1, 1240, 1240), CFrame.new(0, -0.7, 0) * CFrame.Angles(0, 0, math.pi / 2), rgb(176, 170, 160), { mat = "Concrete", shape = "Cylinder", name = "Plaza" })
 	part(ground, V3(HX * 2, 1, HZ * 2), CFrame.new(0, -0.4, 0), rgb(48, 92, 52), { mat = "Grass", name = "Apron" })
 
 	local pitch = folder("Pitch")
@@ -254,33 +261,42 @@ return function(Config, Art, workspace)
 		seatFolder[k.id] = f
 	end
 
-	local function tier(rows, start, depth, rise, base, first, individual)
+	-- כל שורה נשמרת כפס אחד לכל קטע. הלקוח (Seats.client) בונה ממנו מושבים בודדים לפי איכות המסך,
+	-- וכך הקובץ קטן ונטען מהר גם באינטרנט חלש
+	local neutral = Instance.new("Folder")
+	neutral.Name = "Corners"
+	neutral:AddTag("ClubSeats")
+	neutral.Parent = seats
+	local function seatRow(parent, w, cf, color, row, upper, center)
+		local p = part(parent, V3(w, 1.9, 0.6), cf, color, { ghost = true, name = "SeatRow" })
+		p:SetAttribute("Row", row)
+		p:SetAttribute("Upper", upper)
+		p:SetAttribute("U", center)
+	end
+	local function tier(rows, start, depth, rise, base, first, upper)
 		for i = 1, rows do
 			local y = base + (first and i or i - 1) * rise
 			local o0 = start + (i - 1) * depth
 			ring(stands, o0, o0 + depth, y, rise + 0.8, i % 2 == 0 and rgb(140, 144, 150) or CONCRETE, { mat = "Concrete", name = "Row" })
-			cornerSlabs(seats, o0 + depth - 1.3, o0 + depth - 0.7, y + 1.9, 1.9, i % 4 < 2 and rgb(205, 211, 219) or rgb(174, 184, 197), { ghost = true, name = "SeatRow" })
+			eachCorner(function(c, a0, a1, ci, k)
+				local mid, half = (a0 + a1) / 2, (a1 - a0) / 2
+				local r = (R0 + o0 + depth) * math.cos(half) - 1
+				local dir = V3(math.cos(mid), 0, math.sin(mid))
+				local pos = c + dir * r + V3(0, y + 0.95, 0)
+				-- מעבר מדרגות בין כל שני קטעים
+				local w = 2 * r * math.tan(half) - 2.4
+				seatRow(neutral, w, CFrame.lookAt(pos, pos - dir), BLUES[(i * 7 + k * 3 + ci) % #BLUES + 1], i, upper, 0)
+			end)
 			for _, k in SECTIONS do
 				local s, club, home = k.side, k.club, seatFolder[k.id]
-				local c1, c2 = club.Primary, club.Secondary
 				-- קטעי מושבים בין המעברים
 				local edges = { k.c - k.w / 2 + 1 }
 				for _, a in k.aisles do table.insert(edges, a - 3) table.insert(edges, a + 3) end
 				table.insert(edges, k.c + k.w / 2 - 1)
 				for e = 1, #edges, 2 do
 					local u0, u1 = edges[e], edges[e + 1]
-					if individual then
-						local n = math.floor((u1 - u0) / 4)
-						for q = 1, n do
-							local u = u0 + (u1 - u0) * (q - 0.5) / n
-							local col = math.floor((u - k.c + 400) / 4)
-							part(home, V3(3.1, 1.9, 0.6), at(s, u, o0 + depth - 1, y + 0.95),
-								(club.Pattern == "V" and (col + i) % 11 < 2 or club.Pattern == "H" and i % 5 == 0) and c2 or c1, { ghost = true, name = "Seat" })
-						end
-					else
-						part(home, V3(u1 - u0 - 0.6, 1.9, 0.6), at(s, (u0 + u1) / 2, o0 + depth - 1, y + 0.95),
-							(i == 6 or i == 7) and c2 or c1, { ghost = true, name = "SeatRow" })
-					end
+					seatRow(home, u1 - u0 - 0.4, at(s, (u0 + u1) / 2, o0 + depth - 1, y + 0.95),
+						(i % 6 < 2) and club.Secondary or club.Primary, i, upper, (u0 + u1) / 2 - k.c)
 				end
 				for _, a in k.aisles do -- חצאי מדרגות
 					if first or i > 1 then
@@ -290,71 +306,202 @@ return function(Config, Art, workspace)
 			end
 		end
 	end
-	tier(LOW_ROWS, LOW_START, LOW_D, LOW_H, FLOOR, true, true)
+	tier(LOW_ROWS, LOW_START, LOW_D, LOW_H, FLOOR, true, false)
 	ring(stands, LOW_END, UP_START, LOW_TOP, 1.5, CONCRETE, { mat = "Concrete", name = "Concourse" })
 	ring(stands, UP_START - 0.1, UP_START + 0.8, UP_BASE - 0.05, UP_BASE - LOW_TOP, rgb(38, 52, 74), { name = "BoxFront" })
-	tier(UP_ROWS, UP_START, UP_D, UP_H, UP_BASE, false, false)
+	-- תאי צפייה עם אור חם, ומעליהם פס לדים היקפי
+	for _, s in SIDES do
+		for u = -s.half + 5, s.half - 5, 10 do
+			part(stands, V3(9, 6.4, 0.3), at(s, u, UP_START - 0.15, LOW_TOP + 6.6), rgb(255, 214, 150), { mat = "Neon", t = 0.35, ghost = true, name = "BoxWindow" })
+			part(stands, V3(9, 6.4, 0.2), at(s, u, UP_START - 0.45, LOW_TOP + 6.6), rgb(40, 60, 84), { mat = "Glass", t = 0.45, ghost = true, name = "BoxGlass" })
+		end
+	end
+	cornerSlabs(stands, UP_START - 0.5, UP_START, LOW_TOP + 9.8, 6.4, rgb(70, 104, 140), { mat = "Glass", name = "CornerGlass", ghost = true })
+	cornerSlabs(stands, UP_START - 0.7, UP_START - 0.1, UP_BASE - 0.4, 2.6, rgb(24, 92, 190), { mat = "Neon", name = "RibbonCorner", ghost = true })
+	-- מעקה זכוכית בשפת היציע העליון
+	ring(stands, UP_START - 0.1, UP_START + 0.3, UP_BASE + 3, 3, rgb(190, 216, 236), { mat = "Glass", t = 0.6, name = "Rail", ghost = true })
+	tier(UP_ROWS, UP_START, UP_D, UP_H, UP_BASE, false, true)
 	for _, k in SECTIONS do
 		local s = k.side
 		for _, a in k.aisles do
-			part(stands, V3(6, UP_BASE - LOW_TOP, 10), at(s, a, UP_START - 5, (LOW_TOP + UP_BASE) / 2), CONCRETE, { class = "WedgePart", mat = "Concrete", name = "UpperRamp" })
+			part(stands, V3(6, UP_BASE - LOW_TOP, 14), at(s, a, UP_START - 7, (LOW_TOP + UP_BASE) / 2), CONCRETE, { class = "WedgePart", mat = "Concrete", name = "UpperRamp" })
 		end
 		-- שלט שם הקבוצה בין הקומות
-		local b = part(stands, V3(k.w > 80 and 36 or 23, 8, 0.4), at(s, k.c, UP_START - 0.3, LOW_TOP + 5.3), k.club.Primary, { ghost = true, name = "Banner" })
+		local b = part(stands, V3(k.w > 80 and 36 or 23, 8, 0.4), at(s, k.c, UP_START - 0.8, LOW_TOP + 6.2), k.club.Primary, { ghost = true, name = "Banner" })
 		label(surface(b, "Front"), k.club.Name, k.club.OnPrimary)
 		-- סמלים גדולים משני צדי השלט. השרת ממלא לפי Config.Logos
 		for _, d in { -1, 1 } do
-			local spot = part(stands, V3(9, 9, 0.3), at(s, k.c + d * (k.w > 80 and 34 or 24), UP_START - 0.4, LOW_TOP + 5.2), WHITE, { ghost = true, name = "LogoBoard" })
+			local spot = part(stands, V3(9, 9, 0.3), at(s, k.c + d * (k.w > 80 and 34 or 25), UP_START - 0.9, LOW_TOP + 6.2), WHITE, { ghost = true, name = "LogoBoard" })
 			spot:SetAttribute("Club", k.id)
 			spot:AddTag("LogoBoard")
+		end
+		-- פס לדים עם כיתוב רץ (הלקוח מזיז אותו)
+		local ribbon = part(stands, V3(k.w - 0.4, 2.6, 0.4), at(s, k.c, UP_START - 0.6, UP_BASE - 1.7), rgb(8, 12, 20), { ghost = true, name = "Ribbon" })
+		local g = surface(ribbon, "Front")
+		g.LightInfluence = 0
+		g.Brightness = 1.6
+		local clip = Instance.new("Frame")
+		clip.Size = UDim2.fromScale(1, 1)
+		clip.BackgroundColor3 = k.club.Primary
+		clip.BorderSizePixel = 0
+		clip.ClipsDescendants = true
+		clip.Parent = g
+		local line = label(clip, k.club.Name .. "   ★   " .. k.club.Org .. "   ★   " .. k.club.Name, k.club.OnPrimary, { Name = "Run", Size = UDim2.fromScale(1, 0.8), Position = UDim2.fromScale(0, 0.1) })
+		line:AddTag("RibbonText")
+	end
+
+	-- שערי כניסה ממוספרים בפינות
+	eachCorner(function(c, a0, a1, ci, k)
+		if k % 4 == 1 then
+			local mid = (a0 + a1) / 2
+			local p = polar(c, mid, UP_START - 1.6, LOW_TOP + 5)
+			local cf = CFrame.lookAt(p, V3(c.X, p.Y, c.Z))
+			part(stands, V3(12, 10, 1), cf, rgb(18, 22, 30), { ghost = true, name = "Gate" })
+			local plate = part(stands, V3(12, 2.6, 0.4), cf * CFrame.new(0, 3.6, -0.8), rgb(206, 164, 88), { ghost = true, name = "GateSign" })
+			label(surface(plate, "Front"), "שער " .. (ci - 1) * 2 + (k == 1 and 1 or 2), rgb(20, 24, 32))
+		end
+	end)
+
+	---------------------------------------------------------------- סביב הדשא
+	local edge = folder("Pitchside")
+	local ADS = { "אצטדיון סמי עופר", "ליגת העל", "חיפה", "קדימה לשער!", "כדורגל ישראלי", "כל היציע שר" }
+	local function advert(cf, w, i)
+		local b = part(edge, V3(w, 3, 0.5), cf, rgb(10, 14, 24), { name = "Advert" })
+		local g = surface(b, "Front")
+		g.LightInfluence = 0
+		local tint = i % 3 == 0 and rgb(18, 88, 190) or i % 3 == 1 and rgb(14, 20, 34) or rgb(206, 164, 88)
+		local f = label(g, ADS[i % #ADS + 1], i % 3 == 2 and rgb(20, 24, 32) or WHITE, { BackgroundTransparency = 0, BackgroundColor3 = tint, BorderSizePixel = 0 })
+		f:SetAttribute("Index", i)
+		f:AddTag("AdvertText")
+	end
+	for i = 0, 9 do
+		local x = -148.5 + i * 33
+		advert(CFrame.lookAt(V3(x, 1.7, PZ + 12), V3(x, 1.7, 0)), 32, i)
+		advert(CFrame.lookAt(V3(x, 1.7, -PZ - 12), V3(x, 1.7, 0)), 32, i + 3)
+	end
+	for i = 0, 5 do
+		local z = -80 + i * 32
+		advert(CFrame.lookAt(V3(PX + 14, 1.7, z), V3(0, 1.7, z)), 31, i + 1)
+	end
+	-- ספסלי המחליפים לאורך הקו הדרומי
+	for _, x in { -32, 32 } do
+		local cf = CFrame.lookAt(V3(x, 0, -PZ - 8.8), V3(x, 0, 0))
+		part(edge, V3(26, 0.6, 5), cf * CFrame.new(0, 0.4, 0), DARK, { name = "DugoutFloor" })
+		part(edge, V3(26, 6, 0.4), cf * CFrame.new(0, 3.2, 2.4), rgb(160, 200, 225), { mat = "Glass", t = 0.45, name = "DugoutBack" })
+		part(edge, V3(26, 0.4, 5), cf * CFrame.new(0, 6.3, 0), rgb(206, 164, 88), { mat = "Metal", name = "DugoutRoof" })
+		for q = -5, 5 do
+			part(edge, V3(1.9, 0.5, 1.8), cf * CFrame.new(q * 2.3, 1.7, 1), rgb(28, 78, 150), { name = "Bench" })
+			part(edge, V3(1.9, 2.2, 0.4), cf * CFrame.new(q * 2.3, 3, 1.8), rgb(28, 78, 150), { name = "Bench" })
 		end
 	end
 
 	---------------------------------------------------------------- קיר חיצוני וגג
 	local shell = folder("Shell")
-	ring(shell, UP_END, UP_END + 1.5, 80, 80.2, rgb(226, 230, 235), { name = "OuterWall" })
-	for _, s in SIDES do
-		for u = -s.half + 6, s.half - 6, 12 do
-			part(shell, V3(1.6, 76, 6), at(s, u, UP_END + 4, 38) * CFrame.Angles(math.rad(-3), 0, 0), WHITE, { name = "Fin" })
+	local EAVE = 96 -- גובה קצה הגג במזרח
+	-- חזית: קיר, זכוכית בקומת הכניסה וצלעות לבנות. הכול עולה יחד עם הגג
+	local function facade(p, inward, w)
+		local h = EAVE + tilt(p.X) - 2
+		local cf = CFrame.lookAt(V3(p.X, h / 2, p.Z), V3(p.X, h / 2, p.Z) + inward)
+		part(shell, V3(w + 0.1, h, 1.5), cf, rgb(224, 226, 228), { name = "OuterWall" })
+		part(shell, V3(w, 12, 0.5), cf * CFrame.new(0, 7 - h / 2, 1), rgb(60, 96, 130), { mat = "Glass", name = "Glass", noshadow = true })
+		for _, y in { 34, 60 } do
+			part(shell, V3(w, 5, 0.5), cf * CFrame.new(0, y - h / 2, 1), rgb(74, 112, 150), { mat = "Glass", name = "Glass", noshadow = true })
 		end
-		part(shell, V3(s.half * 2, 9, 0.5), at(s, 0, UP_END + 1.9, 10), rgb(60, 90, 120), { mat = "Glass", name = "Glass" })
+		local n = math.max(1, math.floor(w / 9 + 0.5))
+		for q = 1, n do
+			part(shell, V3(1.4, h - 12, 6), cf * CFrame.new((q - 0.5) * w / n - w / 2, 7, 4) * CFrame.Angles(math.rad(-3), 0, 0), q % 2 == 0 and WHITE or rgb(232, 214, 176), { name = "Fin" })
+		end
+	end
+	for _, s in SIDES do
+		local n = math.floor(s.half * 2 / 20 + 0.5)
+		local w = s.half * 2 / n
+		for i = 1, n do
+			facade(at(s, -s.half + (i - 0.5) * w, UP_END + 0.75, 0).Position, -s.out, w)
+		end
 	end
 	eachCorner(function(c, a0, a1)
-		for _, a in { a0, (a0 + a1) / 2 } do
-			local p = polar(c, a, UP_END + 4, 38)
-			part(shell, V3(1.6, 76, 6), CFrame.lookAt(p, V3(c.X, 38, c.Z)), WHITE, { name = "Fin" })
-		end
+		local mid, half = (a0 + a1) / 2, (a1 - a0) / 2
+		local r = (R0 + UP_END) * math.cos(half) + 0.75
+		local dir = V3(math.cos(mid), 0, math.sin(mid))
+		facade(c + dir * r, -dir, 2 * (R0 + UP_END + 1) * math.sin(half))
 	end)
-	local profile = { { UP_END + 9, 76 }, { UP_END - 6, 93 }, { UP_END - 40, 101 }, { UP_START - 26, 95 } }
+
+	-- ארבע רצועות: שפה, כיפה ופנים. למעלה רעפי זהב, למטה תקרה בהירה עם קורות פלדה
+	local profile = { { UP_END + 11, EAVE - 2 }, { UP_END - 8, EAVE + 17 }, { UP_END - 34, EAVE + 25 }, { UP_START + 4, EAVE + 24 }, { UP_START - 34, EAVE + 17 } }
+	local function lifted(p) return p + V3(0, tilt(p.X), 0) end
+	local function roofPoint(s, u, q, up) return lifted(at(s, u, q[1], q[2] + (up or 0)).Position) end
 	for i = 1, #profile - 1 do
 		local a, b = profile[i], profile[i + 1]
-		local shade = i == 2 and rgb(233, 237, 242) or rgb(247, 249, 251)
+		local shade = i % 2 == 0 and GOLD2 or GOLD
 		for _, s in SIDES do
-			local p0, p1 = at(s, 0, a[1], a[2]).Position, at(s, 0, b[1], b[2]).Position
-			part(shell, V3(s.half * 2, 1, (p1 - p0).Magnitude), CFrame.lookAt((p0 + p1) / 2, p1), shade, { name = "Roof" })
-			for u = -s.half, s.half, 30 do
-				local q0, q1 = at(s, u, a[1], a[2] + 0.9).Position, at(s, u, b[1], b[2] + 0.9).Position
-				part(shell, V3(1.2, 1.6, (q1 - q0).Magnitude), CFrame.lookAt((q0 + q1) / 2, q1), rgb(196, 204, 214), { name = "Rib", noshadow = true })
+			local mid = (roofPoint(s, 0, a) + roofPoint(s, 0, b)) / 2
+			local right = (roofPoint(s, 1, a) - roofPoint(s, -1, a)).Unit
+			local across = roofPoint(s, 0, b) - roofPoint(s, 0, a)
+			local up = right:Cross(across).Unit
+			if up.Y < 0 then up = -up end
+			local back = right:Cross(up).Unit
+			local len = (roofPoint(s, s.half, a) - roofPoint(s, -s.half, a)).Magnitude
+			local cf = CFrame.fromMatrix(mid, right, up, back)
+			part(shell, V3(len, 0.8, across.Magnitude + 0.4), cf * CFrame.new(0, 0.5, 0), shade, { mat = "Metal", name = "Roof" })
+			part(shell, V3(len, 0.4, across.Magnitude), cf * CFrame.new(0, -0.3, 0), rgb(236, 238, 240), { name = "Ceiling", noshadow = true })
+			for u = -s.half, s.half, 20 do
+				local q0, q1 = roofPoint(s, u, a, -1.8), roofPoint(s, u, b, -1.8)
+				part(shell, V3(1.1, 2.4, (q1 - q0).Magnitude + 0.6), CFrame.lookAt((q0 + q1) / 2, q1), rgb(214, 220, 228), { name = "Rib", noshadow = true })
+				q0, q1 = roofPoint(s, u, a, 1.1), roofPoint(s, u, b, 1.1)
+				part(shell, V3(0.5, 0.5, (q1 - q0).Magnitude), CFrame.lookAt((q0 + q1) / 2, q1), rgb(232, 196, 124), { mat = "Metal", name = "Seam", noshadow = true })
 			end
 		end
 		eachCorner(function(c, a0, a1)
-			local p, q = polar(c, a0, a[1], a[2]), polar(c, a1, a[1], a[2])
-			local r, t = polar(c, a0, b[1], b[2]), polar(c, a1, b[1], b[2])
-			triangle(shell, p, q, r, shade, { name = "Roof" })
-			triangle(shell, q, t, r, shade, { name = "Roof" })
+			local p, q = lifted(polar(c, a0, a[1], a[2])), lifted(polar(c, a1, a[1], a[2]))
+			local r, t = lifted(polar(c, a0, b[1], b[2])), lifted(polar(c, a1, b[1], b[2]))
+			triangle(shell, p, q, r, shade, { name = "Roof", mat = "Metal" })
+			triangle(shell, q, t, r, shade, { name = "Roof", mat = "Metal" })
+			local drop = V3(0, 1, 0)
+			triangle(shell, p - drop, q - drop, r - drop, rgb(236, 238, 240), { name = "Ceiling", noshadow = true })
+			triangle(shell, q - drop, t - drop, r - drop, rgb(236, 238, 240), { name = "Ceiling", noshadow = true })
+			local q0, q1 = p - V3(0, 1.9, 0), r - V3(0, 1.9, 0)
+			part(shell, V3(1.1, 2.4, (q1 - q0).Magnitude + 0.6), CFrame.lookAt((q0 + q1) / 2, q1), rgb(214, 220, 228), { name = "Rib", noshadow = true })
 		end)
 	end
+	-- שורת זרקורים לאורך שפת הגג הפנימית
 	local rim = profile[#profile]
-	ring(shell, rim[1] - 1, rim[1] + 1, rim[2] - 0.6, 1, rgb(255, 252, 235), { mat = "Neon", name = "LightRim", noshadow = true })
+	local function beam(p, q)
+		part(shell, V3(1.6, 1.6, (q - p).Magnitude + 0.8), CFrame.lookAt((p + q) / 2, q), rgb(255, 250, 232), { mat = "Neon", name = "LightRim", noshadow = true })
+	end
+	for _, s in SIDES do
+		beam(roofPoint(s, -s.half, rim, -2), roofPoint(s, s.half, rim, -2))
+		for u = -s.half + 10, s.half - 10, 20 do
+			local p = roofPoint(s, u, rim, -3.4) + s.out * 2
+			part(shell, V3(9, 2.6, 0.8), CFrame.lookAt(p, V3(p.X * 0.25, 0, p.Z * 0.25)), rgb(255, 253, 244), { mat = "Neon", name = "Floodlight", noshadow = true })
+		end
+		-- רמקולי ענק תלויים מהגג
+		for _, u in { -s.half * 0.6, 0, s.half * 0.6 } do
+			local top = roofPoint(s, u, rim, -2) + s.out * 12
+			part(shell, V3(0.3, 8, 0.3), CFrame.new(top - V3(0, 4, 0)), DARK, { ghost = true, name = "Cable" })
+			for q = 0, 3 do
+				local p = top - V3(0, 9 + q * 2.6, 0) + s.out * (q * 0.5)
+				local box = part(shell, V3(6, 2.5, 3), CFrame.lookAt(p, p - s.out * 10 - V3(0, 3 + q * 2, 0)), rgb(22, 22, 26), { name = "RoofSpeaker", noshadow = true })
+				local grill = part(shell, V3(5.4, 2, 0.2), box.CFrame * CFrame.new(0, 0, -1.55), rgb(58, 60, 68), { ghost = true, name = "Grill" })
+				grill:AddTag("SpeakerGlow")
+			end
+		end
+	end
+	eachCorner(function(c, a0, a1)
+		beam(lifted(polar(c, a0, rim[1], rim[2] - 2)), lifted(polar(c, a1, rim[1], rim[2] - 2)))
+	end)
 
-	-- לוחות תוצאה בארבע הפינות. השרת מעדכן לפי Field
-	for _, sx in { -1, 1 } do
-		for _, sz in { -1, 1 } do
+	-- לוחות התוצאה. השרת מעדכן לפי Field
+	do
+		-- שני מסכי ענק, בצפון-מערב ובדרום-מזרח, כמו במציאות
+		for _, sx in { -1, 1 } do
+			local sz = -sx
 			local c = V3(sx * (HX - R0), 0, sz * (HZ - R0))
 			local dir = V3(sx, 0, sz).Unit
-			local pos = c + dir * (R0 + rim[1] - 4) + V3(0, 80, 0)
-			local b = part(shell, V3(74, 25, 2), CFrame.lookAt(pos, pos - dir), rgb(12, 16, 24), { name = "Scoreboard" })
+			local pos = c + dir * (R0 + UP_START + 10) + V3(0, 88 + tilt(c.X), 0)
+			part(shell, V3(94, 36, 2), CFrame.lookAt(pos, pos - dir) * CFrame.new(0, 0, 0.6), rgb(206, 164, 88), { mat = "Metal", name = "ScreenFrame" })
+			local b = part(shell, V3(90, 32, 2), CFrame.lookAt(pos, pos - dir), rgb(12, 16, 24), { name = "Scoreboard" })
 			local g = surface(b, "Front")
+			g.LightInfluence = 0
 			local bg = Instance.new("Frame")
 			bg.Size = UDim2.fromScale(1, 1)
 			bg.BackgroundColor3 = rgb(12, 16, 24)
@@ -365,12 +512,13 @@ return function(Config, Art, workspace)
 				l:SetAttribute("Field", name)
 				l:AddTag("BoardLabel")
 			end
-			field("Title", "אצטדיון סמי עופר", 0.05, 0.05, 0.9, 0.2)
-			field("Home", "ברוכים הבאים", 0.52, 0.3, 0.44, 0.24)
-			field("Away", "ליגת העל", 0.04, 0.3, 0.44, 0.24)
-			field("HomeScore", "", 0.6, 0.56, 0.28, 0.4)
-			field("AwayScore", "", 0.12, 0.56, 0.28, 0.4)
-			field("Clock", "", 0.4, 0.66, 0.2, 0.2)
+			field("Title", "אצטדיון סמי עופר", 0.05, 0.03, 0.9, 0.17)
+			field("Home", "ברוכים הבאים", 0.52, 0.22, 0.44, 0.2)
+			field("Away", "ליגת העל", 0.04, 0.22, 0.44, 0.2)
+			field("HomeScore", "", 0.6, 0.44, 0.28, 0.34)
+			field("AwayScore", "", 0.12, 0.44, 0.28, 0.34)
+			field("Clock", "", 0.4, 0.52, 0.2, 0.18)
+			field("Ticker", "", 0.03, 0.81, 0.94, 0.16)
 		end
 	end
 
@@ -393,7 +541,7 @@ return function(Config, Art, workspace)
 				sp:SetAttribute("Club", id)
 				sp:AddTag("ClubSpeaker")
 				for _, y in { -1.6, 1.4 } do
-					part(area, V3(0.3, 2.6, 2.6), sp.CFrame * CFrame.new(0, y, 2.05) * CFrame.Angles(0, math.pi / 2, 0), rgb(70, 70, 78), { ghost = true, shape = "Cylinder", name = "Cone" })
+					part(area, V3(0.3, 2.6, 2.6), sp.CFrame * CFrame.new(0, y, 2.05) * CFrame.Angles(0, math.pi / 2, 0), rgb(70, 70, 78), { ghost = true, shape = "Cylinder", name = "Cone" }):AddTag("SpeakerGlow")
 				end
 			end
 			-- שער כניסה: רק הארגון של הקבוצה עובר (נפתח בצד הלקוח)
@@ -429,6 +577,21 @@ return function(Config, Art, workspace)
 				sp:SetAttribute("Role", role)
 				sp:AddTag("ClubSpawn")
 			end
+			-- דוכן ציוד: כל אוהד לוקח לבד דגל וחולצה
+			local stall = part(area, V3(5, 3, 2), at(s, C - k.w / 2 + 4, 2.2, FLOOR + 1.5), club.Primary, { name = "Stall" })
+			part(area, V3(5.6, 0.3, 3), at(s, C - k.w / 2 + 4, 2.2, FLOOR + 7), club.Secondary, { mat = "Fabric", name = "StallRoof" })
+			for _, d in { -2.3, 2.3 } do
+				part(area, V3(0.3, 4, 0.3), at(s, C - k.w / 2 + 4 + d, 2.2, FLOOR + 5), WHITE, { name = "StallPost" })
+			end
+			label(surface(stall, "Back"), "ציוד", club.OnPrimary)
+			local prompt = Instance.new("ProximityPrompt")
+			prompt.ActionText = "קח דגל וחולצה"
+			prompt.ObjectText = club.Name
+			prompt.MaxActivationDistance = 9
+			prompt.RequiresLineOfSight = false
+			prompt:SetAttribute("Club", id)
+			prompt:AddTag("Stall")
+			prompt.Parent = stall
 			for _, u in { -4, 3 } do spawnAt("Org", u, -5, FLOOR + 0.1, true) end
 			for _, u in { -P - 10, -P - 4, P + 4, P + 9 } do spawnAt("Fan", u, 5, FLOOR + 0.1, false) end
 		end
@@ -440,10 +603,10 @@ return function(Config, Art, workspace)
 		local s, id, club, C = k.side, k.id, k.club, k.c
 		local wide = k.w > 80
 		-- תפאורת ענק זקופה מול היציע העליון
-		local lo, hi = at(s, C, UP_START + 2, UP_BASE + 2.5).Position, at(s, C, UP_START + 20, 89).Position
+		local lo, hi = at(s, C, UP_START + 2, UP_BASE + 2.5).Position, at(s, C, UP_START + 21, 104).Position
 		local up = (hi - lo).Unit
 		local right = at(s, 0, 0, 0).RightVector
-		local width = wide and 66 or 42
+		local width = wide and 70 or 45
 		local tifo = part(decor, V3(width, (hi - lo).Magnitude, 0.4), CFrame.fromMatrix((lo + hi) / 2, right, up, right:Cross(up)), club.Primary, { ghost = true, mat = "Fabric", name = "Tifo" })
 		tifo:SetAttribute("Club", id)
 		tifo:AddTag("Tifo")
@@ -459,7 +622,7 @@ return function(Config, Art, workspace)
 
 		-- יריעות אנכיות משני צדי התפאורה
 		for _, d in { -1, 1 } do
-			local drop = part(decor, V3(6, 40, 0.4), at(s, C + d * (width / 2 + 4.6), UP_START - 5, 70), club.Secondary, { ghost = true, mat = "Fabric", name = "Drop" })
+			local drop = part(decor, V3(6, 40, 0.4), at(s, C + d * (width / 2 + 4.6), UP_START - 5, 76), club.Secondary, { ghost = true, mat = "Fabric", name = "Drop" })
 			part(decor, V3(2, 40, 0.5), drop.CFrame * CFrame.new(0, 0, -0.02), club.Primary, { ghost = true, mat = "Fabric", name = "DropStripe" })
 		end
 		-- שלטים גדולים על הקיר הקדמי
@@ -484,16 +647,38 @@ return function(Config, Art, workspace)
 	local south = SIDES[4]
 	local sign = part(out, V3(150, 18, 3), at(south, 0, far - 30, 14) * CFrame.Angles(0, math.pi, 0), rgb(14, 60, 110), { name = "Sign" })
 	label(surface(sign, "Front"), "אצטדיון סמי עופר", WHITE)
+	-- שם האצטדיון על החזית
+	for _, s in { SIDES[3], SIDES[4] } do
+		local name = part(out, V3(190, 26, 1), at(s, 0, UP_END + 10, 62) * CFrame.Angles(0, math.pi, 0), rgb(14, 40, 84), { name = "FacadeSign", ghost = true })
+		label(surface(name, "Front"), "סמי עופר", rgb(255, 226, 160))
+	end
 	for _, u in { -65, 65 } do
 		part(out, V3(3, 6, 3), at(south, u, far - 30, 2.5), DARK)
 	end
 	for i = 0, 43 do
 		local a = i / 44 * math.pi * 2
-		local x, z = math.cos(a) * 470, math.sin(a) * 405
-		if not (z < -330 and math.abs(x) < 110) then
+		local x, z = math.cos(a) * 560, math.sin(a) * 490
+		if not (z < -420 and math.abs(x) < 110) then
 			part(out, V3(3, 16, 3), CFrame.new(x, 7.8, z), rgb(104, 74, 50), { mat = "Wood", name = "Trunk" })
 			part(out, V3(17, 17, 17), CFrame.new(x, 21, z), i % 2 == 0 and rgb(66, 120, 62) or rgb(82, 138, 70), { mat = "Grass", shape = "Ball", name = "Leaves" })
 		end
 	end
+	-- חניה, עמודי תאורה והכרמל באופק
+	for _, sx in { -1, 1 } do
+		part(out, V3(150, 0.2, 420), CFrame.new(sx * 660, -0.1, 0), rgb(72, 76, 82), { mat = "Asphalt", name = "Parking" })
+		for i = -9, 9 do
+			part(out, V3(40, 0.1, 0.8), CFrame.new(sx * 630, 0.06, i * 21), WHITE, { ghost = true, name = "ParkingLine" })
+			part(out, V3(40, 0.1, 0.8), CFrame.new(sx * 690, 0.06, i * 21), WHITE, { ghost = true, name = "ParkingLine" })
+		end
+		for i = -2, 2 do
+			part(out, V3(1.2, 40, 1.2), CFrame.new(sx * 660, 20, i * 90), rgb(120, 126, 134), { mat = "Metal", name = "Lamp" })
+			part(out, V3(10, 1, 3), CFrame.new(sx * 660, 40, i * 90), rgb(255, 246, 220), { mat = "Neon", name = "LampHead", noshadow = true })
+		end
+	end
+	for i, h in { { -760, 760, 520 }, { -380, 860, 460 }, { 60, 900, 540 }, { 500, 850, 430 }, { 860, 700, 480 } } do
+		part(out, V3(h[3], h[3], h[3]), CFrame.new(h[1], -h[3] * 0.24, h[2]), i % 2 == 0 and rgb(74, 108, 66) or rgb(86, 120, 72), { mat = "Grass", shape = "Ball", name = "Hill", noshadow = true })
+	end
+	root:SetAttribute("OutX", HX - 3)
+	root:SetAttribute("OutZ", HZ - 3)
 	return root
 end

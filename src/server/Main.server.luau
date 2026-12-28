@@ -19,6 +19,8 @@ local ChooseEvent = Remotes:WaitForChild("Choose") :: RemoteEvent
 local ChantEvent = Remotes:WaitForChild("Chant") :: RemoteEvent
 local AdminEvent = Remotes:WaitForChild("Admin") :: RemoteEvent
 local StickerEvent = Remotes:WaitForChild("Sticker") :: RemoteEvent
+local CodeEvent = Remotes:WaitForChild("Code") :: RemoteEvent
+local ScopeEvent = Remotes:WaitForChild("MicScope") :: RemoteEvent
 local NoticeEvent = Remotes:WaitForChild("Notice") :: RemoteEvent
 
 type Items = { [string]: boolean }
@@ -26,7 +28,6 @@ local gifts: { [Player]: Items } = {} -- מה שהמנהל נתן; חוזר גם
 local busy: { [Player]: boolean } = {}
 local lastAction: { [Player]: number } = {}
 local lastChant: { [Player]: number } = {}
-local micWires: { [Player]: { Instance } } = {}
 
 local TOOL_ORDER = { "Mic", "Flag", "BigFlag", "Flare", "Sign", "Sticker" }
 local ORG_ITEMS: Items = { Sticker = true, Mic = true, Flag = true, BigFlag = true, Clothes = true }
@@ -47,15 +48,12 @@ local function notice(target: Player | "all", message: string, clubId: string?)
 	end
 end
 
-local function checkAdmin(player: Player): boolean
+local function checkOwner(player: Player): boolean
 	if RunService:IsStudio() then
 		return true
 	end
-	if game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId then
-		return true
-	end
-	if table.find(Config.AdminUserIds, player.UserId) or table.find(Config.AdminNames, player.Name) then
-		return true
+	if game.CreatorType == Enum.CreatorType.User then
+		return player.UserId == game.CreatorId
 	end
 	if game.CreatorType == Enum.CreatorType.Group then
 		local ok, rank = pcall(function()
@@ -76,41 +74,150 @@ local function organizerCount(clubId: string, except: Player?): number
 	return n
 end
 
--------------------------------------------------------------------- מיקרופון
--- אם הצ'אט הקולי פעיל, הקול של מחזיק המיקרופון יוצא גם מהרמקולים של היציע
-local function micOff(player: Player)
-	player:SetAttribute("MicOn", false)
-	for _, wire in micWires[player] or {} do
-		wire:Destroy()
-	end
-	micWires[player] = nil
+local function listedAdmin(player: Player): boolean
+	return table.find(Config.AdminUserIds, player.UserId) ~= nil or table.find(Config.AdminNames, player.Name) ~= nil
 end
 
-local function micOn(player: Player)
-	micOff(player)
-	player:SetAttribute("MicOn", true)
+-------------------------------------------------------------------- מיקרופון
+-- הקול של מחזיק המיקרופון עובר ניקוי, הגברה והד קל, ויוצא לכל האצטדיון (או רק מהרמקולים של היציע שלו):
+-- AudioDeviceInput -> Equalizer -> Compressor -> Echo -> Limiter -> Fader -> פלט
+local paFolder = Instance.new("Folder")
+paFolder.Name = "PA"
+paFolder.Parent = workspace
+local paLevel = Config.PADefault
+local micScope: { [Player]: string } = {}
+local songSound = Instance.new("Sound")
+songSound.Name = "ClubSong"
+songSound.Volume = 0.8
+songSound.Parent = SoundService
+
+local function wire(from: Instance, to: Instance, parent: Instance)
+	local w = Instance.new("Wire")
+	w.SourceInstance = from
+	w.TargetInstance = to
+	w.Parent = parent
+end
+
+local function talking(except: Player?): number
+	local n = 0
+	for _, p in Players:GetPlayers() do
+		if p ~= except and p:GetAttribute("MicOn") and p:GetAttribute("MicScope") == "all" then
+			n += 1
+		end
+	end
+	return n
+end
+-- המוזיקה נחלשת כשמישהו מדבר, כדי שישמעו אותו
+local function duck()
+	local quiet = false
+	for _, p in Players:GetPlayers() do
+		quiet = quiet or p:GetAttribute("MicOn") == true
+	end
+	TweenService:Create(songSound, TweenInfo.new(0.5), { Volume = if quiet then 0.2 else 0.8 }):Play()
+end
+
+local function unplug(player: Player)
+	local chain = paFolder:FindFirstChild("PA_" .. player.UserId)
+	if chain then
+		chain:Destroy()
+	end
+end
+
+local function plug(player: Player)
+	unplug(player)
 	local input = player:FindFirstChildOfClass("AudioDeviceInput")
 	if not input then
 		return
 	end
-	local wires: { Instance } = {}
-	for _, speaker in CollectionService:GetTagged("ClubSpeaker") do
-		if speaker:GetAttribute("Club") == player:GetAttribute("Club") then
-			local emitter = speaker:FindFirstChildOfClass("AudioEmitter")
-			if not emitter then
-				emitter = Instance.new("AudioEmitter")
-				emitter:SetDistanceAttenuation({ [0] = 1, [120] = 0.7, [420] = 0 })
-				emitter.Parent = speaker
+	pcall(function() -- שהמדבר לא ישמע את עצמו באיחור
+		local device = input :: any
+		device.AccessType = Enum.AccessModifierType.Deny
+		device:SetUserIdAccessList({ player.UserId })
+	end)
+	local chain = Instance.new("Folder")
+	chain.Name = "PA_" .. player.UserId
+	local function node(class: string, props: { [string]: any }): Instance
+		local n = Instance.new(class) :: any
+		for k, v in props do
+			n[k] = v
+		end
+		n.Parent = chain
+		return n
+	end
+	local nodes = {
+		input,
+		node("AudioEqualizer", { MidRange = NumberRange.new(400, 4000), LowGain = -9, MidGain = 3, HighGain = 4 }),
+		node("AudioCompressor", { Threshold = -32, Ratio = 4, Attack = 0.005, Release = 0.2, MakeupGain = 12 }),
+		node("AudioEcho", { DelayTime = 0.21, Feedback = 0.12, DryLevel = 0, WetLevel = -17 }),
+		node("AudioCompressor", { Name = "Limiter", Threshold = -6, Ratio = 20, Attack = 0.002, Release = 0.1, MakeupGain = 0 }),
+		node("AudioFader", { Volume = Config.PAVolumes[paLevel].Volume }),
+	}
+	for i = 2, #nodes do
+		wire(nodes[i - 1], nodes[i], chain)
+	end
+	local out = nodes[#nodes]
+	wire(nodes[2], node("AudioAnalyzer", { SpectrumEnabled = false }), chain) -- הלקוח קורא ממנו את עוצמת הדיבור
+	if player:GetAttribute("MicScope") == "all" then
+		-- פלט בלי שחקן מוגדר נשמע אצל כולם, באותה עוצמה בכל מקום
+		wire(out, node("AudioDeviceOutput", {}), chain)
+	else
+		for _, speaker in CollectionService:GetTagged("ClubSpeaker") do
+			if speaker:GetAttribute("Club") == player:GetAttribute("Club") then
+				local emitter = speaker:FindFirstChildOfClass("AudioEmitter")
+				if not emitter then
+					emitter = Instance.new("AudioEmitter")
+					emitter:SetDistanceAttenuation({ [0] = 1, [90] = 0.85, [180] = 0.3, [260] = 0 })
+					emitter.Parent = speaker
+				end
+				wire(out, emitter, chain)
 			end
-			local wire = Instance.new("Wire")
-			wire.SourceInstance = input
-			wire.TargetInstance = emitter
-			wire.Parent = speaker
-			table.insert(wires, wire)
 		end
 	end
-	micWires[player] = wires
+	chain.Parent = paFolder
 end
+
+local function micOff(player: Player)
+	unplug(player)
+	if player:GetAttribute("MicOn") then
+		player:SetAttribute("MicOn", false)
+		duck()
+	end
+end
+
+local function setScope(player: Player, wanted: string)
+	local scope = wanted
+	if scope == "all" and not player:GetAttribute("IsAdmin") and talking(player) >= Config.StadiumSpeakers then
+		scope = "club"
+		notice(player, "כבר מדברים עכשיו לכל האצטדיון. בינתיים שומעים אותך ביציע שלך")
+	end
+	player:SetAttribute("MicScope", scope)
+end
+
+local function micOn(player: Player)
+	setScope(player, micScope[player] or "all")
+	player:SetAttribute("MicOn", true)
+	plug(player)
+	duck()
+end
+
+ScopeEvent.OnServerEvent:Connect(function(player: Player, scope: unknown)
+	if (scope ~= "all" and scope ~= "club") or not player:GetAttribute("MicOn") or player:GetAttribute("MicScope") == scope then
+		return
+	end
+	micScope[player] = scope
+	setScope(player, scope)
+	plug(player)
+end)
+
+local function setVolume()
+	for _, d in paFolder:GetDescendants() do
+		if d:IsA("AudioFader") then
+			d.Volume = Config.PAVolumes[paLevel].Volume
+		end
+	end
+	ReplicatedStorage:SetAttribute("PALevel", paLevel)
+end
+setVolume()
 
 -------------------------------------------------------------------- ציוד
 local function findTool(player: Player, item: string): Tool?
@@ -262,9 +369,102 @@ ChooseEvent.OnServerEvent:Connect(function(player: Player, clubId: unknown, role
 	busy[player] = nil
 end)
 
+-------------------------------------------------------------------- קוד אדמינים
+-- הקוד נמצא רק בשרת וב-DataStore. הוא לא נשלח לשחקנים ולא כתוב בקובץ המשחק
+local adminCode: string? = nil
+local codeStore: any = nil
+local codeAdmins: { [Player]: boolean } = {}
+local tries: { [number]: { Count: number, Until: number } } = {} -- לפי UserId, כדי שיציאה וכניסה לא יאפסו
+task.spawn(function()
+	local ok, store = pcall(function()
+		return DataStoreService:GetDataStore("AdminSettings")
+	end)
+	if ok then
+		codeStore = store
+	end
+end)
+local function loadCode(): string?
+	if codeStore then
+		local ok, value = pcall(function()
+			return codeStore:GetAsync("code")
+		end)
+		if ok and type(value) == "string" then
+			adminCode = value
+		end
+	end
+	return adminCode
+end
+local function validCode(code: unknown): boolean
+	return type(code) == "string" and #code >= Config.CodeMinLength and #code <= 40
+end
+
+CodeEvent.OnServerEvent:Connect(function(player: Player, action: unknown, code: unknown)
+	if action == "set" then
+		if not player:GetAttribute("IsOwner") then
+			return
+		end
+		if not validCode(code) then
+			notice(player, "הקוד צריך להיות לפחות " .. Config.CodeMinLength .. " תווים")
+			return
+		end
+		adminCode = code :: string
+		local saved = codeStore ~= nil and pcall(function()
+			codeStore:SetAsync("code", code)
+		end)
+		for p in codeAdmins do -- מי שנכנס עם הקוד הישן יצטרך את החדש
+			p:SetAttribute("IsAdmin", false)
+		end
+		table.clear(codeAdmins)
+		notice(player, if saved then "הקוד נשמר. תן אותו רק לאדמינים שלך" else "הקוד עובד, אבל רק עד שהשרת ייסגר")
+	elseif action == "login" then
+		if player:GetAttribute("IsAdmin") then
+			return
+		end
+		local now = os.clock()
+		local record = tries[player.UserId] or { Count = 0, Until = 0 }
+		tries[player.UserId] = record
+		if now < record.Until then
+			notice(player, "יותר מדי ניסיונות. נסה שוב בעוד " .. math.ceil(record.Until - now) .. " שניות")
+			return
+		end
+		-- הניסיון נספר לפני הבדיקה, כדי שאי אפשר יהיה לשלוח הרבה ביחד
+		record.Count += 1
+		if record.Count >= Config.CodeTries then
+			record.Count = 0
+			record.Until = now + Config.CodeLockSeconds
+		end
+		if not validCode(code) then
+			notice(player, "קוד שגוי")
+			return
+		end
+		local current = loadCode()
+		if not player.Parent then
+			return
+		end
+		if current == nil then
+			notice(player, "בעל המשחק עוד לא קבע קוד")
+		elseif code == current then
+			tries[player.UserId] = nil
+			codeAdmins[player] = true
+			player:SetAttribute("IsAdmin", true)
+			notice(player, "ברוך הבא, אדמין!")
+		else
+			notice(player, "קוד שגוי")
+		end
+	end
+end)
+
 local function onPlayer(player: Player)
 	gifts[player] = {}
-	player:SetAttribute("IsAdmin", checkAdmin(player))
+	local owner = checkOwner(player)
+	player:SetAttribute("IsOwner", owner)
+	player:SetAttribute("IsAdmin", owner or listedAdmin(player))
+	-- הצ'אט הקולי מתחבר לפעמים אחרי שהמיקרופון כבר ביד
+	player.ChildAdded:Connect(function(child)
+		if child:IsA("AudioDeviceInput") and player:GetAttribute("MicOn") then
+			plug(player)
+		end
+	end)
 	player.CharacterAdded:Connect(function(character)
 		local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 		humanoid.Died:Once(function()
@@ -283,6 +483,8 @@ for _, p in Players:GetPlayers() do
 end
 Players.PlayerRemoving:Connect(function(player)
 	micOff(player)
+	micScope[player] = nil
+	codeAdmins[player] = nil
 	clearStickers(player)
 	stickers[player] = nil
 	lastSticker[player] = nil
@@ -332,7 +534,7 @@ local function setTifo(clubId: string, up: boolean)
 				crest.Visible = not crest.Visible
 			end
 			-- מורידים אל מתחת ליציע העליון
-			local goal = if up then home else home + Vector3.new(0, -54, 0)
+			local goal = if up then home else home + Vector3.new(0, -58, 0)
 			TweenService:Create(tifo, TweenInfo.new(2.5, Enum.EasingStyle.Sine), { CFrame = goal }):Play()
 		end
 	end
@@ -355,8 +557,12 @@ local function toggleTifo(target: unknown)
 		end
 	end
 end
+-- לכל קבוצה שני דגלי ענק קבועים: אחד עם הסמל ואחד עם שם הארגון
+local flagged: { [string]: boolean } = {}
 for _, point in CollectionService:GetTagged("FlagPoint") do
-	Gear.standingFlag(point:GetAttribute("Club"), (point :: BasePart).CFrame, point.Parent)
+	local clubId = point:GetAttribute("Club") :: string
+	Gear.standingFlag(clubId, (point :: BasePart).CFrame, point.Parent, if flagged[clubId] then "Name" else "Border")
+	flagged[clubId] = true
 end
 
 for _, spot in CollectionService:GetTagged("LogoBoard") do
@@ -364,10 +570,6 @@ for _, spot in CollectionService:GetTagged("LogoBoard") do
 end
 
 -------------------------------------------------------------------- שירים
-local songSound = Instance.new("Sound")
-songSound.Name = "ClubSong"
-songSound.Volume = 0.8
-songSound.Parent = SoundService
 local songClub: string? = nil
 
 -- השיר האמיתי של כל קבוצה. אדמין שומר מספר פעם אחת, והוא נשאר גם אחרי שהשרת נסגר
@@ -450,6 +652,17 @@ end
 local match: { Home: string, Away: string, HomeScore: number, AwayScore: number, Ends: number }? = nil
 local resetBall: () -> ()
 
+local function effect(name: string, id: number, volume: number): Sound
+	local s = Instance.new("Sound")
+	s.Name = name
+	s.SoundId = "rbxassetid://" .. string.format("%d", id)
+	s.Volume = volume
+	s.Parent = SoundService
+	return s
+end
+local whistle = effect("Whistle", Config.Whistle, 0.7)
+local cheerSound = effect("Cheer", Config.CrowdCheer, 1)
+
 local function board(fields: { [string]: string })
 	for _, l in CollectionService:GetTagged("BoardLabel") do
 		local value = fields[l:GetAttribute("Field") :: string]
@@ -474,6 +687,7 @@ local function endMatch()
 		return
 	end
 	match = nil
+	whistle:Play()
 	board({ Title = "סיום", Clock = "" })
 	local home, away = Config.Clubs[m.Home].Name, Config.Clubs[m.Away].Name
 	if m.HomeScore == m.AwayScore then
@@ -491,6 +705,7 @@ local function startMatch(home: string, away: string)
 	local m = { Home = home, Away = away, HomeScore = 0, AwayScore = 0, Ends = os.clock() + Config.MatchMinutes * 60 }
 	match = m
 	resetBall()
+	whistle:Play()
 	board({ Title = "ליגת העל" })
 	showScore()
 	notice("all", "יוצאים לדרך! " .. Config.Clubs[home].Name .. " נגד " .. Config.Clubs[away].Name)
@@ -594,6 +809,10 @@ AdminEvent.OnServerEvent:Connect(function(player: Player, action: unknown, targe
 			notice(player, "צריך לבחור שתי קבוצות שונות")
 		end
 		return
+	elseif action == "volume" then
+		paLevel = paLevel % #Config.PAVolumes + 1
+		setVolume()
+		return
 	elseif action == "endMatch" then
 		endMatch()
 		return
@@ -653,6 +872,24 @@ AdminEvent.OnServerEvent:Connect(function(player: Player, action: unknown, targe
 	end
 end)
 
+-------------------------------------------------------------------- דוכני ציוד
+for _, prompt in CollectionService:GetTagged("Stall") do
+	(prompt :: ProximityPrompt).Triggered:Connect(function(player)
+		local clubId = prompt:GetAttribute("Club") :: string
+		if player:GetAttribute("Club") ~= clubId then
+			notice(player, "הדוכן הזה רק לאוהדי " .. Config.Clubs[clubId].Name)
+			return
+		end
+		for _, item in Config.StallItems do
+			gifts[player][item] = true
+			if item ~= "Clothes" or not (player.Character and player.Character:FindFirstChild("TeamKit")) then
+				giveItem(player, item)
+			end
+		end
+		notice(player, "קיבלת דגל וחולצה!", clubId)
+	end)
+end
+
 -------------------------------------------------------------------- תופים
 for _, drum in CollectionService:GetTagged("Drum") do
 	local click = drum:FindFirstChildOfClass("ClickDetector")
@@ -668,6 +905,7 @@ end
 local stadium = workspace:WaitForChild("Stadium")
 local ball = stadium:WaitForChild("Ball") :: Part
 local home = ball.CFrame
+local outX, outZ = stadium:GetAttribute("OutX") :: number, stadium:GetAttribute("OutZ") :: number
 local lastKicker: Player? = nil
 local lastKick = 0
 local zones: { BasePart } = {}
@@ -734,12 +972,14 @@ task.spawn(function()
 				end
 				showScore()
 			end
+			cheerSound:Play()
 			if clubId then
+				NoticeEvent:FireAllClients({ Kind = "party", Club = clubId })
 				notice("all", "גוווול ל" .. Config.Clubs[clubId].Name .. "!" .. (if who then " " .. who else ""), clubId)
 			end
 			task.wait(3)
 			resetBall()
-		elseif p.Y < -20 or math.abs(p.X) > 192 or math.abs(p.Z) > 132 then
+		elseif p.Y < -20 or math.abs(p.X) > outX or math.abs(p.Z) > outZ then
 			task.wait(1)
 			resetBall()
 		end

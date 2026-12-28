@@ -14,6 +14,8 @@ local ChooseEvent = Remotes:WaitForChild("Choose") :: RemoteEvent
 local ChantEvent = Remotes:WaitForChild("Chant") :: RemoteEvent
 local AdminEvent = Remotes:WaitForChild("Admin") :: RemoteEvent
 local NoticeEvent = Remotes:WaitForChild("Notice") :: RemoteEvent
+local CodeEvent = Remotes:WaitForChild("Code") :: RemoteEvent
+local ScopeEvent = Remotes:WaitForChild("MicScope") :: RemoteEvent
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -100,124 +102,187 @@ local function rescale()
 end
 
 -------------------------------------------------------------------- תפריט בחירה
+-- מימין רשת הקבוצות, משמאל כרטיס הקבוצה שנבחרה עם שתי כניסות: יציע או ארגון
 local menu = screen("Menu", 10)
 local shade = make("Frame", {
 	Size = UDim2.fromScale(1, 1),
-	BackgroundColor3 = INK,
-	BackgroundTransparency = 0.35,
+	BackgroundColor3 = Color3.new(1, 1, 1),
 	BorderSizePixel = 0,
 	Active = true,
 }, menu)
+make("UIGradient", {
+	Color = ColorSequence.new(Color3.fromRGB(8, 16, 34)),
+	Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(0.4, 0.2), NumberSequenceKeypoint.new(1, 0.1) }),
+}, shade)
 local canvas = make("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.5),
-	Size = UDim2.fromOffset(960, 540),
+	Size = UDim2.fromOffset(1120, 620),
 	BackgroundTransparency = 1,
 }, shade)
-fit(canvas, 1040, 600)
+fit(canvas, 1170, 660)
 
+local GOLD = Color3.fromRGB(226, 184, 104)
 local clubPage = make("Frame", { Name = "ClubPage", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, canvas)
-local rolePage = make("Frame", { Name = "RolePage", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, canvas)
-label(clubPage, "איזו קבוצה אתה רוצה להיות?", 0, 0, 960, 46, 40, TEXT, true)
-label(clubPage, "אצטדיון סמי עופר · ליגת העל 2026/27", 0, 46, 960, 28, 20, MUTED)
-
-local closeMenu = button(clubPage, "חזרה למשחק", 380, 496, 200, 42, BUTTON)
-closeMenu.Visible = false
+label(clubPage, "איזו קבוצה אתה רוצה להיות?", 400, 0, 720, 46, 38, TEXT, true)
+label(clubPage, "אצטדיון סמי עופר, ליגת העל 2026/27", 400, 46, 720, 26, 19, GOLD)
 
 local chosen: string = Config.ClubOrder[1]
 local waiting = false
-local roleTitle = label(rolePage, "", 0, 116, 960, 50, 42, TEXT, true)
-local emblemSlot = box(rolePage, 422, 0, 116, 116, INK)
+
+-- כרטיס הקבוצה
+local info = box(clubPage, 0, 0, 380, 620, PANEL)
+info.Name = "Info"
+info.ClipsDescendants = true
+round(info, 18)
+local infoTop = box(info, 0, 0, 380, 236, PANEL)
+round(infoTop, 18)
+local stripe = box(info, 0, 218, 380, 18, PANEL)
+local emblemSlot = box(info, 105, 18, 170, 170, INK)
 emblemSlot.BackgroundTransparency = 1
-local status = label(rolePage, "", 0, 452, 960, 34, 22, MUTED)
-
-local function roleCard(x: number, title: string, lines: string): (TextLabel, TextButton)
-	local card = box(rolePage, x, 176, 380, 270, PANEL)
-	round(card, 16)
-	local head = label(card, title, 20, 22, 340, 44, 34, TEXT, true)
-	label(card, lines, 24, 76, 332, 110, 21, MUTED)
-	return head, button(card, "כניסה", 40, 196, 300, 56, ACCENT, nil, 26)
+local clubTitle = label(info, "", 10, 244, 360, 42, 32, TEXT, true)
+local orgName = label(info, "", 10, 286, 360, 26, 19, GOLD, true)
+local function stat(x: number, title: string): TextLabel
+	local f = box(info, x, 324, 108, 62, INK)
+	round(f, 10)
+	label(f, title, 0, 36, 108, 22, 15, MUTED)
+	return label(f, "", 0, 6, 108, 32, 24, TEXT, true)
 end
-local orgTitle, orgButton = roleCard(80, "ארגון", "עמדה מול היציע, מיקרופון, דגלים ומדים. מחלק ציוד לאוהדים ומפעיל תפאורה ושירים")
-local _, fanButton = roleCard(500, "אוהד", "מקום ביציע של הקבוצה עם צעיף. ציוד נוסף מקבלים מהארגון או מהאדמין")
-local back = button(rolePage, "החלף קבוצה", 380, 486, 200, 44, BUTTON)
+local fansNow = stat(252, "ביציע עכשיו")
+local orgNow = stat(136, "בארגון")
+local standNow = stat(20, "יציע")
+local fanButton = button(info, "כניסה ליציע", 20, 400, 340, 58, ACCENT, nil, 25)
+label(info, "צעיף, מקום ביציע ודוכן עם דגל וחולצה", 10, 459, 360, 22, 15, MUTED)
+local orgButton = button(info, "כניסה לארגון", 20, 488, 340, 58, ACCENT, nil, 25)
+label(info, "מיקרופון, דגלים, תפאורה ושירים", 10, 547, 360, 22, 15, MUTED)
+local status = label(info, "", 10, 572, 360, 40, 17, TEXT)
+local SIDE_NAMES = { West = "מערבי", East = "מזרחי", North = "צפוני", South = "דרומי" }
 
-local function organizers(clubId: string): number
+local function members(clubId: string, role: string): number
 	local n = 0
 	for _, p in Players:GetPlayers() do
-		if p ~= player and p:GetAttribute("Club") == clubId and p:GetAttribute("Role") == "Org" then
+		if p:GetAttribute("Club") == clubId and p:GetAttribute("Role") == role then
 			n += 1
 		end
 	end
 	return n
 end
 
-local function showRoles(clubId: string)
+local cards: { [string]: { Stroke: any, Count: TextLabel } } = {}
+local function updateCounts()
+	for id, card in cards do
+		local n = members(id, "Fan") + members(id, "Org")
+		card.Count.Text = tostring(n)
+		card.Count.Visible = n > 0
+	end
+	local orgs = members(chosen, "Org")
+	fansNow.Text = tostring(members(chosen, "Fan"))
+	orgNow.Text = orgs .. "/" .. Config.MaxOrganizers
+	local mine = player:GetAttribute("Club") == chosen and player:GetAttribute("Role") == "Org"
+	orgButton.Text = if orgs >= Config.MaxOrganizers and not mine then "הארגון מלא" else "כניסה לארגון"
+end
+local function selectClub(clubId: string)
 	chosen = clubId
 	local club = Config.Clubs[clubId]
-	roleTitle.Text = club.Name
-	orgTitle.Text = if Config.OrgNames[clubId] then club.Org else "ארגון"
+	clubTitle.Text = club.Name
+	orgName.Text = club.Org
+	infoTop.BackgroundColor3 = club.Primary
+	stripe.BackgroundColor3 = club.Secondary
 	for _, old in emblemSlot:GetChildren() do
 		old:Destroy()
 	end
-	Art.emblem(emblemSlot, club, Config.Logos[clubId], 0, 0, 116, Config.LogoCrop[clubId])
-	local full = organizers(clubId) >= Config.MaxOrganizers
-	orgButton.Text = if full then "הארגון מלא" else "כניסה לארגון"
-	fanButton.Text = "כניסה ליציע"
+	Art.emblem(emblemSlot, club, Config.Logos[clubId], 0, 0, 170, Config.LogoCrop[clubId])
 	for _, b in { orgButton, fanButton } do
 		b.BackgroundColor3 = club.Primary
 		b.TextColor3 = club.OnPrimary
 	end
+	for sideName, ids in Config.Sections do
+		if table.find(ids, clubId) then
+			standNow.Text = SIDE_NAMES[sideName]
+		end
+	end
 	status.Text = ""
-	clubPage.Visible = false
-	rolePage.Visible = true
+	for id, card in cards do
+		card.Stroke.Transparency = if id == clubId then 0 else 1
+	end
+	updateCounts()
 end
 
-for i, id in Config.ClubOrder do
-	local club = Config.Clubs[id]
-	-- מימין לשמאל, חמש בשורה
+-- מימין לשמאל, חמש בשורה. המקום ה-15 הוא בחירה אקראית
+local function cardAt(i: number, name: string, color: Color3): TextButton
 	local col, row = (i - 1) % 5, (i - 1) // 5
 	local card = make("TextButton", {
-		Name = id,
-		Position = UDim2.fromOffset((4 - col) * 194 - row // 2 * 97, 84 + row * 137),
-		Size = UDim2.fromOffset(184, 129),
-		BackgroundColor3 = club.Primary,
+		Name = name,
+		Position = UDim2.fromOffset(400 + (4 - col) * 145, 88 + row * 179),
+		Size = UDim2.fromOffset(137, 171),
+		BackgroundColor3 = color,
 		BorderSizePixel = 0,
 		Text = "",
 		AutoButtonColor = true,
 	}, clubPage)
 	round(card, 14)
-	Art.emblem(card, club, Config.Logos[id], 48, 6, 88, Config.LogoCrop[id])
-	label(card, club.Name, 4, 96, 176, 30, 19, club.OnPrimary, true)
+	return card
+end
+for i, id in Config.ClubOrder do
+	local club = Config.Clubs[id]
+	local card = cardAt(i, id, PANEL)
+	local top = box(card, 0, 0, 137, 128, club.Primary)
+	round(top, 14)
+	box(card, 0, 114, 137, 14, club.Secondary)
+	Art.emblem(card, club, Config.Logos[id], 18, 7, 101, Config.LogoCrop[id])
+	label(card, club.Name, 2, 130, 133, 40, 17, TEXT, true)
+	local stroke = make("UIStroke", { Color = GOLD, Thickness = 4, Transparency = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, card)
+	local count = label(card, "0", 6, 6, 26, 26, 15, TEXT, true)
+	count.BackgroundColor3 = INK
+	count.BackgroundTransparency = 0.15
+	round(count, 13)
+	cards[id] = { Stroke = stroke, Count = count }
 	card.Activated:Connect(function()
-		showRoles(id)
+		selectClub(id)
 	end)
 end
+local lucky = cardAt(#Config.ClubOrder + 1, "Random", BUTTON)
+label(lucky, "?", 0, 14, 137, 100, 84, GOLD, true)
+label(lucky, "הפתעה", 2, 130, 133, 40, 19, TEXT, true)
+lucky.Activated:Connect(function()
+	selectClub(Config.ClubOrder[math.random(#Config.ClubOrder)])
+end)
+selectClub(chosen)
+local closeMenu = button(clubPage, "חזרה למשחק", 400, 12, 124, 42, BUTTON, nil, 17)
+closeMenu.Visible = false
 
 local menuOpen = true
 local function openMenu(open: boolean)
 	menuOpen = open
 	menu.Enabled = open
-	clubPage.Visible = true
-	rolePage.Visible = false
 	closeMenu.Visible = player.Character ~= nil
+	if open then
+		updateCounts()
+	end
 end
-back.Activated:Connect(function()
-	clubPage.Visible = true
-	rolePage.Visible = false
-end)
 closeMenu.Activated:Connect(function()
 	openMenu(false)
 end)
+task.spawn(function() -- מספר השחקנים מתעדכן כל עוד התפריט פתוח
+	while true do
+		task.wait(1.5)
+		if menuOpen then
+			updateCounts()
+		end
+	end
+end)
+local attempt = 0
 local function choose(role: string)
 	if waiting then
 		return
 	end
 	waiting = true
+	attempt += 1
+	local id = attempt
 	status.Text = "נכנסים לאצטדיון..."
 	ChooseEvent:FireServer(chosen, role)
-	task.delay(5, function()
-		if waiting then
+	task.delay(8, function()
+		if waiting and attempt == id then
 			waiting = false
 			status.Text = "הכניסה לא הצליחה. נסה שוב"
 		end
@@ -231,16 +296,31 @@ orgButton.Activated:Connect(function()
 end)
 
 -------------------------------------------------------------------- מצלמה מאחורי התפריט
-RunService.RenderStepped:Connect(function()
+-- מרחפת מעל הדשא ומסתכלת על היציע של הקבוצה שנבחרה
+local stands: { [string]: Vector3 } = {}
+local look = Vector3.new(0, 45, 200)
+RunService.RenderStepped:Connect(function(dt: number)
 	if player.Character then
 		return
 	end
 	local camera = workspace.CurrentCamera
-	if camera then
-		local a = os.clock() * 0.06
-		camera.CameraType = Enum.CameraType.Scriptable
-		camera.CFrame = CFrame.lookAt(Vector3.new(math.cos(a) * 130, 62, math.sin(a) * 80), Vector3.new(math.cos(a) * -90, 22, math.sin(a) * -70))
+	if not camera then
+		return
 	end
+	if not stands[chosen] then
+		for _, tifo in CollectionService:GetTagged("Tifo") do
+			stands[tifo:GetAttribute("Club") :: string] = (tifo :: BasePart).Position
+		end
+	end
+	local goal = stands[chosen]
+	if goal then
+		look = look:Lerp(Vector3.new(goal.X, 48, goal.Z), math.min(1, dt * 2.5))
+	end
+	local a = os.clock() * 0.15
+	-- המטרה מוזזת כך שהיציע נראה מימין לכרטיס
+	local eye = Vector3.new(look.X * -0.12 + math.cos(a) * 14, 40 + math.sin(a) * 5, look.Z * -0.12 + math.sin(a) * 14)
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.CFrame = CFrame.lookAt(eye, look)
 end)
 
 -------------------------------------------------------------------- כרזה עליונה
@@ -249,7 +329,7 @@ hud.Enabled = false
 local banner = make("Frame", {
 	Name = "Banner",
 	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 64),
+	Position = UDim2.new(0.5, 0, 0, 78),
 	Size = UDim2.fromOffset(620, 92),
 	BackgroundColor3 = PANEL,
 	BorderSizePixel = 0,
@@ -351,7 +431,7 @@ NoticeEvent.OnClientEvent:Connect(function(data: any)
 	if data.Kind == "song" then
 		playSong(data)
 		return
-	elseif data.Kind == "mosaic" then
+	elseif data.Kind == "mosaic" or data.Kind == "party" then
 		return
 	elseif data.Kind == "songStop" then
 		songRun += 1
@@ -375,12 +455,29 @@ NoticeEvent.OnClientEvent:Connect(function(data: any)
 	end
 end)
 
+local tickerRun = 0
+local function setTicker(text: string)
+	for _, l in CollectionService:GetTagged("BoardLabel") do
+		if l:GetAttribute("Field") == "Ticker" then
+			(l :: TextLabel).Text = text
+		end
+	end
+end
 -- מה שמחזיק המיקרופון כותב בצ'אט (אחרי הסינון של רובלוקס) מופיע לכולם בגדול
 TextChatService.MessageReceived:Connect(function(message: TextChatMessage)
 	local source = message.TextSource
 	local sender = source and Players:GetPlayerByUserId(source.UserId)
 	if sender and sender:GetAttribute("MicOn") and message.Status == Enum.TextChatMessageStatus.Success then
 		showBanner(message.Text, "📢 " .. sender.DisplayName, sender:GetAttribute("Club") :: string)
+		-- וגם על מסכי הענק
+		tickerRun += 1
+		local run = tickerRun
+		setTicker(sender.DisplayName .. ": " .. message.Text)
+		task.delay(8, function()
+			if tickerRun == run then
+				setTicker("")
+			end
+		end)
 	end
 end)
 
@@ -388,14 +485,31 @@ end)
 local side = make("Frame", {
 	Name = "Side",
 	AnchorPoint = Vector2.new(0, 0.5),
-	Position = UDim2.new(0, 14, 0.4, 0),
-	Size = UDim2.fromOffset(136, 156),
+	Position = UDim2.new(0, 14, 0.45, 0),
+	Size = UDim2.fromOffset(136, 318),
 	BackgroundTransparency = 1,
 }, hud)
 fit(side, 1000, 560)
 local cheerButton = button(side, "עידוד", 0, 0, 136, 46, BUTTON)
 local switchButton = button(side, "החלף קבוצה", 0, 54, 136, 46, BUTTON, nil, 18)
-local adminButton = button(side, "אדמין", 0, 108, 136, 46, ACCENT)
+local sitButton = button(side, "שב / קום", 0, 108, 136, 46, BUTTON, nil, 18)
+local qualityButton = button(side, "", 0, 162, 136, 46, BUTTON, nil, 16)
+local codeButton = button(side, "קוד אדמין", 0, 216, 136, 46, BUTTON, nil, 18)
+local adminButton = button(side, "אדמין", 0, 216, 136, 46, ACCENT)
+sitButton.Activated:Connect(function()
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.Sit = not humanoid.Sit
+	end
+end)
+-- איכות נמוכה מורידה את המושבים הבודדים והקהל, בשביל טלפון או מחשב חלש
+local QUALITY = { "איכות: נמוכה", "איכות: בינונית", "איכות: גבוהה" }
+local function showQuality()
+	qualityButton.Text = QUALITY[player:GetAttribute("Quality") :: number? or 3]
+end
+qualityButton.Activated:Connect(function()
+	player:SetAttribute("Quality", (player:GetAttribute("Quality") :: number? or 3) % 3 + 1)
+end)
 cheerButton.Activated:Connect(cheer)
 switchButton.Activated:Connect(function()
 	openMenu(true)
@@ -405,8 +519,8 @@ end)
 local micPanel = make("Frame", {
 	Name = "MicPanel",
 	AnchorPoint = Vector2.new(1, 0.5),
-	Position = UDim2.new(1, -14, 0.4, 0),
-	Size = UDim2.fromOffset(200, 54 + #Config.Chants * 46),
+	Position = UDim2.new(1, -14, 0.45, 0),
+	Size = UDim2.fromOffset(220, 166 + #Config.Chants * 44),
 	BackgroundColor3 = PANEL,
 	BackgroundTransparency = 0.1,
 	BorderSizePixel = 0,
@@ -414,13 +528,103 @@ local micPanel = make("Frame", {
 }, hud)
 round(micPanel, 14)
 fit(micPanel, 1000, 640)
-label(micPanel, "מיקרופון פועל", 10, 8, 180, 34, 20, TEXT, true)
+label(micPanel, "מיקרופון", 10, 6, 200, 30, 21, TEXT, true)
+local micStatus = label(micPanel, "", 10, 36, 200, 64, 16, MUTED)
+micStatus.Name = "Status"
+local scopeButton = button(micPanel, "", 10, 106, 200, 44, ACCENT, nil, 17)
+scopeButton.Activated:Connect(function()
+	ScopeEvent:FireServer(if player:GetAttribute("MicScope") == "all" then "club" else "all")
+end)
 for i, chant in Config.Chants do
-	local b = button(micPanel, chant.Label, 10, 46 + (i - 1) * 46, 180, 40, BUTTON, nil, 17)
+	local b = button(micPanel, chant.Label, 10, 158 + (i - 1) * 44, 200, 38, BUTTON, nil, 17)
 	b.Activated:Connect(function()
 		ChantEvent:FireServer(i)
 	end)
 end
+local function showMic()
+	local all = player:GetAttribute("MicScope") == "all"
+	scopeButton.Text = if all then "שומעים: כל האצטדיון" else "שומעים: רק היציע שלי"
+	local input = player:FindFirstChildOfClass("AudioDeviceInput")
+	if not input then
+		micStatus.Text = "אין לך צ'אט קולי. כתוב בצ'אט וזה יופיע על המסכים"
+		micStatus.TextColor3 = Color3.fromRGB(255, 196, 92)
+	elseif input.Muted then
+		micStatus.Text = "אתה מושתק. לחץ על סמל המיקרופון של רובלוקס למעלה"
+		micStatus.TextColor3 = Color3.fromRGB(255, 196, 92)
+	else
+		micStatus.Text = if all then "דבר! כל האצטדיון שומע אותך" else "דבר! היציע שלך שומע אותך"
+		micStatus.TextColor3 = Color3.fromRGB(112, 226, 140)
+	end
+end
+
+-- מי מדבר עכשיו ברמקול: מופיע אצל כולם עם מד עוצמה חי
+local live = make("Frame", {
+	Name = "Live",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 12),
+	Size = UDim2.fromOffset(360, 44),
+	BackgroundColor3 = INK,
+	BorderSizePixel = 0,
+	Visible = false,
+}, hud)
+round(live, 22)
+fit(live, 1000, 560)
+local liveDot = box(live, 330, 16, 12, 12, Color3.fromRGB(240, 60, 60))
+round(liveDot, 6)
+local liveText = label(live, "", 84, 0, 240, 44, 19, TEXT, true)
+liveText.TextTruncate = Enum.TextTruncate.AtEnd
+local bars: { Frame } = {}
+for i = 1, 6 do
+	bars[i] = box(live, 10 + i * 10, 20, 6, 4, Color3.fromRGB(112, 226, 140))
+end
+local speakerGlow: { [Instance]: Color3 } = {}
+local function updateLive()
+	local speaker: Player? = nil
+	local level = 0
+	local pa = workspace:FindFirstChild("PA")
+	for _, p in Players:GetPlayers() do
+		if p:GetAttribute("MicOn") and (p:GetAttribute("MicScope") == "all" or p:GetAttribute("Club") == player:GetAttribute("Club")) then
+			local chain = pa and pa:FindFirstChild("PA_" .. p.UserId)
+			local analyzer = chain and chain:FindFirstChildOfClass("AudioAnalyzer")
+			local loud = if analyzer then analyzer.RmsLevel else 0
+			-- אם כמה מחזיקים מיקרופון, מציגים את מי שמדבר באמת
+			if not speaker or loud > level then
+				speaker = p
+				level = loud
+			end
+		end
+	end
+	live.Visible = speaker ~= nil
+	if speaker then
+		liveText.Text = "ברמקול: " .. speaker.DisplayName
+		local v = math.clamp(level * 6, 0, 1)
+		for i, bar in bars do
+			local h = 4 + 26 * v * (0.5 + 0.5 * math.abs(math.sin(os.clock() * 9 + i * 1.9)))
+			bar.Size = UDim2.fromOffset(6, h)
+			bar.Position = UDim2.fromOffset(10 + i * 10, 22 - h / 2)
+		end
+	end
+	-- הרמקולים באצטדיון נדלקים כשמדברים
+	local hot = speaker ~= nil and level > 0.02
+	for _, part in CollectionService:GetTagged("SpeakerGlow") do
+		local grill = part :: BasePart
+		speakerGlow[grill] = speakerGlow[grill] or grill.Color
+		local color = if hot then Color3.fromRGB(112, 226, 140) else speakerGlow[grill]
+		if grill.Color ~= color then
+			grill.Color = color
+			grill.Material = if hot then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		end
+	end
+	if micPanel.Visible then
+		showMic()
+	end
+end
+task.spawn(function()
+	while true do
+		task.wait(0.1)
+		updateLive()
+	end
+end)
 
 -------------------------------------------------------------------- לוח אדמין
 local admin = make("Frame", {
@@ -510,15 +714,24 @@ local function send(action: string, item: any?)
 end
 for i, item in Config.Items do -- הפריט השביעי יושב ליד "הכול ביחד"
 	local col, row = (i - 1) % 2, (i - 1) // 2
-	button(admin, item.Label, 236 - col * 216, 96 + row * 50, 204, 44, BUTTON).Activated:Connect(send("give", item.Id))
+	button(admin, item.Label, 236 - col * 216, 92 + row * 45, 204, 40, BUTTON).Activated:Connect(send("give", item.Id))
 end
-button(admin, "הכול ביחד", 20, 246, 204, 44, Color3.fromRGB(30, 132, 84)).Activated:Connect(send("give", "All"))
-button(admin, "תפאורה: הרם / הורד", 236, 298, 204, 44, ACCENT, nil, 17).Activated:Connect(send("tifo"))
-button(admin, "פסיפס ביציע", 20, 298, 204, 44, ACCENT).Activated:Connect(send("mosaic"))
-local songsButton = button(admin, "שירים", 236, 348, 204, 44, ACCENT)
-local matchButton = button(admin, "משחק", 20, 348, 204, 44, ACCENT)
-button(admin, "הדלק אבוקות", 236, 398, 204, 44, FIRE).Activated:Connect(send("light"))
-button(admin, "אסוף ציוד", 20, 398, 204, 44, COLLECT).Activated:Connect(send("clear"))
+button(admin, "הכול ביחד", 20, 227, 204, 40, Color3.fromRGB(30, 132, 84)).Activated:Connect(send("give", "All"))
+button(admin, "תפאורה: הרם / הורד", 236, 272, 204, 40, ACCENT, nil, 17).Activated:Connect(send("tifo"))
+button(admin, "פסיפס ביציע", 20, 272, 204, 40, ACCENT).Activated:Connect(send("mosaic"))
+local songsButton = button(admin, "שירים", 236, 317, 204, 40, ACCENT)
+local matchButton = button(admin, "משחק", 20, 317, 204, 40, ACCENT)
+button(admin, "הדלק אבוקות", 236, 362, 204, 40, FIRE).Activated:Connect(send("light"))
+button(admin, "אסוף ציוד", 20, 362, 204, 40, COLLECT).Activated:Connect(send("clear"))
+local volumeButton = button(admin, "", 236, 407, 204, 40, BUTTON, nil, 17)
+volumeButton.Activated:Connect(send("volume"))
+local function showVolume()
+	local level = ReplicatedStorage:GetAttribute("PALevel") :: number? or Config.PADefault
+	volumeButton.Text = "רמקול: " .. Config.PAVolumes[level].Label
+end
+showVolume()
+ReplicatedStorage.AttributeChanged:Connect(showVolume)
+local codesButton = button(admin, "קוד אדמינים", 20, 407, 204, 40, Color3.fromRGB(150, 110, 34), nil, 17)
 
 -- לוח של כל 14 הקבוצות, לשירים ולמשחק
 local function clubGrid(parent: Instance, y: number, pick: (string) -> ()): { [string]: TextButton }
@@ -667,7 +880,71 @@ matchButton.Activated:Connect(function()
 	matchPage.Visible = true
 end)
 
+-------------------------------------------------------------------- קוד אדמינים
+-- אותו חלון משמש שחקן שמקליד קוד, ובעל המשחק שקובע קוד חדש
+local codeBox = make("Frame", {
+	Name = "Code",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.58),
+	Size = UDim2.fromOffset(420, 250),
+	BackgroundColor3 = PANEL,
+	BorderSizePixel = 0,
+	Visible = false,
+	Active = true,
+	ZIndex = 20,
+}, hud)
+round(codeBox, 16)
+fit(codeBox, 700, 420)
+local codeTitle = label(codeBox, "", 60, 14, 300, 38, 26, TEXT, true)
+local codeHelp = label(codeBox, "", 20, 54, 380, 48, 17, MUTED)
+local codeInput = make("TextBox", {
+	Name = "Input",
+	Position = UDim2.fromOffset(20, 110),
+	Size = UDim2.fromOffset(380, 54),
+	BackgroundColor3 = INK,
+	BorderSizePixel = 0,
+	Text = "",
+	PlaceholderText = "הקוד",
+	PlaceholderColor3 = MUTED,
+	TextColor3 = TEXT,
+	TextSize = 26,
+	ClearTextOnFocus = false,
+	Font = Enum.Font.GothamBold,
+}, codeBox)
+round(codeInput, 10)
+local codeSend = button(codeBox, "", 20, 178, 380, 54, Color3.fromRGB(30, 132, 84), nil, 22)
+button(codeBox, "X", 14, 12, 42, 38, BUTTON).Activated:Connect(function()
+	codeBox.Visible = false
+end)
+local codeMode = "login"
+local function openCode(mode: string)
+	codeMode = mode
+	codeInput.Text = ""
+	codeTitle.Text = if mode == "set" then "קוד לאדמינים" else "כניסת אדמין"
+	codeHelp.Text = if mode == "set"
+		then "בחר קוד חדש, לפחות " .. Config.CodeMinLength .. " תווים. מי שיודע אותו נהיה אדמין"
+		else "כתוב את הקוד שקיבלת מבעל המשחק"
+	codeSend.Text = if mode == "set" then "שמור קוד" else "היכנס"
+	codeBox.Visible = true
+end
+codeButton.Activated:Connect(function()
+	openCode("login")
+end)
+codesButton.Activated:Connect(function()
+	admin.Visible = false
+	openCode("set")
+end)
+codeSend.Activated:Connect(function()
+	CodeEvent:FireServer(codeMode, codeInput.Text)
+	codeInput.Text = ""
+	if codeMode == "set" then
+		codeBox.Visible = false
+	end
+end)
+
 adminButton.Activated:Connect(function()
+	volumeButton.Visible = isAdmin()
+	codesButton.Visible = player:GetAttribute("IsOwner") == true
 	songPage.Visible = false
 	matchPage.Visible = false
 	matchButton.Visible = isAdmin()
@@ -698,6 +975,13 @@ end
 local function refresh()
 	local org = player:GetAttribute("Role") == "Org"
 	adminButton.Visible = isAdmin() or org
+	-- לארגון יש כבר כפתור משלו, אז כניסת הקוד יורדת שורה
+	codeButton.Visible = not isAdmin()
+	codeButton.Position = UDim2.fromOffset(0, if org then 270 else 216)
+	if isAdmin() and codeMode == "login" then
+		codeBox.Visible = false
+	end
+	showQuality()
 	adminButton.Text = if isAdmin() then "אדמין" else "ארגון"
 	if not adminButton.Visible then
 		admin.Visible = false
@@ -739,3 +1023,4 @@ local function watchCamera()
 end
 workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCamera)
 watchCamera()
+player:SetAttribute("MenuReady", true)

@@ -5,6 +5,10 @@ local Config = {}
 -- מנהלים נוספים. בעל המשחק הוא מנהל אוטומטית, וכך גם כל מי שמריץ ב-Studio.
 Config.AdminNames = {} :: { string } -- לדוגמה: { "MyFriend123" }
 Config.AdminUserIds = {} :: { number }
+-- קוד האדמינים לא נשמר כאן! בעל המשחק קובע אותו מתוך המשחק: אדמין > קוד אדמינים.
+Config.CodeMinLength = 6
+Config.CodeTries = 5 -- כמה ניסיונות עד חסימה
+Config.CodeLockSeconds = 120
 
 Config.MaxOrganizers = 5 -- כמה אנשי ארגון מותר בכל קבוצה
 Config.StickersPerPlayer = 12
@@ -375,6 +379,23 @@ Config.Sections = {
 	North = { "MaccabiTA", "HapoelTA", "Netanya", "HapoelJLM", "KiryatShmona" },
 	South = { "MaccabiPT", "Sakhnin", "HapoelPT", "RamatGan", "Tiberias" },
 }
+
+-- מה לוקחים לבד מדוכן הציוד ביציע
+Config.StallItems = { "Flag", "Clothes" }
+
+-- רמקול: כמה אנשים יכולים לדבר לכל האצטדיון ביחד, ועוצמות לבחירה בלוח האדמין
+Config.StadiumSpeakers = 2
+Config.PAVolumes = {
+	{ Label = "חלש", Volume = 0.6 },
+	{ Label = "רגיל", Volume = 1.2 },
+	{ Label = "חזק", Volume = 2.2 },
+}
+Config.PADefault = 2
+
+-- קולות אצטדיון מהספרייה הרשמית של רובלוקס (Pro Sound Effects)
+Config.CrowdLoop = 9119562234
+Config.CrowdCheer = 9120975216
+Config.Whistle = 9118113825
 
 Config.MatchMinutes = 5
 Config.MosaicSeconds = 12

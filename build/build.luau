@@ -37,13 +37,14 @@ set(svc("StarterPlayer"), { CharacterWalkSpeed = 20 })
 
 local lighting = svc("Lighting")
 set(lighting, {
-	ClockTime = 17.4, Brightness = 2.4, GlobalShadows = true, GeographicLatitude = 32,
+	ClockTime = 16.9, Brightness = 2.4, GlobalShadows = true, GeographicLatitude = 32,
 	Ambient = Color3.fromRGB(96, 98, 110), OutdoorAmbient = Color3.fromRGB(138, 140, 152),
 	EnvironmentDiffuseScale = 0.6, EnvironmentSpecularScale = 0.4,
 	Technology = Enum.Technology.ShadowMap,
 })
 add("Atmosphere", "Atmosphere", lighting, { Density = 0.22, Haze = 1.2, Color = Color3.fromRGB(214, 206, 204), Decay = Color3.fromRGB(120, 110, 130) })
 add("BloomEffect", "Bloom", lighting, { Intensity = 0.5, Size = 22, Threshold = 1.6 })
+add("SunRaysEffect", "Sun", lighting, { Intensity = 0.06, Spread = 0.7 })
 add("ColorCorrectionEffect", "Color", lighting, { Saturation = 0.12, Contrast = 0.06 })
 
 local rs = svc("ReplicatedStorage")
@@ -54,7 +55,7 @@ for _, f in fs.readDir("src/shared/logos") do
 	add("ModuleScript", string.gsub(f, "%.luau$", ""), data, { Source = read("shared/logos/" .. f) })
 end
 local remotes = add("Folder", "Remotes", rs)
-for _, n in { "Choose", "Chant", "Admin", "Notice", "Sticker" } do add("RemoteEvent", n, remotes) end
+for _, n in { "Choose", "Chant", "Admin", "Notice", "Sticker", "Code", "MicScope" } do add("RemoteEvent", n, remotes) end
 
 local sss = svc("ServerScriptService")
 add("Script", "Main", sss, { Source = read("server/Main.server.luau") })
@@ -64,6 +65,8 @@ local sps = add("StarterPlayerScripts", "StarterPlayerScripts", svc("StarterPlay
 add("LocalScript", "Main", sps, { Source = read("client/Main.client.luau") })
 add("LocalScript", "Logos", sps, { Source = read("client/Logos.client.luau") })
 add("LocalScript", "Effects", sps, { Source = read("client/Effects.client.luau") })
+add("LocalScript", "Crowd", sps, { Source = read("client/Crowd.client.luau") })
+add("LocalScript", "Loading", svc("ReplicatedFirst"), { Source = read("client/Loading.client.luau") })
 
 local usedColors = {}
 for _, id in Config.ClubOrder do

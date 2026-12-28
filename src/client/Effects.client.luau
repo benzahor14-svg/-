@@ -47,7 +47,7 @@ end)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Config")) :: any
 local NoticeEvent = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Notice") :: RemoteEvent
-local original: { [BasePart]: Color3 } = {}
+local original: { [BasePart]: Color3 } = setmetatable({}, { __mode = "k" }) :: any
 local runs: { [string]: number } = {}
 
 local function mosaic(clubId: string)
@@ -57,10 +57,11 @@ local function mosaic(clubId: string)
 	local seats: { BasePart } = {}
 	for _, folder in CollectionService:GetTagged("ClubSeats") do
 		if folder:GetAttribute("Club") == clubId then
-			for _, seat in folder:GetChildren() do
-				local part = seat :: BasePart
-				original[part] = original[part] or part.Color
-				table.insert(seats, part)
+			for _, seat in folder:GetDescendants() do
+				if seat:IsA("BasePart") then
+					original[seat] = original[seat] or seat.Color
+					table.insert(seats, seat)
+				end
 			end
 		end
 	end
@@ -70,7 +71,10 @@ local function mosaic(clubId: string)
 		for _, seat in seats do
 			local p = seat.Position
 			local value = math.sin((p.X + p.Z) * 0.14 + p.Y * 0.2 - t * 5)
-			seat.Color = if value > 0 then club.Primary else club.Secondary
+			local color = if value > 0 then club.Primary else club.Secondary
+			if seat.Color ~= color then
+				seat.Color = color
+			end
 		end
 		task.wait(0.12)
 	end
@@ -87,6 +91,34 @@ NoticeEvent.OnClientEvent:Connect(function(data: any)
 			if data.Club == nil or data.Club == id then
 				task.spawn(mosaic, id)
 			end
+		end
+	end
+end)
+
+-------------------------------------------------------------------- שלטי לדים
+-- פס רץ מעל כל יציע, ושלטים מתחלפים סביב הדשא
+RunService.Heartbeat:Connect(function()
+	local x = (os.clock() * 0.12) % 2 - 1
+	for _, line in CollectionService:GetTagged("RibbonText") do
+		(line :: TextLabel).Position = UDim2.fromScale(x, 0.1)
+	end
+end)
+task.spawn(function()
+	local words: { string } = {}
+	for _, id in Config.ClubOrder do
+		table.insert(words, Config.Clubs[id].Name)
+	end
+	local ads: { [Instance]: string } = {}
+	for _, l in CollectionService:GetTagged("AdvertText") do
+		ads[l] = (l :: TextLabel).Text
+	end
+	local turn = 0
+	while true do
+		task.wait(7)
+		turn += 1
+		for l, text in ads do
+			local i = l:GetAttribute("Index") :: number
+			(l :: TextLabel).Text = if turn % 2 == 1 then words[(i + turn) % #words + 1] else text
 		end
 	end
 end)

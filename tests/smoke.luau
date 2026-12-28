@@ -22,10 +22,10 @@ local function signal()
 end
 
 local EVENTS = {
-	Players = { "PlayerAdded", "PlayerRemoving" }, Player = { "CharacterAdded", "AttributeChanged" },
+	Players = { "PlayerAdded", "PlayerRemoving" }, Player = { "CharacterAdded", "AttributeChanged", "ChildAdded" }, ProximityPrompt = { "Triggered" },
 	Humanoid = { "Died" }, Model = { "ChildAdded" }, Tool = { "Activated", "Equipped", "Unequipped" }, TextButton = { "Activated" },
 	RemoteEvent = { "OnServerEvent", "OnClientEvent" }, Part = { "Touched" }, ClickDetector = { "MouseClick" },
-	TextBox = {}, ReplicatedStorage = { "AttributeChanged" }, RunService = { "RenderStepped" }, TextChatService = { "MessageReceived" },
+	TextBox = {}, ReplicatedStorage = { "AttributeChanged" }, RunService = { "RenderStepped", "Heartbeat" }, TextChatService = { "MessageReceived" },
 }
 local state, cache, extra = {}, {}, {}
 local drawn = {}
@@ -106,6 +106,7 @@ function M:SetAttribute(n, v)
 end
 local tagSignals = {}
 function M:AddTag(t) if tagSignals[t] then task.defer(function() tagSignals[t]:Fire(self) end) end tagged[t] = tagged[t] or {} table.insert(tagged[t], self) end
+function M:ClearAllChildren() for _, k in self:GetChildren() do k:Destroy() end end
 function M:Clone() local c = wrap(state[self].real:Clone()) return c end
 function M:GetPropertyChangedSignal() return signal() end
 
@@ -126,8 +127,9 @@ local Players, RS = service("Players"), service("ReplicatedStorage")
 local workspace = service("Workspace")
 Players.RespawnTime = 0.4
 local studio = false
-extra.DataModel = { GetService = function(_, n) return service(n) end, CreatorId = 1, CreatorType = r.Enum.CreatorType.User }
+extra.DataModel = { IsLoaded = function() return true end, GetService = function(_, n) return service(n) end, CreatorId = 1, CreatorType = r.Enum.CreatorType.User }
 extra.RunService = { IsStudio = function() return studio end }
+extra.Workspace = { BulkMoveTo = function(_, a, b) for i, p in a do p.CFrame = b[i] end end }
 extra.CollectionService = {
 	GetTagged = function(_, t) local o = {} for _, i in tagged[t] or {} do if not state[i].dead then table.insert(o, i) end end return o end,
 	GetInstanceAddedSignal = function(_, t) tagSignals[t] = tagSignals[t] or signal() return tagSignals[t] end,
@@ -155,7 +157,15 @@ extra.Part = { CanSetNetworkOwnership = function() return true end, SetNetworkOw
 extra.Sound = { Play = function(self) state[self].playing = (state[self].playing or 0) + 1 end, Stop = function(self) state[self].playing = 0 end }
 extra.TweenService = { Create = function(_, i, _, goal) return { Play = function() for k, v in goal do i[k] = v end end } end }
 local saved = { Beitar = 777 }
-extra.DataStoreService = { GetDataStore = function() return {
+local codes = {}
+extra.UserInputService = { TouchEnabled = false }
+extra.AudioAnalyzer = { RmsLevel = 0.12 }
+extra.ReplicatedFirst = { RemoveDefaultLoadingScreen = function() end }
+extra.AudioDeviceInput = { SetUserIdAccessList = function(self, ids) state[self].denied = ids end }
+extra.DataStoreService = { GetDataStore = function(_, name) return if name == "AdminSettings" then {
+	GetAsync = function(_, k) return codes[k] end,
+	SetAsync = function(_, k, v) codes[k] = v end,
+} else {
 	GetAsync = function() return table.clone(saved) end,
 	UpdateAsync = function(_, _, f) saved = f(saved) end,
 } end }
@@ -198,10 +208,16 @@ local modules = {}
 local env = {}
 for k, v in r do if type(k) == "string" then env[k] = v end end
 env.Instance, env.game, env.workspace, env.task, env.warn = fakeInstance, game, workspace, task, function(...) print("WARN", ...) table.insert(failures, "warn") end
+env.task = setmetatable({ spawn = function(fn, ...) return spawn(fn, ...) end, delay = function(n, fn) return spawn(function() task.wait(n) fn() end) end }, { __index = task })
 env.typeof = function(v) return typeof(v) end
 env.RaycastParams = { new = function() return {} end }
 env.Font = r.Font
 env.Content = { fromObject = function(o) return o end }
+env.Random = { new = function(seed) local x = seed return {
+	NextNumber = function(_, a, b) x = (x * 48271) % 2147483647 local u = x / 2147483647 return a and a + (b - a) * u or u end,
+	NextInteger = function(self, a, b) return a + math.floor(self:NextNumber() * (b - a + 1)) end,
+} end }
+env.ColorSequence = r.ColorSequence
 env.TweenInfo = { new = function(...) return { ... } end }
 env.require = function(m) return modules[m] or (function() modules[m] = env.__run(m) return modules[m] end)() end
 env.__run = function(script)
@@ -219,11 +235,18 @@ spawn(function() env.__run(service("ServerScriptService").Main) end)
 localPlayer = join("Owner", 1)
 extra.Players.LocalPlayer = localPlayer
 local sps = service("StarterPlayer").StarterPlayerScripts
+spawn(function() env.__run(service("ReplicatedFirst").Loading) end)
 spawn(function() env.__run(sps.Logos) end)
 spawn(function() env.__run(sps.Main) end)
 spawn(function() env.__run(sps.Effects) end)
+spawn(function() env.__run(sps.Crowd) end)
 task.wait(0.1)
 local gui = localPlayer.PlayerGui
+local loading = gui.Loading
+for _ = 1, 200 do
+	if #loading:GetDescendants() > 0 and (localPlayer:GetAttribute("SeatsReady") or 0) >= 0.5 then break end
+	task.wait(0.05)
+end
 
 -------------------------------- ממשק -> HTML לצורך צילום
 local function html(node)
@@ -246,10 +269,23 @@ local function html(node)
 			end
 			if n:IsA("ImageLabel") and drawn[n] then
 				local club = n:GetAttribute("LogoClub")
-				fs.writeFile(process.args[1] .. "." .. club .. ".rgba", buffer.tostring(drawn[n].pixels))
+				if process.args[1] then fs.writeFile(process.args[1] .. "." .. club .. ".rgba", buffer.tostring(drawn[n].pixels)) end
 				st ..= `background:url(logo_{club}.png) center/contain no-repeat;`
 			elseif n:IsA("ImageLabel") and n.Image ~= "" then
 				st ..= `background:url(logo_{string.match(n.Image, "id=(%d+)")}.png) center/contain no-repeat;`
+			end
+			for _, c in n:GetChildren() do
+				if c:IsA("UIStroke") and c.Transparency < 1 then st ..= `outline:{c.Thickness}px solid {css(c.Color)};` end
+				if c:IsA("UIGradient") then
+					local stops = {}
+					for i = 0, 10 do
+						local function at(keys, mix) for q = 2, #keys do if i / 10 <= keys[q].Time then local a, b = keys[q - 1], keys[q] return mix(a.Value, b.Value, (i / 10 - a.Time) / (b.Time - a.Time)) end end return nil end
+						local k = at(c.Color.Keypoints, function(a, b, u) return a:Lerp(b, u) end)
+						local o = 1 - at(c.Transparency.Keypoints, function(a, b, u) return a + (b - a) * u end)
+						table.insert(stops, `rgba({k.R * 255 // 1},{k.G * 255 // 1},{k.B * 255 // 1},{o}) {i * 10}%`)
+					end
+					st ..= `background:linear-gradient({c.Rotation + 90}deg,{table.concat(stops, ",")});`
+				end
 			end
 			local t = ""
 			if n:IsA("TextLabel") or n:IsA("TextButton") or n:IsA("TextBox") then
@@ -269,6 +305,35 @@ local function shot(name) shots[name] = html() end
 
 check("CharacterAutoLoads כבוי", Players.CharacterAutoLoads == false)
 check("תפריט פתוח בכניסה, בלי דמות", gui.Menu.Enabled and not localPlayer.Character)
+shots.loading = html(loading)
+for _ = 1, 200 do if localPlayer:GetAttribute("Loaded") then break end task.wait(0.05) end
+task.wait(0.8)
+check("מסך הטעינה מסתיים ונעלם", gui:FindFirstChild("Loading") == nil and localPlayer:GetAttribute("SeatsReady") == 1)
+do
+	local seatsMade, inCorners, people = 0, 0, #workspace.Fans:GetChildren() / 2
+	for _, d in workspace.Stadium.Seats:GetDescendants() do
+		if d.Name == "SeatBack" then seatsMade += 1 if state[state[d].parent].parent.Name == "Corners" then inCorners += 1 end end
+	end
+	print("     מושבים", seatsMade, "בפינות", inCorners, "אוהדים", people)
+	check("מושבים בכל מקום, גם בפינות", seatsMade > 9000 and inCorners > 3000 and people > 900 and people < 1800)
+	if process.args[2] then
+		local out = {}
+		for _ = 1, 2 do
+			for _, d in workspace:GetDescendants() do if d:IsA("Weld") then d.Part1.CFrame = d.Part0.CFrame * d.C0 end end
+		end
+		for _, d in workspace:GetDescendants() do
+			if d:IsA("BasePart") then
+				local x = { d.CFrame:GetComponents() }
+				local txt, real = "", state[d].real
+				for _, l in d:GetDescendants() do if l:IsA("TextLabel") then txt = l.Text end end
+				if d.Name == "Scoreboard" then txt = "SCORE" elseif d.Name == "LogoBoard" then txt = "L" end
+				table.insert(out, { n = d.Name, s = { d.Size.X, d.Size.Y, d.Size.Z }, c = x, k = { d.Color.R, d.Color.G, d.Color.B }, t = d.Name == "LogoBoard" and 1 or d.Transparency,
+					h = d:IsA("WedgePart") and "W" or real.Shape.Name, x = txt, l = d:GetAttribute("Club"), e = d.Material == r.Enum.Material.Neon })
+			end
+		end
+		fs.writeFile(process.args[2], serde.encode("json", out))
+	end
+end
 shot("menu")
 check("סמל אמיתי לכל 14 הקבוצות", (function()
 	local ids, embedded = 0, 0
@@ -280,13 +345,14 @@ check("סמל אמיתי לכל 14 הקבוצות", (function()
 			elseif d.Image ~= "" then ids += 1 end
 		end
 	end
-	return ids == 4 and embedded == 10
+	return ids == 0 and embedded == 15
 end)())
 local canvas = gui.Menu:GetDescendants()
 local function byText(root, text) for _, d in root:GetDescendants() do if (d:IsA("TextButton") or d:IsA("TextLabel")) and d.Text == text then return d end end error("no " .. text) end
 for _, d in canvas do if d.Name == "Haifa" and d:IsA("TextButton") then d.Activated:Fire() end end
 task.wait(0.05)
 shot("role")
+check("בחירת קבוצה מעדכנת את הכרטיס", byText(gui.Menu.Frame.Frame.ClubPage.Info, "הקופים הירוקים") ~= nil)
 byText(gui.Menu, "כניסה לארגון").Activated:Fire()
 task.wait(0.8)
 check("נכנס כארגון חיפה", localPlayer:GetAttribute("Club") == "Haifa" and localPlayer:GetAttribute("Role") == "Org" and localPlayer.Character ~= nil)
@@ -303,9 +369,35 @@ check("אין קריאה בלי מיקרופון ביד", #notices == 0)
 local input = fakeInstance.new("AudioDeviceInput") input.Parent = localPlayer
 localPlayer.Character.Humanoid:EquipTool(t.Mic)
 task.wait(0.05)
-local wires = 0
-for _, s in tagged.ClubSpeaker do if s:FindFirstChildOfClass("Wire") then wires += 1 end end
-check("מיקרופון מחובר ל-2 רמקולים של חיפה", localPlayer:GetAttribute("MicOn") and wires == 2)
+-- עוקבים אחרי החוטים מהמיקרופון ועד הפלט
+local function route(p)
+	local chain = workspace.PA:FindFirstChild("PA_" .. p.UserId)
+	if not chain then return {} end
+	local seen, ends, at = {}, {}, { p:FindFirstChildOfClass("AudioDeviceInput") }
+	while #at > 0 do
+		local n = table.remove(at)
+		seen[state[n].class] = true
+		local out = 0
+		for _, w in chain:GetChildren() do if w:IsA("Wire") and w.SourceInstance == n then out += 1 table.insert(at, w.TargetInstance) end end
+		if out == 0 then ends[state[n].class] = (ends[state[n].class] or 0) + 1 end
+	end
+	return ends, seen
+end
+local ends, seen = route(localPlayer)
+check("מיקרופון מגיע לכל האצטדיון דרך הגברה", localPlayer:GetAttribute("MicOn") and ends.AudioDeviceOutput == 1 and not ends.AudioEmitter and seen.AudioCompressor and seen.AudioFader and seen.AudioEqualizer)
+check("המדבר לא שומע את עצמו", state[input].denied[1] == 1)
+task.wait(0.25)
+check("המוזיקה נחלשת כשמדברים", math.abs(service("SoundService").ClubSong.Volume - 0.2) < 0.01)
+check("כולם רואים מי מדבר, והרמקולים נדלקים", gui.HUD.Live.Visible and byText(gui.HUD.Live, "ברמקול: Owner") ~= nil and tagged.SpeakerGlow[1].Material == r.Enum.Material.Neon)
+byText(gui.HUD.MicPanel, "שומעים: כל האצטדיון").Activated:Fire()
+task.wait(0.2)
+ends = route(localPlayer)
+check("מעבר ליציע שלי: 2 רמקולים בלבד", ends.AudioEmitter == 2 and not ends.AudioDeviceOutput and byText(gui.HUD.MicPanel, "שומעים: רק היציע שלי") ~= nil)
+byText(gui.HUD.MicPanel, "שומעים: רק היציע שלי").Activated:Fire()
+task.wait(0.05)
+service("TextChatService").MessageReceived:Fire({ Text = "שלום לכולם", Status = r.Enum.TextChatMessageStatus.Success, TextSource = { UserId = 1 } })
+task.wait(0.05)
+check("כתיבה בצ'אט מופיעה על המסכים", (function() for _, l in tagged.BoardLabel do if l:GetAttribute("Field") == "Ticker" and l.Text ~= "Owner: שלום לכולם" then return false end end return true end)())
 check("לוח מיקרופון מוצג", gui.HUD.MicPanel.Visible)
 byText(gui.HUD, "קדימה!").Activated:Fire()
 task.wait(0.05)
@@ -326,6 +418,61 @@ check("אוהד אינו אדמין", fan:GetAttribute("IsAdmin") == false and l
 remotes.Admin.OnServerEvent:Fire(fan, "give", "all", "Flare")
 task.wait(0.05)
 check("שחקן רגיל לא יכול לחלק", count(tools(fan)) == 0)
+
+-- קוד אדמינים
+local codeRemote = remotes.Code.OnServerEvent
+local function last() return notices[#notices].Text end
+codeRemote:Fire(fan, "login", "gate-99!")
+task.wait(0.05)
+check("בלי קוד אי אפשר להיכנס", not fan:GetAttribute("IsAdmin") and last() == "בעל המשחק עוד לא קבע קוד")
+codeRemote:Fire(fan, "set", "hacker123")
+task.wait(0.05)
+check("רק בעל המשחק קובע קוד", codes.code == nil)
+codeRemote:Fire(localPlayer, "set", "123")
+task.wait(0.05)
+check("קוד קצר נדחה", codes.code == nil)
+byText(gui.HUD, "קוד אדמינים").Activated:Fire()
+task.wait(0.05)
+gui.HUD.Code.Input.Text = "gate-99!"
+shot("code")
+byText(gui.HUD.Code, "שמור קוד").Activated:Fire()
+task.wait(0.05)
+check("הקוד נשמר ולא נחשף", codes.code == "gate-99!" and (function()
+	for _, i in game:GetDescendants() do for _, v in state[i].attrs do if v == "gate-99!" then return false end end end return true end)())
+codeRemote:Fire(fan, "login", "gate-99!")
+task.wait(0.05)
+check("קוד נכון נותן אדמין", fan:GetAttribute("IsAdmin") == true and not fan:GetAttribute("IsOwner"))
+codeRemote:Fire(localPlayer, "set", "other-77")
+task.wait(0.05)
+check("קוד חדש מבטל את הישן", fan:GetAttribute("IsAdmin") == false and localPlayer:GetAttribute("IsAdmin") == true)
+for i = 1, 5 do codeRemote:Fire(fan2, "login", "guess-" .. i) end
+codeRemote:Fire(fan2, "login", { 1 })
+task.wait(0.05)
+codeRemote:Fire(fan2, "login", "other-77")
+task.wait(0.05)
+check("ניחושים נחסמים", not fan2:GetAttribute("IsAdmin") and string.find(last(), "יותר מדי ניסיונות") ~= nil)
+
+-- דוכן ציוד ואיכות
+local function stall(id) for _, s in tagged.Stall do if s:GetAttribute("Club") == id then return s end end return nil end
+stall("Haifa").Triggered:Fire(fan)
+task.wait(0.05)
+check("דוכן של קבוצה אחרת לא נותן", count(tools(fan)) == 0)
+stall("Beitar").Triggered:Fire(fan)
+task.wait(0.05)
+check("דוכן נותן דגל וחולצה", tools(fan).Flag and fan.Character:FindFirstChild("TeamKit"))
+remotes.Admin.OnServerEvent:Fire(localPlayer, "clear", "all")
+task.wait(0.05)
+remotes.Admin.OnServerEvent:Fire(localPlayer, "volume", "all")
+task.wait(0.05)
+check("עוצמת הרמקול משתנה מיד", workspace.PA:FindFirstChild("PA_1") and math.abs(workspace.PA.PA_1:FindFirstChildOfClass("AudioFader").Volume - 2.2) < 0.01 and byText(gui.HUD.Admin, "רמקול: חזק") ~= nil)
+local function backs() local n = 0 for _, d in workspace.Stadium.Seats:GetDescendants() do if d.Name == "SeatBack" then n += 1 end end return n end
+localPlayer:SetAttribute("Quality", 1)
+task.wait(0.1)
+check("איכות נמוכה מורידה מושבים בודדים וקהל", backs() == 0 and #workspace:GetChildren() > 0 and workspace:FindFirstChild("Fans") == nil)
+localPlayer:SetAttribute("Quality", 2)
+for _ = 1, 100 do if localPlayer:GetAttribute("SeatsReady") == 1 and backs() > 2000 then break end task.wait(0.05) end
+check("איכות בינונית", backs() > 2000 and backs() < 5000)
+service("RunService").Heartbeat:Fire(0.1)
 
 byText(gui.HUD, "אדמין").Activated:Fire()
 task.wait(0.05)
@@ -355,7 +502,7 @@ check("איסוף ציוד משאיר לארגון את שלו", count(tools(fan
 
 -- מדבקות
 local wall = r.Vector3.new(0, 3, -10)
-extra.Workspace = { Raycast = function(_, from, dir) return { Instance = workspace.Stadium.Ball.Parent.Ground.Plaza, Position = from + dir, Normal = r.Vector3.new(0, 0, 1) } end }
+extra.Workspace = { BulkMoveTo = extra.Workspace.BulkMoveTo, Raycast = function(_, from, dir) return { Instance = workspace.Stadium.Ball.Parent.Ground.Plaza, Position = from + dir, Normal = r.Vector3.new(0, 0, 1) } end }
 local lt = tools(localPlayer)
 localPlayer.Character.Humanoid:EquipTool(lt.Sticker)
 remotes.Sticker.OnServerEvent:Fire(localPlayer, wall)
@@ -370,9 +517,9 @@ remotes.Sticker.OnServerEvent:Fire(localPlayer, r.Vector3.new(0, 3, -90))
 task.wait(0.05)
 check("רחוק מדי נדחה", #workspace.Stickers:GetChildren() == 1)
 do
-	local cols, strips = {}, {}
-	for _, d in tools(localPlayer).BigFlag:GetChildren() do if d.Name == "LogoStrip" then table.insert(strips, d) end end
-	check("סמל על הדגל", #strips == 3 and #strips[1]:GetChildren() == 3)
+	local strips, names = {}, 0
+	for _, d in tools(localPlayer).BigFlag:GetChildren() do if d.Name == "LogoStrip" then table.insert(strips, d) elseif d.Name == "NameStrip" then names += 1 end end
+	check("סמל או שם ארגון על הדגל", names == 9 or (#strips == 3 and #strips[1]:GetChildren() == 3))
 end
 -- נקודות כניסה וציוד לכל 14 הקבוצות
 for _, id in env.require(RS.Config).ClubOrder do

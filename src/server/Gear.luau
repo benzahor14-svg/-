@@ -46,20 +46,26 @@ end
 -- הסמל נחתך לפסים, פס על כל עמודת בד, כדי שיתנופף יחד עם הדגל
 local LOGO_COLS = 3
 -- כל דגל מקבל עיצוב אקראי, כדי שהיציע לא ייראה אחיד
-local PATTERNS = { "V", "H", "Check", "Half" }
+-- Name: דגל עם שם הארגון. Quarters: רבעים כמו דגלי יציע קלאסיים. Border: מסגרת בצבע השני
+local PATTERNS = { "V", "H", "Check", "Half", "Quarters", "Border", "Name" }
 local function randomPattern(): string
 	return PATTERNS[math.random(#PATTERNS)]
 end
 local function flag(clubId: string, id: string, tip: string, pole: number, width: number, height: number, cols: number, pattern: string): Tool
-	local rows = if pattern == "V" then 1 elseif pattern == "Half" then 2 else 3
+	local rows = if pattern == "V" then 1 elseif pattern == "Half" or pattern == "Quarters" then 2 elseif pattern == "Border" then 5 else 3
 	local club = Config.Clubs[clubId]
 	local logoId = Config.Logos[clubId]
 	local crop = Config.LogoCrop[clubId] or { 0, 0, 420, 420 }
-	local first = (cols - LOGO_COLS) // 2 + 1
+	local named = pattern == "Name"
+	local span = if named then cols else LOGO_COLS -- השם פרוס על כל הדגל, הסמל רק באמצע
+	local first = (cols - span) // 2 + 1
 	local back = if club.Secondary == Color3.fromRGB(255, 255, 255) then club.Secondary else club.Primary
 	local t, handle = tool(id, tip)
 	local stick = piece(t, "Pole", Vector3.new(0.25, pole, 0.25), Color3.fromRGB(225, 225, 225))
 	weld(handle, stick, CFrame.new(0, pole / 2 - 1, 0))
+	local cap = piece(t, "Cap", Vector3.new(0.5, 0.5, 0.5), Color3.fromRGB(206, 164, 88), Enum.Material.Metal)
+	cap.Shape = Enum.PartType.Ball
+	weld(stick, cap, CFrame.new(0, pole / 2 + 0.1, 0))
 	local w, h = width / cols, height / rows
 	local function hang(part: BasePart, c: number, y: number)
 		local joint = weld(stick, part, CFrame.new((c - 0.5) * w + 0.1, y, 0))
@@ -68,39 +74,72 @@ local function flag(clubId: string, id: string, tip: string, pole: number, width
 	end
 	for c = 1, cols do
 		local slice = c - first + 1
-		local hasLogo = slice >= 1 and slice <= LOGO_COLS
+		local hasLogo = slice >= 1 and slice <= span
 		for r = 1, rows do
-			local even = if pattern == "V" then c % 2 == 1 elseif pattern == "Check" then (c + r) % 2 == 0 else r % 2 == 1
-			local color = if hasLogo then back elseif even then club.Primary else club.Secondary
+			local even
+			if pattern == "V" then
+				even = c % 2 == 1
+			elseif pattern == "Check" then
+				even = (c + r) % 2 == 0
+			elseif pattern == "Quarters" then
+				even = (c <= cols // 2) == (r == 1)
+			elseif pattern == "Border" then
+				even = r ~= 1 and r ~= rows and c ~= 1 and c ~= cols
+			elseif named then
+				even = r == 2
+			else
+				even = r % 2 == 1
+			end
+			-- מאחורי הסמל רקע נקי, חוץ מהמסגרת שממשיכה מסביב
+			local plain = hasLogo and not named and not (pattern == "Border" and (r == 1 or r == rows))
+			local color = if plain then back elseif even then club.Primary else club.Secondary
 			local cloth = piece(t, "Cloth", Vector3.new(w + 0.04, h, 0.08), color, Enum.Material.Fabric)
 			hang(cloth, c, pole / 2 - (r - 0.5) * h - 0.1)
 		end
 		if hasLogo then
-			local side = math.min(w * LOGO_COLS, height * 0.94)
-			local strip = piece(t, "LogoStrip", Vector3.new(w, side, 0.12), back)
+			local side = if named then height / 3 else math.min(w * LOGO_COLS, height * (if pattern == "Border" then 0.6 else 0.94))
+			local strip = piece(t, if named then "NameStrip" else "LogoStrip", Vector3.new(w, side, 0.12), back)
 			strip.Transparency = 1
 			hang(strip, c, pole / 2 - height / 2 - 0.1)
 			for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
 				-- מהחזית רואים את העמודות בסדר הפוך, כך שהסמל קריא משני הצדדים
-				local n = if face == Enum.NormalId.Front then LOGO_COLS - slice else slice - 1
+				local n = if face == Enum.NormalId.Front then span - slice else slice - 1
 				local gui = Instance.new("SurfaceGui")
 				gui.Face = face
-				gui.CanvasSize = Vector2.new(100, 300)
+				gui.CanvasSize = Vector2.new(100, if named then math.floor(100 * side / w) else 300)
 				gui.LightInfluence = 0.4
 				gui.Parent = strip
-				local image = Instance.new("ImageLabel")
-				image.Size = UDim2.fromScale(1, 1)
-				image.BackgroundTransparency = 1
-				if logoId ~= 0 then
-					image.Image = Art.logoImage(logoId)
+				if named then
+					-- כל עמודה מציגה פרוסה מאותו כיתוב רחב
+					local window = Instance.new("Frame")
+					window.Size = UDim2.fromScale(1, 1)
+					window.BackgroundTransparency = 1
+					window.ClipsDescendants = true
+					window.Parent = gui
+					local l = Instance.new("TextLabel")
+					l.Size = UDim2.fromScale(span * 0.92, 0.9)
+					l.Position = UDim2.fromScale(span * 0.04 - n, 0.05)
+					l.BackgroundTransparency = 1
+					l.Text = club.Org
+					l.TextColor3 = club.OnPrimary
+					l.TextScaled = true
+					l.Font = Enum.Font.GothamBlack
+					l.Parent = window
+				else
+					local image = Instance.new("ImageLabel")
+					image.Size = UDim2.fromScale(1, 1)
+					image.BackgroundTransparency = 1
+					if logoId ~= 0 then
+						image.Image = Art.logoImage(logoId)
+					end
+					image.ImageRectOffset = Vector2.new(crop[1] + n * crop[3] / LOGO_COLS, crop[2])
+					image.ImageRectSize = Vector2.new(crop[3] / LOGO_COLS, crop[4])
+					image:SetAttribute("LogoClub", clubId)
+					image:SetAttribute("Slice", n)
+					image:SetAttribute("Slices", LOGO_COLS)
+					image:AddTag("ClubLogo")
+					image.Parent = gui
 				end
-				image.ImageRectOffset = Vector2.new(crop[1] + n * crop[3] / LOGO_COLS, crop[2])
-				image.ImageRectSize = Vector2.new(crop[3] / LOGO_COLS, crop[4])
-				image:SetAttribute("LogoClub", clubId)
-				image:SetAttribute("Slice", n)
-				image:SetAttribute("Slices", LOGO_COLS)
-				image:AddTag("ClubLogo")
-				image.Parent = gui
 			end
 		end
 	end
@@ -312,8 +351,8 @@ function Gear.placeSticker(clubId: string, position: Vector3, normal: Vector3, p
 end
 
 -- דגל ענק קבוע על המעקה
-function Gear.standingFlag(clubId: string, cf: CFrame, parent: Instance)
-	local source = Gear.makeTool("BigFlag", clubId, Config.Clubs[clubId].Pattern)
+function Gear.standingFlag(clubId: string, cf: CFrame, parent: Instance, pattern: string?)
+	local source = Gear.makeTool("BigFlag", clubId, pattern)
 	local m = Instance.new("Model")
 	m.Name = "StandingFlag"
 	for _, child in source:GetChildren() do
@@ -331,9 +370,9 @@ end
 function Gear.makeTool(item: string, clubId: string, pattern: string?): Tool
 	local club = Config.Clubs[clubId]
 	if item == "Flag" then
-		return flag(clubId, "Flag", "דגל", 8, 5, 3.2, 5, pattern or randomPattern())
+		return flag(clubId, "Flag", "דגל", 8, 5.6, 3.6, 7, pattern or randomPattern())
 	elseif item == "BigFlag" then
-		return flag(clubId, "BigFlag", "דגל ענק", 16, 13, 8, 7, pattern or randomPattern())
+		return flag(clubId, "BigFlag", "דגל ענק", 18, 15, 9.5, 9, pattern or randomPattern())
 	elseif item == "Flare" then
 		return flare(club)
 	elseif item == "Sign" then
