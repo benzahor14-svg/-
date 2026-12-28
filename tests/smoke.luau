@@ -1,0 +1,330 @@
+-- lune run tests/smoke.luau
+-- מריץ את סקריפטי השרת והלקוח מול הדמיה קטנה של מנוע רובלוקס.
+-- כל מאפיין נבדק מול מסד הנתונים האמיתי של רובלוקס, כך שמאפיין שגוי מפיל את הבדיקה.
+local fs, luau, task, serde, process =
+	require("@lune/fs"), require("@lune/luau"), require("@lune/task"), require("@lune/serde"), require("@lune/process")
+local r = require("@lune/roblox")
+
+local failures = {}
+local function spawn(fn, ...)
+	local args = table.pack(...)
+	return task.spawn(function()
+		local ok, e = xpcall(function() fn(table.unpack(args, 1, args.n)) end, debug.traceback)
+		if not ok then table.insert(failures, tostring(e)) print("ERROR", e) end
+	end)
+end
+local function signal()
+	local s = { list = {} }
+	function s.Connect(_, fn) table.insert(s.list, fn) return { Disconnect = function() end } end
+	function s.Once(_, fn) local d = false return s:Connect(function(...) if not d then d = true fn(...) end end) end
+	function s.Fire(_, ...) for _, f in table.clone(s.list) do spawn(f, ...) end end
+	return s
+end
+
+local EVENTS = {
+	Players = { "PlayerAdded", "PlayerRemoving" }, Player = { "CharacterAdded", "AttributeChanged" },
+	Humanoid = { "Died" }, Tool = { "Activated", "Equipped", "Unequipped" }, TextButton = { "Activated" },
+	RemoteEvent = { "OnServerEvent", "OnClientEvent" }, Part = { "Touched" }, ClickDetector = { "MouseClick" },
+	RunService = { "RenderStepped" }, TextChatService = { "MessageReceived" },
+}
+local state, cache, extra = {}, {}, {}
+local tagged, M, game, localPlayer = {}, {}, nil, nil
+local mt = {}
+local function wrap(real)
+	local self = setmetatable({}, mt)
+	state[self] = { real = real, class = real.ClassName, kids = {}, refs = {}, sig = {}, attrs = {}, dead = false }
+	return self
+end
+local function kidOf(self, name)
+	for _, k in state[self].kids do if k.Name == name then return k end end
+	return nil
+end
+mt.__index = function(self, k)
+	local st = state[self]
+	if k == "Parent" then return st.parent end
+	if k == "Position" and st.class == "Part" then return st.real.CFrame.Position end
+	if M[k] then return M[k] end
+	if extra[st.class] and extra[st.class][k] ~= nil then return extra[st.class][k] end
+	if table.find(EVENTS[st.class] or {}, k) then
+		st.sig[k] = st.sig[k] or signal()
+		return st.sig[k]
+	end
+	if st.refs[k] ~= nil then return st.refs[k] end
+	local ok, v = pcall(function() return st.real[k] end)
+	if ok and v ~= nil and type(v) ~= "function" and not (type(v) == "userdata" and pcall(function() return (v :: any).ClassName .. "" end)) then return v end
+	local kid = kidOf(self, k)
+	if kid then return kid end
+	if ok or table.find({ "Character", "Team", "RespawnLocation", "Part0", "Part1", "CurrentCamera" }, k) then return nil end
+	error(`{k} is not a member of {st.class}`, 2)
+end
+mt.__newindex = function(self, k, v)
+	local st = state[self]
+	if k == "Parent" then
+		if st.parent then local l = state[st.parent].kids table.remove(l, table.find(l, self)) end
+		st.parent = v
+		if v then table.insert(state[v].kids, self) end
+	elseif type(v) == "table" and state[v] or (v == nil) then
+		st.refs[k] = v
+	elseif k == "UserId" or k == "DisplayName" or k == "AssemblyLinearVelocity" or k == "AssemblyAngularVelocity" or k == "Jump" then
+		st.refs[k] = v
+	else
+		local ok, e = pcall(function() st.real[k] = v end)
+		if not ok then error(`{st.class}.{k}: {e}`, 2) end
+	end
+end
+mt.__tostring = function(self) return state[self].class .. ":" .. self.Name end
+
+function M:GetChildren() return table.clone(state[self].kids) end
+function M:GetDescendants()
+	local o = {}
+	local function go(i) for _, k in state[i].kids do table.insert(o, k) go(k) end end
+	go(self)
+	return o
+end
+function M:FindFirstChild(n) return kidOf(self, n) end
+function M:WaitForChild(n, t)
+	for _ = 1, 40 do local k = kidOf(self, n) if k then return k end task.wait(0.05) end
+	if t then return nil end
+	error("WaitForChild timeout: " .. n)
+end
+function M:FindFirstChildOfClass(c) for _, k in state[self].kids do if state[k].class == c then return k end end return nil end
+function M:FindFirstAncestorOfClass(c) local p = state[self].parent while p do if state[p].class == c then return p end p = state[p].parent end return nil end
+function M:IsA(c) return state[self].real:IsA(c) end
+function M:IsDescendantOf(a) local p = state[self].parent while p do if p == a then return true end p = state[p].parent end return false end
+function M:Destroy() for _, k in self:GetChildren() do k:Destroy() end self.Parent = nil state[self].dead = true end
+function M:GetAttribute(n) return state[self].attrs[n] end
+function M:SetAttribute(n, v)
+	local st = state[self]
+	if st.attrs[n] ~= v then st.attrs[n] = v if st.sig.AttributeChanged then st.sig.AttributeChanged:Fire(n) end end
+end
+function M:AddTag(t) tagged[t] = tagged[t] or {} table.insert(tagged[t], self) end
+function M:GetPropertyChangedSignal() return signal() end
+
+local function import(real, parent)
+	local w = wrap(real)
+	for k, v in real:GetAttributes() do state[w].attrs[k] = v end
+	for _, t in real:GetTags() do w:AddTag(t) end
+	if parent then state[w].parent = parent table.insert(state[parent].kids, w) end
+	for _, c in real:GetChildren() do import(c, w) end
+	return w
+end
+local place = r.deserializePlace(fs.readFile("SammyOfer.rbxl"))
+game = import(place, nil)
+local fakeInstance = { new = function(c, p) local i = wrap(r.Instance.new(c)) if p then i.Parent = p end return i end }
+
+local function service(n) return game:FindFirstChildOfClass(n) or (function() local s = import(place:GetService(n), game) return s end)() end
+local Players, RS = service("Players"), service("ReplicatedStorage")
+local workspace = service("Workspace")
+Players.RespawnTime = 0.4
+local studio = false
+extra.DataModel = { GetService = function(_, n) return service(n) end, CreatorId = 1, CreatorType = r.Enum.CreatorType.User }
+extra.RunService = { IsStudio = function() return studio end }
+extra.CollectionService = {
+	GetTagged = function(_, t) local o = {} for _, i in tagged[t] or {} do if not state[i].dead then table.insert(o, i) end end return o end,
+	GetInstanceAddedSignal = function() return signal() end,
+}
+local roster = {}
+extra.Players = {
+	GetPlayers = function() return table.clone(roster) end,
+	GetPlayerByUserId = function(_, id) for _, p in roster do if p.UserId == id then return p end end return nil end,
+	GetPlayerFromCharacter = function(_, c) for _, p in roster do if p.Character == c then return p end end return nil end,
+}
+local notices = {}
+extra.RemoteEvent = {
+	FireServer = function(self, ...) self.OnServerEvent:Fire(localPlayer, ...) end,
+	FireClient = function(self, p, d) table.insert(notices, d) if p == localPlayer then self.OnClientEvent:Fire(d) end end,
+	FireAllClients = function(self, d) table.insert(notices, d) self.OnClientEvent:Fire(d) end,
+}
+extra.Part = { CanSetNetworkOwnership = function() return true end, SetNetworkOwner = function() end }
+extra.AudioEmitter = { SetDistanceAttenuation = function() end }
+extra.Humanoid = { EquipTool = function(self, t) t.Parent = self.Parent t.Equipped:Fire() end }
+local LIMBS = { UpperTorso = { 2, 1.6, 1 }, LowerTorso = { 2, 0.4, 1 }, HumanoidRootPart = { 2, 2, 1 }, LeftUpperArm = { 1, 1.2, 1 }, RightUpperArm = { 1, 1.2, 1 }, LeftUpperLeg = { 1, 1.3, 1 }, RightUpperLeg = { 1, 1.3, 1 } }
+extra.Player = {
+	HasAppearanceLoaded = function(self) return self.Character ~= nil and self.Character:FindFirstChild("Shirt") ~= nil or state[self].loaded end,
+	LoadCharacterAsync = function(self)
+		assert(self.RespawnLocation, "no RespawnLocation")
+		if self.Character then self.Character:Destroy() end
+		local bp = self:FindFirstChild("Backpack") if bp then bp:Destroy() end
+		bp = fakeInstance.new("Backpack") bp.Name = "Backpack" bp.Parent = self
+		local c = fakeInstance.new("Model") c.Name = self.Name
+		for n, s in LIMBS do local p = fakeInstance.new("Part") p.Name = n p.Size = r.Vector3.new(s[1], s[2], s[3]) p.AssemblyLinearVelocity = r.Vector3.zero p.Parent = c end
+		local h = fakeInstance.new("Humanoid") h.Name = "Humanoid" h.Parent = c
+		c.Parent = workspace
+		self.Character = c
+		state[self].loaded = false
+		self.CharacterAdded:Fire(c)
+		task.delay(0.2, function() local s = fakeInstance.new("Shirt") s.Name = "Shirt" s.Parent = c state[self].loaded = true end)
+	end,
+}
+local cam = fakeInstance.new("Camera") cam.Parent = workspace workspace.CurrentCamera = cam
+extra.Camera = { ViewportSize = r.Vector2.new(1280, 720) }
+
+local function join(name, id)
+	local p = wrap({ ClassName = "Player", Name = name, IsA = function(_, c) return c == "Player" end })
+	p.UserId, p.DisplayName = id, name
+	state[p].parent = Players
+	local g = fakeInstance.new("Folder") g.Name = "PlayerGui" g.Parent = p
+	table.insert(roster, p)
+	Players.PlayerAdded:Fire(p)
+	return p
+end
+
+local modules = {}
+local env = {}
+for k, v in r do if type(k) == "string" then env[k] = v end end
+env.Instance, env.game, env.workspace, env.task, env.warn = fakeInstance, game, workspace, task, function(...) print("WARN", ...) table.insert(failures, "warn") end
+env.typeof = typeof
+env.require = function(m) return modules[m] or (function() modules[m] = env.__run(m) return modules[m] end)() end
+env.__run = function(script)
+	local e = table.clone(env) e.script = script
+	return luau.load(luau.compile(state[script].real.Source), { debugName = tostring(script), environment = e, injectGlobals = true })()
+end
+
+local checks = 0
+local function check(name, cond) checks += 1 if not cond then table.insert(failures, name) end print(cond and "ok  " or "FAIL", name) end
+local function tools(p) local o = {} for _, h in { p.Backpack, p.Character } do for _, t in h:GetChildren() do if t:IsA("Tool") then o[t:GetAttribute("Item")] = t end end end return o end
+local function count(t) local n = 0 for _ in t do n += 1 end return n end
+local remotes = RS.Remotes
+
+spawn(function() env.__run(service("ServerScriptService").Main) end)
+localPlayer = join("Owner", 1)
+extra.Players.LocalPlayer = localPlayer
+local sps = service("StarterPlayer").StarterPlayerScripts
+spawn(function() env.__run(sps.Main) end)
+spawn(function() env.__run(sps.Effects) end)
+task.wait(0.1)
+local gui = localPlayer.PlayerGui
+
+-------------------------------- ממשק -> HTML לצורך צילום
+local function html(node, W, H)
+	local out = {}
+	local function css(c) return `rgb({c.R * 255 // 1},{c.G * 255 // 1},{c.B * 255 // 1})` end
+	local function go(n)
+		if n:IsA("ScreenGui") then
+			if not n.Enabled then return end
+			table.insert(out, `<div style="position:absolute;inset:0;z-index:{n.DisplayOrder}">`)
+			for _, c in n:GetChildren() do go(c) end
+			table.insert(out, "</div>")
+		elseif n:IsA("GuiObject") and n.Visible then
+			local p, s, a = n.Position, n.Size, n.AnchorPoint
+			local sc, rad = 1, 0
+			for _, c in n:GetChildren() do if c:IsA("UIScale") then sc = c.Scale elseif c:IsA("UICorner") then rad = c.CornerRadius.Offset end end
+			local st = `position:absolute;box-sizing:border-box;left:calc({p.X.Scale * 100}% + {p.X.Offset}px);top:calc({p.Y.Scale * 100}% + {p.Y.Offset}px);width:calc({s.X.Scale * 100}% + {s.X.Offset}px);height:calc({s.Y.Scale * 100}% + {s.Y.Offset}px);transform-origin:{a.X * 100}% {a.Y * 100}%;transform:translate({-a.X * 100}%,{-a.Y * 100}%) scale({sc});border-radius:{rad}px;`
+			if n.BackgroundTransparency < 1 then
+				local c = n.BackgroundColor3
+				st ..= `background:rgba({c.R * 255 // 1},{c.G * 255 // 1},{c.B * 255 // 1},{1 - n.BackgroundTransparency});`
+			end
+			local t = ""
+			if n:IsA("TextLabel") or n:IsA("TextButton") then
+				t = n.Text
+				st ..= `color:{css(n.TextColor3)};font:600 {n.TextSize}px/1.15 sans-serif;display:flex;align-items:center;justify-content:center;text-align:center;`
+			end
+			table.insert(out, `<div style="{st}"><span dir=auto>{t}</span>`)
+			for _, c in n:GetChildren() do go(c) end
+			table.insert(out, "</div>")
+		end
+	end
+	for _, c in gui:GetChildren() do go(c) end
+	return table.concat(out)
+end
+local shots = {}
+local function shot(name) shots[name] = html() end
+
+check("CharacterAutoLoads כבוי", Players.CharacterAutoLoads == false)
+check("תפריט פתוח בכניסה, בלי דמות", gui.Menu.Enabled and not localPlayer.Character)
+shot("menu")
+local canvas = gui.Menu:GetDescendants()
+local function byText(root, text) for _, d in root:GetDescendants() do if (d:IsA("TextButton") or d:IsA("TextLabel")) and d.Text == text then return d end end error("no " .. text) end
+for _, d in canvas do if d.Name == "Haifa" then d.Activated:Fire() end end
+task.wait(0.05)
+shot("role")
+byText(gui.Menu, "כניסה לארגון").Activated:Fire()
+task.wait(0.8)
+check("נכנס כארגון חיפה", localPlayer:GetAttribute("Club") == "Haifa" and localPlayer:GetAttribute("Role") == "Org" and localPlayer.Character ~= nil)
+check("נקודת כניסה נכונה", localPlayer.RespawnLocation.Name == "HaifaOrg")
+check("שויך לקבוצה", localPlayer.Team and localPlayer.Team.Name == "מכבי חיפה")
+local t = tools(localPlayer)
+check("ארגון קיבל מיקרופון ודגלים", t.Mic and t.Flag and t.BigFlag and count(t) == 3)
+check("ארגון לבוש, בלי החולצה המקורית", localPlayer.Character:FindFirstChild("TeamKit") and localPlayer.Character:FindFirstChild("TeamScarf") and not localPlayer.Character:FindFirstChild("Shirt"))
+check("התפריט נסגר", not gui.Menu.Enabled and gui.HUD.Enabled)
+for _, d in tagged.OrganizerDoor do check("שער ארגון " .. d:GetAttribute("Club"), d.CanCollide == (d:GetAttribute("Club") ~= "Haifa")) end
+
+remotes.Chant.OnServerEvent:Fire(localPlayer, 1)
+check("אין קריאה בלי מיקרופון ביד", #notices == 0)
+local input = fakeInstance.new("AudioDeviceInput") input.Parent = localPlayer
+localPlayer.Character.Humanoid:EquipTool(t.Mic)
+task.wait(0.05)
+local wires = 0
+for _, s in tagged.ClubSpeaker do if s:FindFirstChildOfClass("Wire") then wires += 1 end end
+check("מיקרופון מחובר ל-2 רמקולים של חיפה", localPlayer:GetAttribute("MicOn") and wires == 2)
+check("לוח מיקרופון מוצג", gui.HUD.MicPanel.Visible)
+byText(gui.HUD, "קדימה!").Activated:Fire()
+task.wait(0.05)
+check("קריאה נשלחה לכולם", #notices == 1 and notices[1].Text == "קדימה מכבי חיפה!" and gui.Notices.Banner.Visible)
+byText(gui.HUD, "כפיים").Activated:Fire()
+task.wait(0.05)
+check("השהיה בין קריאות", #notices == 1)
+shot("hud")
+
+local fan = join("FanBeitar", 22)
+local fan2 = join("FanB7", 33)
+remotes.Choose.OnServerEvent:Fire(fan, "Beitar", "Fan")
+remotes.Choose.OnServerEvent:Fire(fan2, "BeerSheva", "Fan")
+remotes.Choose.OnServerEvent:Fire(fan2, "Nope", 5)
+task.wait(0.8)
+check("אוהד מתחיל בלי ציוד ועם צעיף", count(tools(fan)) == 0 and fan.Character:FindFirstChild("TeamScarf") and not fan.Character:FindFirstChild("TeamKit"))
+check("אוהד אינו אדמין", fan:GetAttribute("IsAdmin") == false and localPlayer:GetAttribute("IsAdmin") == true)
+remotes.Admin.OnServerEvent:Fire(fan, "give", "all", "Flare")
+task.wait(0.05)
+check("שחקן רגיל לא יכול לחלק", count(tools(fan)) == 0)
+
+byText(gui.HUD, "אדמין").Activated:Fire()
+task.wait(0.05)
+gui.Notices.Banner.Visible = false
+shot("admin")
+for _, l in { "דגלים", "אבוקות", "בגדי קבוצה" } do byText(gui.HUD.Admin, l).Activated:Fire() end
+task.wait(0.1)
+for _, p in { fan, fan2 } do
+	local x = tools(p)
+	check("אדמין נתן לכולם: " .. p.Name, x.Flag and x.Flare and p.Character:FindFirstChild("TeamKit"))
+end
+remotes.Admin.OnServerEvent:Fire(localPlayer, "give", "Beitar", "BigFlag")
+remotes.Admin.OnServerEvent:Fire(localPlayer, "give", 33, "Mic")
+remotes.Admin.OnServerEvent:Fire(localPlayer, "light", "all")
+task.wait(0.1)
+check("מתנה לקבוצה אחת", tools(fan).BigFlag and not tools(fan2).BigFlag)
+check("מתנה לשחקן אחד", tools(fan2).Mic and not tools(fan).Mic)
+check("הדלקת אבוקות", tools(fan).Flare:GetAttribute("Lit") and tools(fan).Flare.Head.Attachment.Smoke.Enabled)
+service("RunService").RenderStepped:Fire(0.016)
+
+fan.Character.Humanoid.Died:Fire()
+task.wait(1.2)
+check("ציוד חוזר אחרי מוות", tools(fan).Flare and tools(fan).BigFlag and fan.Character:FindFirstChild("TeamKit"))
+remotes.Admin.OnServerEvent:Fire(localPlayer, "clear", "all")
+task.wait(0.1)
+check("איסוף ציוד משאיר לארגון את שלו", count(tools(fan)) == 0 and count(tools(localPlayer)) == 3 and not fan.Character:FindFirstChild("TeamKit") and localPlayer.Character:FindFirstChild("TeamKit"))
+
+local ball = workspace.Stadium.Ball
+fan2.Character.HumanoidRootPart.CFrame = r.CFrame.new(-3, 3, 0)
+ball.Touched:Fire(fan2.Character.HumanoidRootPart)
+task.wait(0.05)
+check("בעיטה מזיזה את הכדור", ball.AssemblyLinearVelocity.X > 30)
+ball.CFrame = r.CFrame.new(169, 3, 0)
+task.wait(0.3)
+local score for _, l in tagged.ScoreLabel do if l:GetAttribute("Club") == "BeerSheva" then score = l.Text end end
+check("גול נספר לבאר שבע", score == "1")
+task.wait(3.2)
+check("הכדור חוזר לאמצע", ball.Position.X == 0)
+
+for i = 1, 5 do
+	local p = join("Org" .. i, 100 + i)
+	p:SetAttribute("Club", "Haifa") p:SetAttribute("Role", "Org")
+end
+remotes.Choose.OnServerEvent:Fire(fan, "Haifa", "Org")
+task.wait(0.1)
+check("ארגון מלא נחסם", fan:GetAttribute("Club") == "Beitar")
+
+if process.args[1] then fs.writeFile(process.args[1], serde.encode("json", shots)) end
+print(`{checks} checks, {#failures} failures`)
+for _, f in failures do print(" -", f) end
+process.exit(#failures == 0 and 0 or 1)

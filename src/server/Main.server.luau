@@ -1,0 +1,407 @@
+--!strict
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Teams = game:GetService("Teams")
+local CollectionService = game:GetService("CollectionService")
+
+Players.CharacterAutoLoads = false -- הדמות נכנסת רק אחרי שבוחרים קבוצה
+
+local Config = require(ReplicatedStorage:WaitForChild("Config")) :: any
+local Gear = require(script.Parent:WaitForChild("Gear")) :: any
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local ChooseEvent = Remotes:WaitForChild("Choose") :: RemoteEvent
+local ChantEvent = Remotes:WaitForChild("Chant") :: RemoteEvent
+local AdminEvent = Remotes:WaitForChild("Admin") :: RemoteEvent
+local NoticeEvent = Remotes:WaitForChild("Notice") :: RemoteEvent
+
+type Items = { [string]: boolean }
+local gifts: { [Player]: Items } = {} -- מה שהמנהל נתן; חוזר גם אחרי ריספאון
+local busy: { [Player]: boolean } = {}
+local lastChant: { [Player]: number } = {}
+local micWires: { [Player]: { Instance } } = {}
+
+local TOOL_ORDER = { "Mic", "Flag", "BigFlag", "Flare" }
+local ORG_ITEMS: Items = { Mic = true, Flag = true, BigFlag = true, Clothes = true }
+
+local validItem: Items = {}
+for _, item in Config.Items do
+	validItem[item.Id] = true
+end
+
+-------------------------------------------------------------------- עזר
+local function notice(target: Player | "all", message: string, clubId: string?)
+	local data = { Kind = "notice", Text = message, Club = clubId }
+	if target == "all" then
+		NoticeEvent:FireAllClients(data)
+	else
+		NoticeEvent:FireClient(target :: Player, data)
+	end
+end
+
+local function checkAdmin(player: Player): boolean
+	if RunService:IsStudio() then
+		return true
+	end
+	if game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId then
+		return true
+	end
+	if table.find(Config.AdminUserIds, player.UserId) or table.find(Config.AdminNames, player.Name) then
+		return true
+	end
+	if game.CreatorType == Enum.CreatorType.Group then
+		local ok, rank = pcall(function()
+			return (player :: any):GetRankInGroupAsync(game.CreatorId)
+		end)
+		return ok and rank == 255
+	end
+	return false
+end
+
+local function organizerCount(clubId: string, except: Player?): number
+	local n = 0
+	for _, p in Players:GetPlayers() do
+		if p ~= except and p:GetAttribute("Club") == clubId and p:GetAttribute("Role") == "Org" then
+			n += 1
+		end
+	end
+	return n
+end
+
+-------------------------------------------------------------------- מיקרופון
+-- אם הצ'אט הקולי פעיל, הקול של מחזיק המיקרופון יוצא גם מהרמקולים של היציע
+local function micOff(player: Player)
+	player:SetAttribute("MicOn", false)
+	for _, wire in micWires[player] or {} do
+		wire:Destroy()
+	end
+	micWires[player] = nil
+end
+
+local function micOn(player: Player)
+	micOff(player)
+	player:SetAttribute("MicOn", true)
+	local input = player:FindFirstChildOfClass("AudioDeviceInput")
+	if not input then
+		return
+	end
+	local wires: { Instance } = {}
+	for _, speaker in CollectionService:GetTagged("ClubSpeaker") do
+		if speaker:GetAttribute("Club") == player:GetAttribute("Club") then
+			local emitter = speaker:FindFirstChildOfClass("AudioEmitter")
+			if not emitter then
+				emitter = Instance.new("AudioEmitter")
+				emitter:SetDistanceAttenuation({ [0] = 1, [120] = 0.7, [420] = 0 })
+				emitter.Parent = speaker
+			end
+			local wire = Instance.new("Wire")
+			wire.SourceInstance = input
+			wire.TargetInstance = emitter
+			wire.Parent = speaker
+			table.insert(wires, wire)
+		end
+	end
+	micWires[player] = wires
+end
+
+-------------------------------------------------------------------- ציוד
+local function findTool(player: Player, item: string): Tool?
+	for _, holder in { player:FindFirstChild("Backpack"), player.Character } :: { any } do
+		for _, child in holder:GetChildren() do
+			if child:IsA("Tool") and child:GetAttribute("Item") == item then
+				return child
+			end
+		end
+	end
+	return nil
+end
+
+local function giveItem(player: Player, item: string)
+	local character = player.Character
+	local clubId = player:GetAttribute("Club") :: string?
+	if not character or not clubId then
+		return
+	end
+	if item == "Clothes" then
+		Gear.clothes(character, clubId)
+	elseif not findTool(player, item) then
+		local tool = Gear.makeTool(item, clubId) :: Tool
+		if item == "Mic" then
+			tool.Equipped:Connect(function()
+				micOn(player)
+			end)
+			tool.Unequipped:Connect(function()
+				micOff(player)
+			end)
+		end
+		tool.Parent = player:WaitForChild("Backpack")
+	end
+end
+
+local function hasItem(player: Player, item: string): boolean
+	local isOrg = player:GetAttribute("Role") == "Org"
+	return (isOrg and ORG_ITEMS[item] == true) or (gifts[player] ~= nil and gifts[player][item] == true)
+end
+
+local function outfit(player: Player, character: Model)
+	character:WaitForChild("Humanoid", 10)
+	for _, item in TOOL_ORDER do
+		if hasItem(player, item) then
+			giveItem(player, item)
+		end
+	end
+	-- הבגדים המקוריים נטענים מאוחר יותר, לכן מלבישים רק אחרי שהם הגיעו
+	local deadline = os.clock() + 10
+	while not player:HasAppearanceLoaded() and os.clock() < deadline do
+		task.wait(0.1)
+	end
+	if player.Character ~= character then
+		return
+	end
+	if hasItem(player, "Clothes") then
+		giveItem(player, "Clothes")
+	end
+	Gear.scarf(character, player:GetAttribute("Club"))
+end
+
+local function spawnPlayer(player: Player)
+	local options: { SpawnLocation } = {}
+	for _, s in CollectionService:GetTagged("ClubSpawn") do
+		if s:GetAttribute("Club") == player:GetAttribute("Club") and s:GetAttribute("Role") == player:GetAttribute("Role") then
+			table.insert(options, s :: SpawnLocation)
+		end
+	end
+	micOff(player)
+	player.RespawnLocation = options[math.random(#options)]
+	player:LoadCharacterAsync()
+end
+
+-------------------------------------------------------------------- בחירת קבוצה
+local function setClub(player: Player, clubId: string, role: string): boolean
+	if role == "Org" and organizerCount(clubId, player) >= Config.MaxOrganizers then
+		notice(player, "הארגון של " .. Config.Clubs[clubId].Name .. " מלא כרגע", clubId)
+		return false
+	end
+	player:SetAttribute("Club", clubId)
+	player:SetAttribute("Role", role)
+	player.Team = Teams:FindFirstChild(Config.Clubs[clubId].Name) :: Team
+	spawnPlayer(player)
+	return true
+end
+
+ChooseEvent.OnServerEvent:Connect(function(player: Player, clubId: unknown, role: unknown)
+	if type(clubId) ~= "string" or not Config.Clubs[clubId] or (role ~= "Fan" and role ~= "Org") then
+		return
+	end
+	if busy[player] then
+		return
+	end
+	busy[player] = true
+	local ok, err = pcall(setClub, player, clubId, role :: string)
+	if not ok then
+		warn("בחירת קבוצה נכשלה:", err)
+	end
+	task.wait(1)
+	busy[player] = nil
+end)
+
+local function onPlayer(player: Player)
+	gifts[player] = {}
+	player:SetAttribute("IsAdmin", checkAdmin(player))
+	player.CharacterAdded:Connect(function(character)
+		local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+		humanoid.Died:Once(function()
+			micOff(player)
+			task.wait(Players.RespawnTime)
+			if player.Parent and player.Character == character then
+				spawnPlayer(player)
+			end
+		end)
+		outfit(player, character)
+	end)
+end
+Players.PlayerAdded:Connect(onPlayer)
+for _, p in Players:GetPlayers() do
+	task.spawn(onPlayer, p)
+end
+Players.PlayerRemoving:Connect(function(player)
+	micOff(player)
+	gifts[player] = nil
+	busy[player] = nil
+	lastChant[player] = nil
+end)
+
+-------------------------------------------------------------------- קריאות מהמיקרופון
+ChantEvent.OnServerEvent:Connect(function(player: Player, index: unknown)
+	local chant = if type(index) == "number" then Config.Chants[index] else nil
+	local clubId = player:GetAttribute("Club") :: string?
+	if not chant or not clubId or not player:GetAttribute("MicOn") then
+		return
+	end
+	local now = os.clock()
+	if now - (lastChant[player] or -100) < Config.ChantCooldown then
+		return
+	end
+	lastChant[player] = now
+	NoticeEvent:FireAllClients({
+		Kind = "chant",
+		Text = (string.gsub(chant.Text, "%%s", Config.Clubs[clubId].Name)),
+		From = player.DisplayName,
+		Club = clubId,
+		Cheer = chant.Cheer,
+		Jump = chant.Jump,
+	})
+end)
+
+-------------------------------------------------------------------- אדמין
+local function targets(key: unknown): { Player }
+	local list: { Player } = {}
+	for _, p in Players:GetPlayers() do
+		if p:GetAttribute("Club") and (key == "all" or key == p:GetAttribute("Club") or key == p.UserId) then
+			table.insert(list, p)
+		end
+	end
+	return list
+end
+
+AdminEvent.OnServerEvent:Connect(function(player: Player, action: unknown, target: unknown, item: unknown)
+	if not player:GetAttribute("IsAdmin") then
+		return
+	end
+	local list = targets(target)
+	if #list == 0 then
+		notice(player, "אין שחקנים שמתאימים לבחירה")
+		return
+	end
+	if action == "give" and type(item) == "string" and validItem[item] then
+		for _, p in list do
+			gifts[p][item] = true
+			giveItem(p, item)
+			if p ~= player then
+				notice(p, "קיבלת ציוד חדש מההנהלה!", p:GetAttribute("Club") :: string)
+			end
+		end
+		notice(player, "הציוד חולק ל-" .. #list .. " שחקנים")
+	elseif action == "light" then
+		local n = 0
+		for _, p in list do
+			local flare = p.Character and findTool(p, "Flare")
+			local humanoid = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+			if flare and humanoid then
+				if flare.Parent ~= p.Character then
+					humanoid:EquipTool(flare)
+				end
+				Gear.igniteFlare(flare)
+				n += 1
+			end
+		end
+		notice(player, if n > 0 then "הודלקו " .. n .. " אבוקות" else "אין אבוקות. קודם מחלקים, אחר כך מדליקים")
+	elseif action == "clear" then
+		for _, p in list do
+			gifts[p] = {}
+			for _, id in TOOL_ORDER do
+				if not hasItem(p, id) then
+					local tool = p.Character and findTool(p, id)
+					if tool then
+						if id == "Mic" then
+							micOff(p)
+						end
+						tool:Destroy()
+					end
+				end
+			end
+			local kit = p.Character and p.Character:FindFirstChild("TeamKit")
+			if kit and not hasItem(p, "Clothes") then
+				kit:Destroy()
+			end
+		end
+		notice(player, "הציוד שחולק נאסף")
+	end
+end)
+
+-------------------------------------------------------------------- תופים
+for _, drum in CollectionService:GetTagged("Drum") do
+	local click = drum:FindFirstChildOfClass("ClickDetector")
+	local hit = drum:FindFirstChild("Hit") :: Sound?
+	if click and hit then
+		click.MouseClick:Connect(function()
+			hit:Play()
+		end)
+	end
+end
+
+-------------------------------------------------------------------- כדור ושערים
+local stadium = workspace:WaitForChild("Stadium")
+local ball = stadium:WaitForChild("Ball") :: Part
+local home = ball.CFrame
+local lastKicker: Player? = nil
+local lastKick = 0
+local scores: { [string]: number } = {}
+local zones: { BasePart } = {}
+for _, d in stadium:GetDescendants() do
+	if d.Name == "GoalZone" then
+		table.insert(zones, d :: BasePart)
+	end
+end
+
+local function resetBall()
+	ball.AssemblyLinearVelocity = Vector3.zero
+	ball.AssemblyAngularVelocity = Vector3.zero
+	ball.CFrame = home
+	lastKicker = nil
+end
+
+ball.Touched:Connect(function(hit)
+	local character = hit:FindFirstAncestorOfClass("Model")
+	local player = character and Players:GetPlayerFromCharacter(character)
+	local rootPart = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not player or not rootPart or os.clock() - lastKick < 0.25 then
+		return
+	end
+	local away = (ball.Position - rootPart.Position) * Vector3.new(1, 0, 1)
+	if away.Magnitude < 0.05 then
+		return
+	end
+	lastKick = os.clock()
+	lastKicker = player
+	local speed = 38 + rootPart.AssemblyLinearVelocity.Magnitude * 1.6
+	ball.AssemblyLinearVelocity = away.Unit * speed + Vector3.new(0, 16, 0)
+end)
+
+local function insideGoal(): boolean
+	for _, zone in zones do
+		local p = zone.CFrame:PointToObjectSpace(ball.Position)
+		local s = zone.Size / 2
+		if math.abs(p.X) < s.X and math.abs(p.Y) < s.Y and math.abs(p.Z) < s.Z then
+			return true
+		end
+	end
+	return false
+end
+
+task.spawn(function()
+	if ball:CanSetNetworkOwnership() then
+		ball:SetNetworkOwner(nil)
+	end
+	while true do
+		task.wait(0.1)
+		local p = ball.Position
+		if insideGoal() then
+			local clubId = lastKicker and lastKicker:GetAttribute("Club") :: string?
+			if clubId and lastKicker then
+				scores[clubId] = (scores[clubId] or 0) + 1
+				for _, l in CollectionService:GetTagged("ScoreLabel") do
+					if l:GetAttribute("Club") == clubId then
+						(l :: TextLabel).Text = tostring(scores[clubId])
+					end
+				end
+				notice("all", "גוווול! " .. lastKicker.DisplayName .. " כובש ל" .. Config.Clubs[clubId].Name, clubId)
+			end
+			task.wait(3)
+			resetBall()
+		elseif p.Y < -20 or math.abs(p.X) > 192 or math.abs(p.Z) > 132 then
+			task.wait(1)
+			resetBall()
+		end
+	end
+end)
