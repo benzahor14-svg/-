@@ -7,6 +7,8 @@
 
 ## הפעלה
 
+ב-Windows: לחיצה כפולה על `start.bat`. או ידנית:
+
 1. מתקינים Node.js 22.12 ומעלה, ומריצים `npm install`.
 2. מעתיקים את `.env.example` ל-`.env` ומדביקים את הטוקן אחרי `DISCORD_TOKEN=`.
 3. ב-Discord Developer Portal, תחת Bot, מוודאים ש-Message Content Intent דולק.
