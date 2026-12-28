@@ -1,6 +1,7 @@
 @echo off
 title Blocky Bot
 cd /d "%~dp0"
+if not exist package.json goto notextracted
 
 where node >nul 2>nul
 if errorlevel 1 goto nonode
@@ -10,7 +11,7 @@ if errorlevel 1 goto nonode
 if exist node_modules\discord.js goto token
 echo Installing, please wait...
 call npm install
-if errorlevel 1 goto failed
+if not "%errorlevel%"=="0" goto failed
 
 :token
 if exist .env goto run
@@ -40,4 +41,9 @@ exit /b
 
 :failed
 echo Install failed. Copy the error above and send it to Claude.
+pause
+exit /b
+
+:notextracted
+echo Extract the whole ZIP to a folder first, then open start.bat from that folder.
 pause
