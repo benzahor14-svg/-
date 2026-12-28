@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<title>גלריית הרקעים</title>
+<meta name="claude:search" content="A Hebrew image gallery of eight wide illustrated backgrounds with suns, a flamingo, a panther and blossoms. Each comes in red, green, blue, purple and yellow. Pick a color, swipe between designs, view full screen and download a PNG. Wallpaper or banner viewer, right to left.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111113);--ink:light-dark(#141416,#f5f5f6);--c:#0055ff;--on:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,Arial,sans-serif;overflow-x:clip}
+header,.bar,main section{width:min(1240px,100%);margin-inline:auto;padding-inline:16px}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding-block:20px}
+h1{font-size:clamp(32px,5vw,48px);font-weight:800;line-height:1.05;margin:0}
+h2{font-size:24px;line-height:1.2;margin:0 0 16px}
+button{font:500 16px Rubik,Arial,sans-serif;color:inherit;cursor:pointer;border:0;background:none;padding:0;min-height:44px}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+#colors{display:flex;gap:8px}
+#colors button{width:44px;border-radius:50%;background:var(--s);border:4px solid var(--bg)}
+#colors [aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
+#show{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;background:var(--c)}
+#show::-webkit-scrollbar{display:none}
+#show img{flex:0 0 100%;width:100%;aspect-ratio:1640/664;object-fit:contain;scroll-snap-align:center}
+#show:fullscreen{background:#000}#show:fullscreen img{height:100%;aspect-ratio:auto}
+.band{background:var(--c);color:var(--on)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-block:12px}
+.bar p{margin:0;font-weight:500;flex:1 0 130px}
+.bar button{padding:0 16px;border-radius:8px;border:2px solid currentColor}
+#save{background:var(--on);color:var(--c);border-color:var(--on)}
+.band :focus-visible{outline-color:var(--on)}
+#msg{flex-basis:100%;font-size:14px}#msg:empty{display:none}
+main section{padding-block:36px 8px}main section:last-child{padding-bottom:56px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+#shades{grid-template-columns:repeat(5,minmax(0,1fr))}
+.grid button{text-align:start;font-size:15px}
+.grid img{display:block;width:100%;aspect-ratio:1640/664;border-radius:6px;margin-bottom:6px}
+.grid [aria-pressed=true] img{outline:4px solid var(--c);outline-offset:2px}
+@media(max-width:700px){.grid,#shades{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head><body>
+<header><h1>גלריית הרקעים</h1><div id="colors" role="group" aria-label="בחירת צבע"></div></header>
+<div id="show" tabindex="0" aria-label="הרקע הנבחר"></div>
+<div class="band"><div class="bar"><p id="name" aria-live="polite"></p>
+<button id="prev">הקודם</button><button id="next">הבא</button><button id="full">מסך מלא</button><button id="save">הורדת PNG</button><p id="msg" role="status"></p></div></div>
+<main><section><h2>כל הרקעים בצבע הזה</h2><div class="grid" id="all"></div></section>
+<section><h2>הרקע הזה בכל הצבעים</h2><div class="grid" id="shades"></div></section></main>
+<script>
+{
+const C={red:['אדום (מקור)','#d90000','#fff'],green:['ירוק','#007a2a','#fff'],blue:['כחול','#0055ff','#fff'],purple:['סגול','#8a10f5','#fff'],yellow:['צהוב','#ffcd00','#141416']};
+const N=[1,2,3,4,5,6,7,8],$=i=>document.getElementById(i),show=$('show');
+let c='green',n=1;
+const read=()=>{const m=location.hash.match(/^#(red|green|blue|purple|yellow)-([1-8])$/);if(m){c=m[1];n=+m[2]}};
+const src=(i,k)=>`view/${i}_${k}.webp`;
+$('colors').innerHTML=Object.keys(C).map(k=>`<button data-c="${k}" style="--s:${C[k][1]}" aria-label="${C[k][0]}" title="${C[k][0]}"></button>`).join('');
+show.innerHTML=N.map(i=>`<img alt="רקע ${i}">`).join('');
+$('all').innerHTML=N.map(i=>`<button data-n="${i}"><img alt="">רקע ${i}</button>`).join('');
+$('shades').innerHTML=Object.keys(C).map(k=>`<button data-c="${k}"><img alt="">${C[k][0]}</button>`).join('');
+const set=(im,s)=>{if(im.getAttribute('src')!==s)im.src=s};
+const draw=()=>{
+  const r=document.documentElement.style;r.setProperty('--c',C[c][1]);r.setProperty('--on',C[c][2]);
+  [...show.children].forEach((e,i)=>set(e,src(i+1,c)));
+  document.querySelectorAll('#all button').forEach(b=>{set(b.firstChild,src(b.dataset.n,c));b.setAttribute('aria-pressed',+b.dataset.n===n)});
+  document.querySelectorAll('#shades button').forEach(b=>set(b.firstChild,src(n,b.dataset.c)));
+  document.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c));
+  $('name').textContent=`רקע ${n} מתוך 8, ${C[c][0]}`;$('msg').textContent='';
+  try{history.replaceState(null,'',`#${c}-${n}`)}catch{}
+};
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const go=(i,smooth)=>{n=(i+7)%8+1;
+  const d=show.children[n-1].getBoundingClientRect().left-show.getBoundingClientRect().left;
+  show.scrollBy({left:d,behavior:smooth&&!calm?'smooth':'instant'});draw()};
+let t;show.addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(()=>{
+  const x=show.getBoundingClientRect().left;
+  const i=[...show.children].findIndex(e=>Math.abs(e.getBoundingClientRect().left-x)<show.clientWidth/2);
+  if(i>=0&&i+1!==n){n=i+1;draw()}},120)});
+addEventListener('resize',()=>go(n));
+document.addEventListener('click',e=>{const b=e.target.closest('[data-c],[data-n]');if(!b)return;
+  if(b.dataset.c){c=b.dataset.c;draw()}else go(+b.dataset.n);
+  if(b.closest('main'))scrollTo({top:0,behavior:calm?'instant':'smooth'})});
+$('next').onclick=()=>go(n+1,n<8);$('prev').onclick=()=>go(n-1,n>1);
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();go(n+1,n<8)}if(e.key==='ArrowRight'){e.preventDefault();go(n-1,n>1)}});
+if(!document.fullscreenEnabled)$('full').hidden=true;
+$('full').onclick=()=>show.requestFullscreen().catch(()=>{$('msg').textContent='מסך מלא לא זמין כאן.'});
+addEventListener('hashchange',()=>{read();go(n)});
+read();draw();go(n);addEventListener('load',()=>go(n));
+// The PNG is made in the browser from the original red image, at full size.
+const T={green:[0,200,55],blue:[0,85,255],purple:[145,20,255],yellow:[255,205,0]};
+const png=async(i,k)=>{
+  const im=new Image();im.src=src(i,'red');await im.decode();
+  const v=document.createElement('canvas');v.width=im.naturalWidth;v.height=im.naturalHeight;
+  const x=v.getContext('2d');x.drawImage(im,0,0);
+  if(T[k]){const d=x.getImageData(0,0,v.width,v.height),p=d.data;
+    for(let j=0;j<p.length;j+=4){const lo=Math.min(p[j],p[j+1],p[j+2]),q=Math.max(p[j],p[j+1],p[j+2])-lo;
+      for(let m=0;m<3;m++)p[j+m]=Math.round(lo+q*T[k][m]/255)}
+    x.putImageData(d,0,0)}
+  return new Promise((ok,no)=>v.toBlob(b=>b?ok(b):no(),'image/png'))};
+$('save').onclick=async()=>{const s=$('save'),i=n,k=c;s.disabled=true;$('msg').textContent='מכין את הקובץ…';
+  try{const u=URL.createObjectURL(await png(i,k)),a=document.createElement('a');a.href=u;a.download=`${i}_${k}.png`;
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);$('msg').textContent=''}
+  catch{$('msg').textContent='ההורדה לא הושלמה. אפשר לנסות שוב.'}s.disabled=false};
+}
+</script></body></html>
