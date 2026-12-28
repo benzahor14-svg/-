@@ -194,3 +194,30 @@ test('מוזיקה: קישור, חיפוש עם מפתח, ובלי מפתח', as
   assert.equal(await findSong('שיר', { key: 'k', fetcher: async () => new Response('', { status: 403 }) }), null);
   assert.equal(await findSong('שיר', { key: '' }), null);
 });
+
+test('נגן: מוצא שיר לפי שם, ומנגן תור עד הסוף', async () => {
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { listSongs, matchSong, Session } = await import('../src/player.js');
+  const { makeBeat } = await import('../src/builder/video.js');
+  const dir = await mkdtemp(path.join(tmpdir(), 'songs-'));
+  try {
+    for (const name of ['עומר אדם - תל אביב.wav', 'שיר_אחר.wav']) await writeFile(path.join(dir, name), makeBeat(0.6).wav);
+    await writeFile(path.join(dir, 'README.txt'), 'x');
+    const songs = await listSongs(dir);
+    assert.equal(songs.length, 2);
+    assert.equal(matchSong(songs, 'תל אביב').title, 'עומר אדם - תל אביב');
+    assert.equal(matchSong(songs, 'משהו שלא קיים'), undefined);
+    const said = [];
+    const started = Date.now();
+    await new Promise((resolve) => {
+      const session = new Session({ announce: (text) => said.push(text), onEnd: resolve });
+      for (const song of songs) session.add(song);
+    });
+    assert.equal(said.length, 2);
+    assert.ok(Date.now() - started > 1000, 'השירים באמת נוגנו');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

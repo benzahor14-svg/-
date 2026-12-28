@@ -4,6 +4,7 @@ import { Client, Events, GatewayIntentBits, OAuth2Scopes } from 'discord.js';
 import { COMMANDS } from './commands.js';
 import { answer } from './helper.js';
 import { handleInteraction } from './interactions.js';
+import { handleMusicMessage, leaveIfAlone } from './player.js';
 import { REQUIRED_PERMISSIONS } from './setup.js';
 import { getLearned } from './store.js';
 import { ROOMS } from './template.js';
@@ -16,7 +17,7 @@ if (!process.env.DISCORD_TOKEN) {
 }
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildVoiceStates],
   allowedMentions: { parse: [], repliedUser: true },
 });
 
@@ -31,6 +32,7 @@ client.on(Events.InteractionCreate, handleInteraction);
 client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot || !message.inGuild()) return;
   try {
+    if (await handleMusicMessage(message)) return;
     if (await handleTicketMessage(message)) return;
     if (message.channel.name !== ROOMS.helper && !message.mentions.users.has(client.user.id)) return;
     const text = message.content.replace(/<@!?\d+>/g, '').trim();
@@ -40,6 +42,7 @@ client.on(Events.MessageCreate, async (message) => {
     console.error(error);
   }
 });
+client.on(Events.VoiceStateUpdate, leaveIfAlone);
 client.on(Events.Error, console.error);
 
 await client.login(process.env.DISCORD_TOKEN);

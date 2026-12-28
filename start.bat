@@ -8,7 +8,7 @@ if errorlevel 1 goto nonode
 node -e "const [a,b]=process.versions.node.split('.').map(Number);process.exit(a>22||(a===22&&b>=12)?0:1)"
 if errorlevel 1 goto nonode
 
-if exist node_modules\discord.js goto token
+if exist node_modules\@discordjs\voice goto token
 echo Installing, please wait...
 call npm install
 if not "%errorlevel%"=="0" goto failed

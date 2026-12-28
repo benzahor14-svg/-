@@ -1,4 +1,7 @@
 *.mp4
+!assets/examples/video.mp4
+songs/*
+!songs/README.txt
 node_modules/
 .env
 data/
