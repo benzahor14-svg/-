@@ -60,7 +60,15 @@ test('הפקודות והתוכן בגבולות של דיסקורד', () => {
   const rooms = CATEGORIES.flatMap((c) => (c.text ?? []).map(([name]) => name));
   for (const [name, posts] of Object.entries(POSTS)) {
     assert.ok(rooms.includes(name), name);
-    for (const post of posts) for (const e of post.embeds) assert.ok(e.toJSON().description.length <= 4096);
+    for (const post of posts) {
+      const files = (post.files ?? []).map((file) => file.name);
+      assert.ok(files.length <= 10);
+      for (const e of post.embeds ?? []) {
+        const { description = '', image } = e.toJSON();
+        assert.ok(description.length <= 4096);
+        if (image) assert.ok(files.includes(image.url.replace('attachment://', '')), image.url);
+      }
+    }
   }
 });
 
