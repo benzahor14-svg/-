@@ -125,8 +125,8 @@ return function(workspace: Instance, lighting: Instance)
 			part(base, "Rim", Vector3.new(1.5, 3, 64), origin * CFrame.new(s * 24.5, 1.5, 0), WHITE)
 		end
 		part(base, "Rim", Vector3.new(50, 3, 1.5), origin * CFrame.new(0, 1.5, 32), WHITE)
-		part(base, "SignPost", Vector3.new(1.5, 16, 1.5), origin * CFrame.new(-15, 8, 32), WHITE)
-		part(base, "SignPost", Vector3.new(1.5, 16, 1.5), origin * CFrame.new(15, 8, 32), WHITE)
+		part(base, "SignPost", Vector3.new(1.5, 13.5, 1.5), origin * CFrame.new(-15, 6.75, 32), WHITE)
+		part(base, "SignPost", Vector3.new(1.5, 13.5, 1.5), origin * CFrame.new(15, 6.75, 32), WHITE)
 		local sign = part(base, "Sign", Vector3.new(34, 7, 1), origin * CFrame.new(0, 17, 32), Color3.fromRGB(60, 45, 110))
 		board(sign, Enum.NormalId.Front, "בסיס פנוי", WHITE)
 
@@ -186,7 +186,7 @@ return function(workspace: Instance, lighting: Instance)
 			part(stage, "Wall", Vector3.new(2, 80, L), CFrame.new(side * (W + 2), 40, mid), WHITE).Transparency = 1
 
 			-- stage sign, readable while running out
-			part(stage, "SignPost", Vector3.new(1.4, 12, 1.4), CFrame.new(side * 32, 6, z0 + 14), WHITE)
+			part(stage, "SignPost", Vector3.new(1.4, 10, 1.4), CFrame.new(side * 32, 5, z0 + 14), WHITE)
 			local sign = part(stage, "StageSign", Vector3.new(17, 8, 1), CFrame.new(side * 32, 14, z0 + 14), info.Body:Lerp(Color3.new(0, 0, 0), 0.55))
 			board(sign, Enum.NormalId.Front, "שלב " .. i .. "\n" .. info.Name .. "\n⚡ צריך מהירות " .. (info.MonsterSpeed + 1), WHITE)
 
