@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs';
-import {
-  Client, Events, GatewayIntentBits, InteractionContextType, MessageFlags, OAuth2Scopes,
-  PermissionFlagsBits, SlashCommandBuilder,
-} from 'discord.js';
-import { REQUIRED_PERMISSIONS, setupGuild } from './setup.js';
+import { Client, Events, GatewayIntentBits, MessageFlags, OAuth2Scopes } from 'discord.js';
+import { COMMANDS } from './commands.js';
+import { answer } from './helper.js';
+import { REQUIRED_PERMISSIONS } from './setup.js';
+import { ROOMS } from './template.js';
+import { handleTicketButton, handleTicketMessage } from './tickets.js';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 if (!process.env.DISCORD_TOKEN) {
@@ -11,64 +12,46 @@ if (!process.env.DISCORD_TOKEN) {
   process.exit(1);
 }
 
-const command = new SlashCommandBuilder()
-  .setName('הקמה')
-  .setDescription('יוצר את הרולים והחדרים ומשנה את שם השרת לרובלוקס ישראל 🇮🇱')
-  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
-  .setContexts(InteractionContextType.Guild);
-
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
-const running = new Set();
+const client = new Client({
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
+  allowedMentions: { parse: [], repliedUser: true },
+});
+const commands = new Map(COMMANDS.map((command) => [command.data.name, command]));
 
 client.once(Events.ClientReady, async () => {
-  await client.application.commands.set([command]);
-  console.log(`✅ ${client.user.tag} מחובר ל-${client.guilds.cache.size} שרתים. הפקודה: /הקמה`);
+  await client.application.commands.set(COMMANDS.map((command) => command.data));
+  console.log(`✅ ${client.user.tag} מחובר ל-${client.guilds.cache.size} שרתים, עם ${COMMANDS.length} פקודות.`);
   console.log('הזמנה לשרת:', client.generateInvite({
-    scopes: [OAuth2Scopes.Bot, OAuth2Scopes.ApplicationsCommands],
-    permissions: REQUIRED_PERMISSIONS,
+    scopes: [OAuth2Scopes.Bot, OAuth2Scopes.ApplicationsCommands], permissions: REQUIRED_PERMISSIONS,
   }));
 });
 
-async function handleSetup(interaction) {
-  const { guild } = interaction;
-  const refuse = (content) => interaction.reply({ content, flags: MessageFlags.Ephemeral });
-
-  if (!guild) return refuse('❌ צריך להזמין את הבוט עצמו לשרת.');
-  if (!interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) {
-    return refuse('❌ רק אדמין יכול להשתמש בפקודה.');
-  }
-  if (running.has(guild.id)) return refuse('⏳ ההקמה כבר רצה.');
-
-  running.add(guild.id);
+client.on(Events.InteractionCreate, async (interaction) => {
+  if (!interaction.inCachedGuild()) return;
   try {
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const me = await guild.members.fetchMe();
-    const missing = me.permissions.missing(REQUIRED_PERMISSIONS);
-    if (missing.length) {
-      await interaction.editReply(`❌ חסרות לבוט הרשאות: ${missing.join(', ')}`);
-      return;
-    }
-    const result = await setupGuild(guild, (message) => interaction.editReply(message));
-    await interaction.editReply([
-      '✅ השרת מוכן!',
-      `🎭 רולים חדשים: ${result.roles}`,
-      `💬 חדרים וקטגוריות חדשים: ${result.channels}`,
-      `⏭️ כבר היו קיימים: ${result.skipped}`,
-      result.renamed ? '🏷️ שם השרת עודכן' : '🏷️ שם השרת כבר היה נכון',
-    ].join('\n'));
+    if (interaction.isChatInputCommand()) await commands.get(interaction.commandName)?.run(interaction);
+    else if (interaction.isButton()) await handleTicketButton(interaction);
   } catch (error) {
     console.error(error);
-    if (interaction.deferred) {
-      await interaction.editReply(`❌ ההקמה נעצרה באמצע: ${error.message}\nאחרי התיקון אפשר להריץ שוב, והבוט ישלים רק את מה שחסר.`);
-    }
-  } finally {
-    running.delete(guild.id);
+    const content = '❌ משהו השתבש. אפשר לנסות שוב, ואם זה ממשיך לפנות לצוות.';
+    const reply = interaction.deferred || interaction.replied
+      ? interaction.followUp({ content, flags: MessageFlags.Ephemeral })
+      : interaction.reply({ content, flags: MessageFlags.Ephemeral });
+    await reply.catch(console.error);
   }
-}
+});
 
-client.on(Events.InteractionCreate, (interaction) => {
-  if (interaction.isChatInputCommand() && interaction.commandName === command.name) {
-    handleSetup(interaction).catch(console.error);
+client.on(Events.MessageCreate, async (message) => {
+  if (message.author.bot || !message.inGuild()) return;
+  try {
+    if (await handleTicketMessage(message)) return;
+    const mentioned = message.mentions.users.has(client.user.id);
+    if (message.channel.name !== ROOMS.helper && !mentioned) return;
+    const text = message.content.replace(/<@!?\d+>/g, '').trim();
+    if (!text) return;
+    await message.reply(answer(text) ?? 'את זה אני עוד לא יודע 🤔 אפשר לנסח אחרת, או לשאול בחדר ❓・שאלות-ועזרה.');
+  } catch (error) {
+    console.error(error);
   }
 });
 client.on(Events.Error, console.error);

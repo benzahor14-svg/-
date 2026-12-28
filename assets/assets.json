@@ -1,0 +1,17 @@
+{
+  "stickers": [
+    { "file": "shalom.png", "name": "שלום", "tags": "👋", "description": "בלוקי מנופף לשלום" },
+    { "file": "toda.png", "name": "תודה", "tags": "❤️", "description": "בלוקי אומר תודה" },
+    { "file": "hahaha.png", "name": "חחחחח", "tags": "😂", "description": "בלוקי צוחק" },
+    { "file": "gg.png", "name": "GG", "tags": "⭐", "description": "בלוקי אומר GG" },
+    { "file": "nitzachon.png", "name": "ניצחון", "tags": "👑", "description": "בלוקי חוגג ניצחון" }
+  ],
+  "emojis": [
+    { "file": "blocky_jump.gif", "name": "blocky_jump" },
+    { "file": "blocky_lol.gif", "name": "blocky_lol" },
+    { "file": "coin_spin.gif", "name": "coin_spin" },
+    { "file": "heart_beat.gif", "name": "heart_beat" },
+    { "file": "star_spin.gif", "name": "star_spin" },
+    { "file": "done.gif", "name": "done" }
+  ]
+}

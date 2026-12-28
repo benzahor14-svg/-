@@ -1,23 +1,29 @@
-import { ChannelType, PermissionFlagsBits as P, PermissionsBitField } from 'discord.js';
-import { CATEGORIES, ROLES, SERVER_NAME } from './template.js';
+import { ChannelType, OverwriteType, PermissionFlagsBits as P, PermissionsBitField } from 'discord.js';
+import { BUYER_ROLE, CATEGORIES, ROLES, SERVER_NAME } from './template.js';
 
 const WRITE = [P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads, P.CreatePrivateThreads];
 
 // בוט יכול להעניק רק הרשאות שיש לו, לכן הוא צריך גם את כל הרשאות הרולים.
 export const REQUIRED_PERMISSIONS = new PermissionsBitField([
   P.ManageGuild, P.ManageRoles, P.ManageChannels, P.ViewChannel, P.Connect, ...WRITE,
+  P.ReadMessageHistory, P.AttachFiles, P.EmbedLinks, P.CreateGuildExpressions,
   ...ROLES.flatMap((role) => role.permissions ?? []),
 ]);
 
-const REASON = 'הקמת השרת בפקודה';
+const REASON = 'הקמת השרת';
 
-function overwritesFor(access, guild, staffIds) {
+function overwritesFor(access, guild, staffIds, buyerId) {
   if (!access) return [];
-  const rule = access === 'staff' ? [P.ViewChannel, P.Connect, ...WRITE] : WRITE;
-  return [
-    { id: guild.id, deny: rule },
-    ...[...staffIds, guild.members.me.id].map((id) => ({ id, allow: rule })),
+  const rule = access === 'readonly' ? WRITE : [P.ViewChannel, P.Connect, ...WRITE];
+  const overwrites = [
+    { id: guild.id, type: OverwriteType.Role, deny: rule },
+    ...staffIds.map((id) => ({ id, type: OverwriteType.Role, allow: rule })),
+    { id: guild.members.me.id, type: OverwriteType.Member, allow: rule },
   ];
+  if (access === 'buyers') {
+    overwrites.push({ id: buyerId, type: OverwriteType.Role, allow: [P.ViewChannel] });
+  }
+  return overwrites;
 }
 
 /** יוצר רק מה שחסר. לא מוחק ולא משנה רולים או חדרים קיימים. */
@@ -31,8 +37,9 @@ export async function setupGuild(guild, onProgress = () => {}) {
     result.renamed = true;
   }
 
-  await onProgress('🎭 יוצר רולים...');
+  await onProgress('🎭 רולים');
   const staffIds = [];
+  let buyerId;
   // כל רול חדש נכנס בתחתית, לכן יצירה מהגבוה לנמוך שומרת על הסדר.
   for (const { name, color, hoist = false, staff, permissions = [] } of ROLES) {
     let role = guild.roles.cache.find((r) => r.name === name && !r.managed);
@@ -45,6 +52,7 @@ export async function setupGuild(guild, onProgress = () => {}) {
       result.roles++;
     }
     if (staff) staffIds.push(role.id);
+    if (name === BUYER_ROLE) buyerId = role.id;
   }
 
   const ensureChannel = async (options) => {
@@ -59,16 +67,21 @@ export async function setupGuild(guild, onProgress = () => {}) {
     return channel;
   };
 
+  const categoryIds = [];
   for (const { name, access, text = [], voice = [] } of CATEGORIES) {
-    await onProgress(`📁 יוצר את ${name}...`);
-    const permissionOverwrites = overwritesFor(access, guild, staffIds);
+    await onProgress(`📁 ${name}`);
+    const permissionOverwrites = overwritesFor(access, guild, staffIds, buyerId);
     const { id: parent } = await ensureChannel({ name, type: ChannelType.GuildCategory, permissionOverwrites });
+    categoryIds.push(parent);
     for (const [channelName, topic] of text) {
       await ensureChannel({ name: channelName, topic, type: ChannelType.GuildText, parent, permissionOverwrites });
     }
     for (const [channelName, userLimit = 0] of voice) {
       await ensureChannel({ name: channelName, userLimit, type: ChannelType.GuildVoice, parent, permissionOverwrites });
     }
+  }
+  if (result.channels) {
+    await guild.channels.setPositions(categoryIds.map((channel, position) => ({ channel, position })));
   }
   return result;
 }

@@ -19,6 +19,7 @@ function fakeGuild() {
     };
   };
   const guild = { id: 'everyone', name: 'ישן', members: { me: { id: 'bot' } }, roles: manager(), channels: manager() };
+  guild.channels.setPositions = async () => {};
   guild.setName = async (name) => { guild.name = name; };
   return guild;
 }
@@ -40,7 +41,7 @@ test('חדרי הצוות חסומים לכולם ופתוחים לצוות ול
   await setupGuild(guild);
   const category = guild.channels.cache.find((c) => c.name === '🔒 צוות');
   const rooms = guild.channels.cache.filter((c) => c.parentId === category.id);
-  assert.equal(rooms.size, 3);
+  assert.equal(rooms.size, 4);
   for (const room of [category, ...rooms.values()]) {
     const [everyone, ...allowed] = room.permissionOverwrites;
     assert.equal(everyone.id, guild.id);
