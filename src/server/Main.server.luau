@@ -15,6 +15,7 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ChooseEvent = Remotes:WaitForChild("Choose") :: RemoteEvent
 local ChantEvent = Remotes:WaitForChild("Chant") :: RemoteEvent
 local AdminEvent = Remotes:WaitForChild("Admin") :: RemoteEvent
+local StickerEvent = Remotes:WaitForChild("Sticker") :: RemoteEvent
 local NoticeEvent = Remotes:WaitForChild("Notice") :: RemoteEvent
 
 type Items = { [string]: boolean }
@@ -24,10 +25,10 @@ local lastAction: { [Player]: number } = {}
 local lastChant: { [Player]: number } = {}
 local micWires: { [Player]: { Instance } } = {}
 
-local TOOL_ORDER = { "Mic", "Flag", "BigFlag", "Flare", "Sign" }
-local ORG_ITEMS: Items = { Mic = true, Flag = true, BigFlag = true, Clothes = true }
+local TOOL_ORDER = { "Mic", "Flag", "BigFlag", "Flare", "Sign", "Sticker" }
+local ORG_ITEMS: Items = { Sticker = true, Mic = true, Flag = true, BigFlag = true, Clothes = true }
 
-local ALL_ITEMS = { "Clothes", "Flag", "BigFlag", "Flare", "Sign" } -- "הכול ביחד"
+local ALL_ITEMS = { "Clothes", "Flag", "BigFlag", "Flare", "Sign", "Sticker" } -- "הכול ביחד"
 local validItem: Items = {}
 for _, item in Config.Items do
 	validItem[item.Id] = true
@@ -180,6 +181,52 @@ local function spawnPlayer(player: Player)
 	player:LoadCharacterAsync()
 end
 
+-------------------------------------------------------------------- מדבקות
+local stickers: { [Player]: { Part } } = {}
+local lastSticker: { [Player]: number } = {}
+local stickerFolder = Instance.new("Folder")
+stickerFolder.Name = "Stickers"
+stickerFolder.Parent = workspace
+
+local function clearStickers(player: Player)
+	for _, s in stickers[player] or {} do
+		s:Destroy()
+	end
+	stickers[player] = {}
+end
+
+StickerEvent.OnServerEvent:Connect(function(player: Player, position: unknown)
+	local character = player.Character
+	local head = character and character:FindFirstChild("Head") :: BasePart?
+	local held = findTool(player, "Sticker")
+	if typeof(position) ~= "Vector3" or not head or not held or held.Parent ~= character then
+		return
+	end
+	local now = os.clock()
+	if now - (lastSticker[player] or -100) < 0.6 then
+		return
+	end
+	local offset = (position :: Vector3) - head.Position
+	if not (offset.Magnitude > 0.1 and offset.Magnitude < 30) then
+		return
+	end
+	lastSticker[player] = now
+	-- השרת בודק בעצמו שיש שם קיר, ולא סומך על הלקוח
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { workspace:WaitForChild("Stadium") }
+	local hit = workspace:Raycast(head.Position, offset.Unit * (offset.Magnitude + 1), params)
+	if not hit or not hit.Instance.Anchored or hit.Instance.Transparency >= 1 then
+		return
+	end
+	local list = stickers[player] or {}
+	stickers[player] = list
+	table.insert(list, Gear.placeSticker(player:GetAttribute("Club"), hit.Position, hit.Normal, stickerFolder))
+	if #list > Config.StickersPerPlayer then
+		table.remove(list, 1):Destroy()
+	end
+end)
+
 -------------------------------------------------------------------- בחירת קבוצה
 local function setClub(player: Player, clubId: string, role: string): boolean
 	if role == "Org" and organizerCount(clubId, player) >= Config.MaxOrganizers then
@@ -230,6 +277,9 @@ for _, p in Players:GetPlayers() do
 end
 Players.PlayerRemoving:Connect(function(player)
 	micOff(player)
+	clearStickers(player)
+	stickers[player] = nil
+	lastSticker[player] = nil
 	gifts[player] = nil
 	busy[player] = nil
 	lastChant[player] = nil
@@ -295,6 +345,10 @@ local function toggleTifo(target: unknown)
 end
 for _, point in CollectionService:GetTagged("FlagPoint") do
 	Gear.standingFlag(point:GetAttribute("Club"), (point :: BasePart).CFrame, point.Parent)
+end
+
+for _, spot in CollectionService:GetTagged("LogoBoard") do
+	Gear.logoFace(spot, spot:GetAttribute("Club"))
 end
 
 -------------------------------------------------------------------- שירים
@@ -495,6 +549,7 @@ AdminEvent.OnServerEvent:Connect(function(player: Player, action: unknown, targe
 	elseif action == "clear" then
 		for _, p in list do
 			gifts[p] = {}
+			clearStickers(p)
 			for _, id in TOOL_ORDER do
 				if not hasItem(p, id) then
 					local tool = p.Character and findTool(p, id)

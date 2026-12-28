@@ -43,18 +43,59 @@ local function tool(id: string, tip: string): (Tool, Part)
 	return t, handle
 end
 
-local function flag(club: any, id: string, tip: string, pole: number, width: number, height: number, cols: number, rows: number): Tool
+-- הסמל נחתך לפסים, פס על כל עמודת בד, כדי שיתנופף יחד עם הדגל
+local LOGO_COLS = 3
+local function flag(clubId: string, id: string, tip: string, pole: number, width: number, height: number, cols: number, rows: number): Tool
+	local club = Config.Clubs[clubId]
+	local logoId = Config.Logos[clubId]
+	local crop = Config.LogoCrop[clubId] or { 0, 0, 420, 420 }
+	local first = (cols - LOGO_COLS) // 2 + 1
+	local back = if club.Secondary == Color3.fromRGB(255, 255, 255) then club.Secondary else club.Primary
 	local t, handle = tool(id, tip)
 	local stick = piece(t, "Pole", Vector3.new(0.25, pole, 0.25), Color3.fromRGB(225, 225, 225))
 	weld(handle, stick, CFrame.new(0, pole / 2 - 1, 0))
 	local w, h = width / cols, height / rows
+	local function hang(part: BasePart, c: number, y: number)
+		local joint = weld(stick, part, CFrame.new((c - 0.5) * w + 0.1, y, 0))
+		joint.Name = "ClothWeld"
+		joint:SetAttribute("Along", c / cols)
+	end
 	for c = 1, cols do
+		local slice = c - first + 1
+		local hasLogo = slice >= 1 and slice <= LOGO_COLS
 		for r = 1, rows do
 			local even = if rows == 1 then c % 2 == 1 else r % 2 == 1
-			local cloth = piece(t, "Cloth", Vector3.new(w + 0.04, h, 0.08), if even then club.Primary else club.Secondary, Enum.Material.Fabric)
-			local joint = weld(stick, cloth, CFrame.new((c - 0.5) * w + 0.1, pole / 2 - (r - 0.5) * h - 0.1, 0))
-			joint.Name = "ClothWeld"
-			joint:SetAttribute("Along", c / cols)
+			local color = if hasLogo then back elseif even then club.Primary else club.Secondary
+			local cloth = piece(t, "Cloth", Vector3.new(w + 0.04, h, 0.08), color, Enum.Material.Fabric)
+			hang(cloth, c, pole / 2 - (r - 0.5) * h - 0.1)
+		end
+		if hasLogo then
+			local side = math.min(w * LOGO_COLS, height * 0.94)
+			local strip = piece(t, "LogoStrip", Vector3.new(w, side, 0.12), back)
+			strip.Transparency = 1
+			hang(strip, c, pole / 2 - height / 2 - 0.1)
+			for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+				-- מהחזית רואים את העמודות בסדר הפוך, כך שהסמל קריא משני הצדדים
+				local n = if face == Enum.NormalId.Front then LOGO_COLS - slice else slice - 1
+				local gui = Instance.new("SurfaceGui")
+				gui.Face = face
+				gui.CanvasSize = Vector2.new(100, 300)
+				gui.LightInfluence = 0.4
+				gui.Parent = strip
+				local image = Instance.new("ImageLabel")
+				image.Size = UDim2.fromScale(1, 1)
+				image.BackgroundTransparency = 1
+				if logoId ~= 0 then
+					image.Image = Art.logoImage(logoId)
+				end
+				image.ImageRectOffset = Vector2.new(crop[1] + n * crop[3] / LOGO_COLS, crop[2])
+				image.ImageRectSize = Vector2.new(crop[3] / LOGO_COLS, crop[4])
+				image:SetAttribute("LogoClub", clubId)
+				image:SetAttribute("Slice", n)
+				image:SetAttribute("Slices", LOGO_COLS)
+				image:AddTag("ClubLogo")
+				image.Parent = gui
+			end
 		end
 	end
 	t:AddTag("WavingFlag")
@@ -121,13 +162,13 @@ local function flare(club: any): Tool
 	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
 	smoke.Color = ColorSequence.new(color)
 	smoke.LightEmission = 0.25
-	smoke.Size = NumberSequence.new(1.5, 11)
+	smoke.Size = NumberSequence.new(1.8, 14)
 	smoke.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.35),
 		NumberSequenceKeypoint.new(0.6, 0.65),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	smoke.Lifetime = NumberRange.new(3, 5)
+	smoke.Lifetime = NumberRange.new(4, 6)
 	smoke.Speed = NumberRange.new(4, 7)
 	smoke.SpreadAngle = Vector2.new(18, 18)
 	smoke.Acceleration = Vector3.new(1.5, 1, 0)
@@ -136,10 +177,35 @@ local function flare(club: any): Tool
 	smoke.Enabled = false
 	smoke.Parent = top
 
+	-- עשן שני בצבע המשני (לבן או כחול), ורק אם הוא לא שחור
+	local r, g, b = club.Secondary.R, club.Secondary.G, club.Secondary.B
+	if r + g + b > 0.5 then
+		local second = smoke:Clone()
+		second.Name = "Smoke2"
+		second.Color = ColorSequence.new(club.Secondary)
+		second.Rate = 6
+		second.Acceleration = Vector3.new(-1.5, 1.4, 0.5)
+		second.Parent = top
+	end
+
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Name = "Sparks"
+	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 255, 230), color)
+	sparks.LightEmission = 1
+	sparks.Size = NumberSequence.new(0.35, 0)
+	sparks.Lifetime = NumberRange.new(0.5, 1.1)
+	sparks.Speed = NumberRange.new(6, 13)
+	sparks.SpreadAngle = Vector2.new(40, 40)
+	sparks.Acceleration = Vector3.new(0, -22, 0)
+	sparks.Rate = 35
+	sparks.Enabled = false
+	sparks.Parent = top
+
 	local light = Instance.new("PointLight")
 	light.Color = color
-	light.Brightness = 4
-	light.Range = 26
+	light.Brightness = 6
+	light.Range = 34
 	light.Enabled = false
 	light.Parent = head
 
@@ -190,6 +256,37 @@ local function sign(clubId: string): Tool
 	return t
 end
 
+-- הדבקת סמל הקבוצה על משטח: Front של החלק הוא הצד שרואים
+function Gear.logoFace(part: BasePart, clubId: string)
+	local club = Config.Clubs[clubId]
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.CanvasSize = Vector2.new(200, 200)
+	gui.LightInfluence = 0.4
+	gui.Parent = part
+	Art.emblem(gui, club, Config.Logos[clubId], 10, 10, 180, Config.LogoCrop[clubId])
+end
+
+local function sticker(clubId: string): Tool
+	local t, handle = tool("Sticker", "מדבקות")
+	handle.Transparency = 1
+	local card = piece(t, "Card", Vector3.new(1.3, 1.3, 0.06), Color3.fromRGB(255, 255, 255))
+	weld(handle, card, CFrame.new(0, 0.6, 0) * CFrame.Angles(0, math.pi, 0))
+	Gear.logoFace(card, clubId)
+	return t
+end
+
+function Gear.placeSticker(clubId: string, position: Vector3, normal: Vector3, parent: Instance): Part
+	local p = piece(parent, "Sticker", Vector3.new(2.6, 2.6, 0.05), Color3.fromRGB(255, 255, 255))
+	p.Anchored = true
+	p.CastShadow = false
+	local up = if math.abs(normal.Y) > 0.95 then Vector3.new(0, 0, 1) else Vector3.new(0, 1, 0)
+	local at = position + normal * 0.04
+	p.CFrame = CFrame.lookAt(at, at + normal, up) * CFrame.Angles(0, 0, math.rad(math.random(-14, 14)))
+	Gear.logoFace(p, clubId)
+	return p
+end
+
 -- דגל ענק קבוע על המעקה
 function Gear.standingFlag(clubId: string, cf: CFrame, parent: Instance)
 	local source = Gear.makeTool("BigFlag", clubId)
@@ -210,13 +307,15 @@ end
 function Gear.makeTool(item: string, clubId: string): Tool
 	local club = Config.Clubs[clubId]
 	if item == "Flag" then
-		return flag(club, "Flag", "דגל", 8, 5, 3.2, 5, if club.Pattern == "H" then 3 else 1)
+		return flag(clubId, "Flag", "דגל", 8, 5, 3.2, 5, if club.Pattern == "H" then 3 else 1)
 	elseif item == "BigFlag" then
-		return flag(club, "BigFlag", "דגל ענק", 16, 13, 8, 7, if club.Pattern == "H" then 3 else 1)
+		return flag(clubId, "BigFlag", "דגל ענק", 16, 13, 8, 7, if club.Pattern == "H" then 3 else 1)
 	elseif item == "Flare" then
 		return flare(club)
 	elseif item == "Sign" then
 		return sign(clubId)
+	elseif item == "Sticker" then
+		return sticker(clubId)
 	end
 	return mic(club)
 end
@@ -313,15 +412,11 @@ function Gear.clothes(character: Model, clubId: string)
 		local body = cover("UpperTorso", club.Primary, 1, 1.08) or cover("Torso", club.Primary, 1, 1.05)
 		if body then
 			local logoId = Config.Logos[clubId]
-			if logoId ~= 0 then
-				local g = Instance.new("SurfaceGui")
-				g.Face = Enum.NormalId.Front
-				g.CanvasSize = Vector2.new(200, 200)
-				g.Parent = body
-				Art.emblem(g, club, logoId, 50, 30, 100, Config.LogoCrop[clubId])
-			else
-				text(body, Enum.NormalId.Front, club.Short, club.OnPrimary)
-			end
+			local g = Instance.new("SurfaceGui")
+			g.Face = Enum.NormalId.Front
+			g.CanvasSize = Vector2.new(200, 200)
+			g.Parent = body
+			Art.emblem(g, club, logoId, 50, 30, 100, Config.LogoCrop[clubId])
 			text(body, Enum.NormalId.Back, "12", club.OnPrimary)
 		end
 		for _, side in { "Left", "Right" } do

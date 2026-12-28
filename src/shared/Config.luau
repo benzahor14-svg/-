@@ -7,6 +7,7 @@ Config.AdminNames = {} :: { string } -- לדוגמה: { "MyFriend123" }
 Config.AdminUserIds = {} :: { number }
 
 Config.MaxOrganizers = 5 -- כמה אנשי ארגון מותר בכל קבוצה
+Config.StickersPerPlayer = 12
 Config.FlareSeconds = 45 -- כמה זמן אבוקה בוערת
 Config.ChantCooldown = 3
 
@@ -351,6 +352,11 @@ Config.Items = {
 	{ Id = "BigFlag", Label = "דגלי ענק" },
 	{ Id = "Mic", Label = "מיקרופון" },
 	{ Id = "Sign", Label = "שלטים" },
+	{ Id = "Sticker", Label = "מדבקות" },
 }
+
+for id, club in Config.Clubs do
+	(club :: any).Id = id
+end
 
 return Config

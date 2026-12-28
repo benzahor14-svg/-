@@ -49,8 +49,12 @@ add("ColorCorrectionEffect", "Color", lighting, { Saturation = 0.12, Contrast = 
 local rs = svc("ReplicatedStorage")
 add("ModuleScript", "Config", rs, { Source = read("shared/Config.luau") })
 add("ModuleScript", "Art", rs, { Source = read("shared/Art.luau") })
+local data = add("Folder", "LogoData", rs)
+for _, f in fs.readDir("src/shared/logos") do
+	add("ModuleScript", string.gsub(f, "%.luau$", ""), data, { Source = read("shared/logos/" .. f) })
+end
 local remotes = add("Folder", "Remotes", rs)
-for _, n in { "Choose", "Chant", "Admin", "Notice" } do add("RemoteEvent", n, remotes) end
+for _, n in { "Choose", "Chant", "Admin", "Notice", "Sticker" } do add("RemoteEvent", n, remotes) end
 
 local sss = svc("ServerScriptService")
 add("Script", "Main", sss, { Source = read("server/Main.server.luau") })
@@ -58,6 +62,7 @@ add("ModuleScript", "Gear", sss, { Source = read("server/Gear.luau") })
 
 local sps = add("StarterPlayerScripts", "StarterPlayerScripts", svc("StarterPlayer"))
 add("LocalScript", "Main", sps, { Source = read("client/Main.client.luau") })
+add("LocalScript", "Logos", sps, { Source = read("client/Logos.client.luau") })
 add("LocalScript", "Effects", sps, { Source = read("client/Effects.client.luau") })
 
 local usedColors = {}

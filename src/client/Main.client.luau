@@ -507,11 +507,11 @@ local function send(action: string, item: any?)
 		AdminEvent:FireServer(action, target, item)
 	end
 end
-for i, item in Config.Items do
+for i, item in Config.Items do -- הפריט השביעי יושב ליד "הכול ביחד"
 	local col, row = (i - 1) % 2, (i - 1) // 2
 	button(admin, item.Label, 236 - col * 216, 96 + row * 50, 204, 44, BUTTON).Activated:Connect(send("give", item.Id))
 end
-button(admin, "הכול ביחד: בגדים, דגלים, אבוקה ושלט", 20, 246, 420, 44, Color3.fromRGB(30, 132, 84), nil, 18).Activated:Connect(send("give", "All"))
+button(admin, "הכול ביחד", 20, 246, 204, 44, Color3.fromRGB(30, 132, 84)).Activated:Connect(send("give", "All"))
 button(admin, "תפאורה: הרם / הורד", 236, 298, 204, 44, ACCENT, nil, 17).Activated:Connect(send("tifo"))
 button(admin, "פסיפס ביציע", 20, 298, 204, 44, ACCENT).Activated:Connect(send("mosaic"))
 local songsButton = button(admin, "שירים", 236, 348, 204, 44, ACCENT)
@@ -660,6 +660,17 @@ closeAdmin.Activated:Connect(function()
 	admin.Visible = false
 end)
 
+-------------------------------------------------------------------- מדבקות
+local StickerEvent = Remotes:WaitForChild("Sticker") :: RemoteEvent
+local function watchTool(child: Instance)
+	if child:IsA("Tool") and child:GetAttribute("Item") == "Sticker" and not child:GetAttribute("Bound") then
+		child:SetAttribute("Bound", true)
+		child.Activated:Connect(function()
+			StickerEvent:FireServer(player:GetMouse().Hit.Position)
+		end)
+	end
+end
+
 -------------------------------------------------------------------- סנכרון מצב
 -- הכניסה לעמדת הארגון פתוחה רק לארגון של אותה קבוצה
 local function updateDoor(door: Instance)
@@ -682,6 +693,10 @@ CollectionService:GetInstanceAddedSignal("OrganizerDoor"):Connect(updateDoor)
 refresh()
 
 local function onCharacter(character: Model)
+	character.ChildAdded:Connect(watchTool)
+	for _, child in character:GetChildren() do
+		watchTool(child)
+	end
 	waiting = false
 	openMenu(false)
 	hud.Enabled = true

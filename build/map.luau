@@ -302,6 +302,12 @@ return function(Config, Art, workspace)
 		-- שלט שם הקבוצה בין הקומות
 		local b = part(stands, V3(k.w > 80 and 36 or 23, 8, 0.4), at(s, k.c, UP_START - 0.3, LOW_TOP + 5.3), k.club.Primary, { ghost = true, name = "Banner" })
 		label(surface(b, "Front"), k.club.Name, k.club.OnPrimary)
+		-- סמלים גדולים משני צדי השלט. השרת ממלא לפי Config.Logos
+		for _, d in { -1, 1 } do
+			local spot = part(stands, V3(9, 9, 0.3), at(s, k.c + d * (k.w > 80 and 34 or 24), UP_START - 0.4, LOW_TOP + 5.2), WHITE, { ghost = true, name = "LogoBoard" })
+			spot:SetAttribute("Club", k.id)
+			spot:AddTag("LogoBoard")
+		end
 	end
 
 	---------------------------------------------------------------- קיר חיצוני וגג

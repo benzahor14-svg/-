@@ -211,23 +211,27 @@ function Art.emblem(parent: any, club: any, logoId: number, x: number, y: number
 	holder.Size = UDim2.fromOffset(S, S)
 	holder.BackgroundTransparency = 1
 	holder.Parent = parent
+	if logoId == 0 then
+		-- מוצג רק אם הסמל לא נטען
+		shape(holder, 0, 0, S, S, club.Secondary, 0.5)
+		text(holder, club.Short, S * 0.12, S * 0.34, S * 0.76, S * 0.32, club.Primary)
+	end
+	local image = Instance.new("ImageLabel")
+	image.Name = "Logo"
+	image.Size = UDim2.fromScale(1, 1)
+	image.BackgroundTransparency = 1
+	image.ScaleType = Enum.ScaleType.Fit
+	image.ZIndex = 5
 	if logoId ~= 0 then
-		local image = Instance.new("ImageLabel")
-		image.Name = "Logo"
-		image.Size = UDim2.fromScale(1, 1)
-		image.BackgroundTransparency = 1
-		image.ScaleType = Enum.ScaleType.Fit
 		image.Image = Art.logoImage(logoId)
 		if crop then
 			image.ImageRectOffset = Vector2.new(crop[1], crop[2])
 			image.ImageRectSize = Vector2.new(crop[3], crop[4])
 		end
-		image.Parent = holder
-	else
-		-- אין עדיין סמל: רק שם הקבוצה, בלי ציור מומצא
-		shape(holder, 0, 0, S, S, club.Secondary, 0.5)
-		text(holder, club.Short, S * 0.12, S * 0.34, S * 0.76, S * 0.32, club.Primary)
 	end
+	image:SetAttribute("LogoClub", club.Id)
+	image:AddTag("ClubLogo") -- Logos.client מחליף לסמל ששמור בקובץ, אם יש
+	image.Parent = holder
 	return holder
 end
 
