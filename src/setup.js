@@ -1,9 +1,11 @@
 import { ChannelType, PermissionFlagsBits as P, PermissionsBitField } from 'discord.js';
 import { CATEGORIES, ROLES, SERVER_NAME } from './template.js';
 
+const WRITE = [P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads, P.CreatePrivateThreads];
+
 // בוט יכול להעניק רק הרשאות שיש לו, לכן הוא צריך גם את כל הרשאות הרולים.
 export const REQUIRED_PERMISSIONS = new PermissionsBitField([
-  P.ManageGuild, P.ManageRoles, P.ManageChannels, P.ViewChannel, P.SendMessages, P.Connect,
+  P.ManageGuild, P.ManageRoles, P.ManageChannels, P.ViewChannel, P.Connect, ...WRITE,
   ...ROLES.flatMap((role) => role.permissions ?? []),
 ]);
 
@@ -11,7 +13,7 @@ const REASON = 'הקמת השרת בפקודה';
 
 function overwritesFor(access, guild, staffIds) {
   if (!access) return [];
-  const rule = access === 'staff' ? [P.ViewChannel, P.Connect, P.SendMessages] : [P.SendMessages];
+  const rule = access === 'staff' ? [P.ViewChannel, P.Connect, ...WRITE] : WRITE;
   return [
     { id: guild.id, deny: rule },
     ...[...staffIds, guild.members.me.id].map((id) => ({ id, allow: rule })),

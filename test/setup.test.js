@@ -54,3 +54,12 @@ test('שמות חדרי הטקסט תקינים בדיסקורד', () => {
     assert.ok(!/\s/.test(name) && name.length <= 100 && topic.length <= 1024, name);
   }
 });
+
+test('בחדרי המידע אי אפשר לכתוב או לפתוח שרשורים', async () => {
+  const guild = fakeGuild();
+  await setupGuild(guild);
+  const { deny } = guild.channels.cache.find((c) => c.name === '📜・חוקים').permissionOverwrites[0];
+  for (const permission of [P.SendMessages, P.CreatePublicThreads, P.CreatePrivateThreads, P.SendMessagesInThreads]) {
+    assert.ok(deny.includes(permission));
+  }
+});
