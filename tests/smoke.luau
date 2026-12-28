@@ -176,6 +176,7 @@ local env = {}
 for k, v in r do if type(k) == "string" then env[k] = v end end
 env.Instance, env.game, env.workspace, env.task, env.warn = fakeInstance, game, workspace, task, function(...) print("WARN", ...) table.insert(failures, "warn") end
 env.typeof = typeof
+env.Font = r.Font
 env.TweenInfo = { new = function(...) return { ... } end }
 env.require = function(m) return modules[m] or (function() modules[m] = env.__run(m) return modules[m] end)() end
 env.__run = function(script)
@@ -212,7 +213,7 @@ local function html(node)
 			local p, s, a = n.Position, n.Size, n.AnchorPoint
 			local sc, rad = 1, 0
 			for _, c in n:GetChildren() do if c:IsA("UIScale") then sc = c.Scale elseif c:IsA("UICorner") then rad = c.CornerRadius.Scale > 0 and "50%" or c.CornerRadius.Offset .. "px" end end
-			local st = `position:absolute;box-sizing:border-box;left:calc({p.X.Scale * 100}% + {p.X.Offset}px);top:calc({p.Y.Scale * 100}% + {p.Y.Offset}px);width:calc({s.X.Scale * 100}% + {s.X.Offset}px);height:calc({s.Y.Scale * 100}% + {s.Y.Offset}px);transform-origin:{a.X * 100}% {a.Y * 100}%;transform:translate({-a.X * 100}%,{-a.Y * 100}%) scale({sc}) rotate({n.Rotation}deg);z-index:{n.ZIndex};overflow:{n.ClipsDescendants and "hidden" or "visible"};border-radius:{rad};`
+			local st = `position:absolute;box-sizing:border-box;left:calc({p.X.Scale * 100}% + {p.X.Offset}px);top:calc({p.Y.Scale * 100}% + {p.Y.Offset}px);width:calc({s.X.Scale * 100}% + {s.X.Offset}px);height:calc({s.Y.Scale * 100}% + {s.Y.Offset}px);transform-origin:{n.Rotation ~= 0 and "50% 50%" or a.X * 100 .. "% " .. a.Y * 100 .. "%"};transform:translate({-a.X * 100}%,{-a.Y * 100}%) scale({sc}) rotate({n.Rotation}deg);z-index:{n.ZIndex};overflow:{n.ClipsDescendants and "hidden" or "visible"};border-radius:{rad};`
 			if n.BackgroundTransparency < 1 then
 				local c = n.BackgroundColor3
 				st ..= `background:rgba({c.R * 255 // 1},{c.G * 255 // 1},{c.B * 255 // 1},{1 - n.BackgroundTransparency});`
@@ -222,7 +223,7 @@ local function html(node)
 				t = (n:IsA("TextBox") and n.Text == "") and n.PlaceholderText or n.Text
 				st ..= `color:{css(n.TextColor3)};font:600 {n.TextScaled and n.Size.Y.Offset * 0.8 or n.TextSize}px/1.15 sans-serif;display:flex;align-items:center;justify-content:center;text-align:center;`
 			end
-			table.insert(out, `<div style="{st}"><span dir=auto>{t}</span>`)
+			table.insert(out, `<div style="{st}"{t ~= "" and n.TextScaled and " data-fit" or ""}><span dir=auto>{t}</span>`)
 			for _, c in n:GetChildren() do go(c) end
 			table.insert(out, "</div>")
 		end
@@ -238,7 +239,7 @@ check("תפריט פתוח בכניסה, בלי דמות", gui.Menu.Enabled and 
 shot("menu")
 local canvas = gui.Menu:GetDescendants()
 local function byText(root, text) for _, d in root:GetDescendants() do if (d:IsA("TextButton") or d:IsA("TextLabel")) and d.Text == text then return d end end error("no " .. text) end
-for _, d in canvas do if d.Name == "Haifa" then d.Activated:Fire() end end
+for _, d in canvas do if d.Name == "Haifa" and d:IsA("TextButton") then d.Activated:Fire() end end
 task.wait(0.05)
 shot("role")
 byText(gui.Menu, "כניסה לארגון").Activated:Fire()
@@ -250,7 +251,7 @@ local t = tools(localPlayer)
 check("ארגון קיבל מיקרופון ודגלים", t.Mic and t.Flag and t.BigFlag and count(t) == 3)
 check("ארגון לבוש, בלי החולצה המקורית", localPlayer.Character:FindFirstChild("TeamKit") and localPlayer.Character:FindFirstChild("TeamScarf") and not localPlayer.Character:FindFirstChild("Shirt"))
 check("התפריט נסגר", not gui.Menu.Enabled and gui.HUD.Enabled)
-for _, d in tagged.OrganizerDoor do check("שער ארגון " .. d:GetAttribute("Club"), d.CanCollide == (d:GetAttribute("Club") ~= "Haifa")) end
+check("שער ארגון נפתח רק לקבוצה שלו", (function() for _, d in tagged.OrganizerDoor do if d.CanCollide ~= (d:GetAttribute("Club") ~= "Haifa") then return false end end return count(tagged.OrganizerDoor) == 28 end)())
 
 remotes.Chant.OnServerEvent:Fire(localPlayer, 1)
 check("אין קריאה בלי מיקרופון ביד", #notices == 0)
@@ -307,6 +308,38 @@ remotes.Admin.OnServerEvent:Fire(localPlayer, "clear", "all")
 task.wait(0.1)
 check("איסוף ציוד משאיר לארגון את שלו", count(tools(fan)) == 0 and count(tools(localPlayer)) == 3 and not fan.Character:FindFirstChild("TeamKit") and localPlayer.Character:FindFirstChild("TeamKit"))
 
+-- נקודות כניסה וציוד לכל 14 הקבוצות
+for _, id in env.require(RS.Config).ClubOrder do
+	local n = { Fan = 0, Org = 0 }
+	for _, s in tagged.ClubSpawn do if s:GetAttribute("Club") == id then n[s:GetAttribute("Role")] += 1 end end
+	local p = join("P_" .. id, 500 + #roster)
+	remotes.Choose.OnServerEvent:Fire(p, id, "Org")
+	task.wait(0.35)
+	check("קבוצה " .. id, n.Fan == 4 and n.Org == 2 and p.Team and p.RespawnLocation.Name == id .. "Org" and tools(p).Mic and p.Character:FindFirstChild("TeamKit"))
+end
+local org, rival = nil, nil
+for _, p in roster do if p.Name == "P_Netanya" then org = p elseif p.Name == "P_Beitar" then rival = p end end
+remotes.Admin.OnServerEvent:Fire(org, "give", "Beitar", "Flare")
+remotes.Admin.OnServerEvent:Fire(org, "give", "all", "Flare")
+remotes.Admin.OnServerEvent:Fire(org, "match", "Netanya", "Beitar")
+task.wait(0.05)
+check("ארגון לא נוגע בקבוצה אחרת", not tools(rival).Flare and not tools(org).Flare)
+remotes.Admin.OnServerEvent:Fire(org, "give", "Netanya", "All")
+task.wait(0.05)
+check("ארגון מחלק הכול לקבוצה שלו", tools(org).Flare and tools(org).Sign and not tools(rival).Flare)
+
+local function field(name) for _, l in tagged.BoardLabel do if l:GetAttribute("Field") == name then return l.Text end end return nil end
+byText(gui.HUD.Admin, "משחק").Activated:Fire()
+task.wait(0.05)
+byText(gui.HUD.Admin.Match, "מ. חיפה").Activated:Fire()
+task.wait(0.05)
+byText(gui.HUD.Admin.Match, "באר שבע").Activated:Fire()
+task.wait(0.05)
+gui.Notices.Banner.Visible = false
+shot("match")
+byText(gui.HUD.Admin.Match, "התחל משחק").Activated:Fire()
+task.wait(0.1)
+check("משחק התחיל", field("Home") == "מכבי חיפה" and field("Away") == "הפועל באר שבע" and field("HomeScore") == "0" and field("Clock") == "5:00")
 local ball = workspace.Stadium.Ball
 fan2.Character.HumanoidRootPart.CFrame = r.CFrame.new(-3, 3, 0)
 ball.Touched:Fire(fan2.Character.HumanoidRootPart)
@@ -314,19 +347,33 @@ task.wait(0.05)
 check("בעיטה מזיזה את הכדור", ball.AssemblyLinearVelocity.X > 30)
 ball.CFrame = r.CFrame.new(169, 3, 0)
 task.wait(0.3)
-local score for _, l in tagged.ScoreLabel do if l:GetAttribute("Club") == "BeerSheva" then score = l.Text end end
-check("גול נספר לבאר שבע", score == "1")
+check("גול בשער המזרחי נספר למארחת", field("HomeScore") == "1" and field("AwayScore") == "0")
 task.wait(3.2)
 check("הכדור חוזר לאמצע", ball.Position.X == 0)
+byText(gui.HUD.Admin.Match, "סיים משחק").Activated:Fire()
+task.wait(0.1)
+check("סיום והכרזת מנצחת", notices[#notices].Text == "מכבי חיפה מנצחת! 1:0" and field("Title") == "סיום")
 
--------------------------------- שירים, תפאורה ושלטים
+-------------------------------- שירים, תפאורה, פסיפס ושלטים
+gui.HUD.Admin.Visible = true
+gui.HUD.Admin.Match.Visible = false
+local seat, before0 = nil, nil
+for _, f in tagged.ClubSeats do if f:GetAttribute("Club") == "Haifa" then seat = f:GetChildren() end end
+before0 = {} for i, x in seat do before0[i] = x.Color end
+env.require(RS.Config).MosaicSeconds = 0.5
+byText(gui.HUD.Admin, "פסיפס ביציע").Activated:Fire()
+task.wait(0.2)
+local changed = 0 for i, x in seat do if x.Color ~= before0[i] then changed += 1 end end
+task.wait(0.8)
+local restored = true for i, x in seat do if x.Color ~= before0[i] then restored = false end end
+check("פסיפס משנה מושבים ומחזיר", changed > 20 and restored)
 local admin = gui.HUD.Admin
 check("שלט לכולם", (function() byText(admin, "שלטים").Activated:Fire() task.wait(0.05) return tools(fan).Sign and tools(fan2).Sign end)())
 local tifos = {}
 for _, d in tagged.Tifo do tifos[d:GetAttribute("Club")] = { d, d.CFrame } end
 local function lowered(id) return (tifos[id][1].CFrame.Position - tifos[id][2].Position).Magnitude > 5 end
 check("תפאורה לכל קבוצה", tifos.Haifa and tifos.BeerSheva and tifos.Beitar)
-check("דגלים קבועים", count(tagged.FlagPoint) == 12)
+check("דגלים קבועים", count(tagged.FlagPoint) == 28 and count(tagged.Tifo) == 14)
 byText(admin, "תפאורה: הרם / הורד").Activated:Fire()
 task.wait(0.05)
 check("כל התפאורות ירדו", lowered("Haifa") and lowered("BeerSheva") and lowered("Beitar"))

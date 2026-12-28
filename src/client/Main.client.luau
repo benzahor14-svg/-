@@ -8,6 +8,7 @@ local TextChatService = game:GetService("TextChatService")
 local SoundService = game:GetService("SoundService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config")) :: any
+local Art = require(ReplicatedStorage:WaitForChild("Art")) :: any
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ChooseEvent = Remotes:WaitForChild("Choose") :: RemoteEvent
 local ChantEvent = Remotes:WaitForChild("Chant") :: RemoteEvent
@@ -117,27 +118,28 @@ fit(canvas, 1040, 600)
 
 local clubPage = make("Frame", { Name = "ClubPage", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, canvas)
 local rolePage = make("Frame", { Name = "RolePage", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, canvas)
-label(clubPage, "אצטדיון סמי עופר", 0, 8, 960, 60, 52, TEXT, true)
-label(clubPage, "בחר קבוצה", 0, 74, 960, 40, 30, MUTED)
+label(clubPage, "איזו קבוצה אתה רוצה להיות?", 0, 0, 960, 46, 40, TEXT, true)
+label(clubPage, "אצטדיון סמי עופר · ליגת העל 2026/27", 0, 46, 960, 28, 20, MUTED)
 
-local closeMenu = button(clubPage, "חזרה למשחק", 380, 486, 200, 44, BUTTON)
+local closeMenu = button(clubPage, "חזרה למשחק", 380, 496, 200, 42, BUTTON)
 closeMenu.Visible = false
 
 local chosen: string = Config.ClubOrder[1]
 local waiting = false
-local roleTitle = label(rolePage, "", 0, 8, 960, 60, 48, TEXT, true)
-label(rolePage, "איך נכנסים לאצטדיון?", 0, 74, 960, 40, 30, MUTED)
-local status = label(rolePage, "", 0, 440, 960, 34, 22, MUTED)
+local roleTitle = label(rolePage, "", 0, 116, 960, 50, 42, TEXT, true)
+local emblemSlot = box(rolePage, 422, 0, 116, 116, INK)
+emblemSlot.BackgroundTransparency = 1
+local status = label(rolePage, "", 0, 452, 960, 34, 22, MUTED)
 
 local function roleCard(x: number, title: string, lines: string): (Frame, TextButton)
-	local card = box(rolePage, x, 140, 380, 285, PANEL)
+	local card = box(rolePage, x, 176, 380, 270, PANEL)
 	round(card, 16)
 	label(card, title, 20, 22, 340, 44, 36, TEXT, true)
 	label(card, lines, 24, 76, 332, 110, 21, MUTED)
-	return card, button(card, "כניסה", 40, 206, 300, 56, ACCENT, nil, 26)
+	return card, button(card, "כניסה", 40, 196, 300, 56, ACCENT, nil, 26)
 end
-local _, orgButton = roleCard(80, "ארגון", "עמדה מול היציע, מיקרופון, דגל, דגל ענק ומדי הקבוצה")
-local _, fanButton = roleCard(500, "אוהד", "מקום ביציע של הקבוצה עם צעיף. ציוד נוסף מקבלים מהאדמין")
+local _, orgButton = roleCard(80, "ארגון", "עמדה מול היציע, מיקרופון, דגלים ומדים. מחלק ציוד לאוהדים ומפעיל תפאורה ושירים")
+local _, fanButton = roleCard(500, "אוהד", "מקום ביציע של הקבוצה עם צעיף. ציוד נוסף מקבלים מהארגון או מהאדמין")
 local back = button(rolePage, "החלף קבוצה", 380, 486, 200, 44, BUTTON)
 
 local function organizers(clubId: string): number
@@ -154,6 +156,10 @@ local function showRoles(clubId: string)
 	chosen = clubId
 	local club = Config.Clubs[clubId]
 	roleTitle.Text = club.Name
+	for _, old in emblemSlot:GetChildren() do
+		old:Destroy()
+	end
+	Art.emblem(emblemSlot, clubId, club, 0, 0, 116)
 	local full = organizers(clubId) >= Config.MaxOrganizers
 	orgButton.Text = if full then "הארגון מלא" else "כניסה לארגון"
 	fanButton.Text = "כניסה ליציע"
@@ -168,24 +174,20 @@ end
 
 for i, id in Config.ClubOrder do
 	local club = Config.Clubs[id]
-	-- מימין לשמאל
+	-- מימין לשמאל, חמש בשורה
+	local col, row = (i - 1) % 5, (i - 1) // 5
 	local card = make("TextButton", {
 		Name = id,
-		Position = UDim2.fromOffset((3 - i) * 324, 136),
-		Size = UDim2.fromOffset(312, 330),
+		Position = UDim2.fromOffset((4 - col) * 194 - row // 2 * 97, 84 + row * 137),
+		Size = UDim2.fromOffset(184, 129),
 		BackgroundColor3 = club.Primary,
 		BorderSizePixel = 0,
 		Text = "",
 		AutoButtonColor = true,
 	}, clubPage)
-	round(card, 16)
-	-- סמל מקורי: דגל פסים בצבעי הקבוצה
-	for s = 0, 4 do
-		box(card, 66 + s * 36, 44, 36, 120, if s % 2 == 0 then club.Secondary else club.Primary)
-	end
-	box(card, 58, 34, 8, 160, club.OnPrimary)
-	label(card, club.Name, 12, 206, 288, 50, 34, club.OnPrimary, true)
-	label(card, "לחץ לכניסה", 12, 264, 288, 34, 22, club.OnPrimary)
+	round(card, 14)
+	Art.emblem(card, id, club, 48, 6, 88)
+	label(card, club.Name, 4, 96, 176, 30, 19, club.OnPrimary, true)
 	card.Activated:Connect(function()
 		showRoles(id)
 	end)
@@ -348,6 +350,8 @@ NoticeEvent.OnClientEvent:Connect(function(data: any)
 	if data.Kind == "song" then
 		playSong(data)
 		return
+	elseif data.Kind == "mosaic" then
+		return
 	elseif data.Kind == "songStop" then
 		songRun += 1
 		return
@@ -422,7 +426,7 @@ local admin = make("Frame", {
 	Name = "Admin",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.5),
-	Size = UDim2.fromOffset(700, 440),
+	Size = UDim2.fromOffset(700, 460),
 	BackgroundColor3 = PANEL,
 	BorderSizePixel = 0,
 	Visible = false,
@@ -430,15 +434,18 @@ local admin = make("Frame", {
 }, hud)
 round(admin, 16)
 fit(admin, 760, 500)
-label(admin, "לוח אדמין", 200, 12, 300, 40, 28, TEXT, true)
+local adminTitle = label(admin, "לוח אדמין", 200, 12, 300, 40, 28, TEXT, true)
 local closeAdmin = button(admin, "X", 16, 12, 44, 40, BUTTON)
 label(admin, "1. למי?", 460, 62, 220, 28, 20, MUTED)
 label(admin, "2. מה לתת?", 20, 62, 420, 28, 20, MUTED)
 
+local function isAdmin(): boolean
+	return player:GetAttribute("IsAdmin") == true
+end
 local target: string | number = "all"
 local list = make("ScrollingFrame", {
 	Position = UDim2.fromOffset(460, 96),
-	Size = UDim2.fromOffset(220, 326),
+	Size = UDim2.fromOffset(220, 346),
 	BackgroundColor3 = INK,
 	BorderSizePixel = 0,
 	ScrollBarThickness = 6,
@@ -457,12 +464,21 @@ local function refreshTargets()
 		b:Destroy()
 	end
 	table.clear(targetButtons)
-	local rows: { { Key: any, Text: string } } = { { Key = "all", Text = "כולם" } }
+	local rows: { { Key: any, Text: string } } = {}
+	local own = player:GetAttribute("Club")
+	if isAdmin() then
+		table.insert(rows, { Key = "all", Text = "כולם" })
+	end
+	-- איש ארגון רואה רק את הקבוצה שלו
 	for _, id in Config.ClubOrder do
-		table.insert(rows, { Key = id, Text = Config.Clubs[id].Name })
+		if isAdmin() or id == own then
+			table.insert(rows, { Key = id, Text = Config.Clubs[id].Name })
+		end
 	end
 	for _, p in Players:GetPlayers() do
-		table.insert(rows, { Key = p.UserId, Text = p.DisplayName })
+		if isAdmin() or p:GetAttribute("Club") == own then
+			table.insert(rows, { Key = p.UserId, Text = p.DisplayName })
+		end
 	end
 	local found = false
 	for i, row in rows do
@@ -475,7 +491,7 @@ local function refreshTargets()
 		end)
 	end
 	if not found then
-		target = "all"
+		target = rows[1] and rows[1].Key or "all"
 	end
 	paint()
 end
@@ -484,62 +500,89 @@ Players.PlayerRemoving:Connect(function()
 	task.defer(refreshTargets)
 end)
 
+local FIRE = Color3.fromRGB(214, 84, 28)
+local COLLECT = Color3.fromRGB(96, 40, 48)
+local function send(action: string, item: any?)
+	return function()
+		AdminEvent:FireServer(action, target, item)
+	end
+end
 for i, item in Config.Items do
 	local col, row = (i - 1) % 2, (i - 1) // 2
-	local b = button(admin, item.Label, 236 - col * 216, 96 + row * 60, 204, 52, BUTTON, nil, 22)
-	b.Activated:Connect(function()
-		AdminEvent:FireServer("give", target, item.Id)
-	end)
+	button(admin, item.Label, 236 - col * 216, 96 + row * 50, 204, 44, BUTTON).Activated:Connect(send("give", item.Id))
 end
-local tifoButton = button(admin, "תפאורה: הרם / הורד", 236, 284, 204, 58, ACCENT, nil, 18)
-tifoButton.Activated:Connect(function()
-	AdminEvent:FireServer("tifo", target)
-end)
-local songsButton = button(admin, "שירים", 20, 284, 204, 58, ACCENT, nil, 21)
+button(admin, "הכול ביחד: בגדים, דגלים, אבוקה ושלט", 20, 246, 420, 44, Color3.fromRGB(30, 132, 84), nil, 18).Activated:Connect(send("give", "All"))
+button(admin, "תפאורה: הרם / הורד", 236, 298, 204, 44, ACCENT, nil, 17).Activated:Connect(send("tifo"))
+button(admin, "פסיפס ביציע", 20, 298, 204, 44, ACCENT).Activated:Connect(send("mosaic"))
+local songsButton = button(admin, "שירים", 236, 348, 204, 44, ACCENT)
+local matchButton = button(admin, "משחק", 20, 348, 204, 44, ACCENT)
+button(admin, "הדלק אבוקות", 236, 398, 204, 44, FIRE).Activated:Connect(send("light"))
+button(admin, "אסוף ציוד", 20, 398, 204, 44, COLLECT).Activated:Connect(send("clear"))
+
+-- לוח של כל 14 הקבוצות, לשירים ולמשחק
+local function clubGrid(parent: Instance, y: number, pick: (string) -> ()): { [string]: TextButton }
+	local tabs: { [string]: TextButton } = {}
+	for i, id in Config.ClubOrder do
+		local club = Config.Clubs[id]
+		local col, row = (i - 1) % 7, (i - 1) // 7
+		local tab = button(parent, club.Short, 20 + (6 - col) * 95, y + row * 46, 90, 40, club.Primary, club.OnPrimary, 15)
+		tabs[id] = tab
+		tab.Activated:Connect(function()
+			pick(id)
+		end)
+	end
+	return tabs
+end
+local function page(name: string, title: string): Frame
+	local f = box(admin, 0, 0, 700, 460, PANEL)
+	f.Name = name
+	f.ZIndex = 5
+	f.Visible = false
+	f.Active = true
+	round(f, 16)
+	label(f, title, 200, 12, 300, 40, 28, TEXT, true)
+	button(f, "חזרה", 16, 12, 90, 40, BUTTON, nil, 18).Activated:Connect(function()
+		f.Visible = false
+	end)
+	return f
+end
 
 -- עמוד השירים נפתח מעל כל הלוח
-local songPage = box(admin, 0, 0, 700, 440, PANEL)
-songPage.Name = "Songs"
-songPage.ZIndex = 5
-songPage.Visible = false
-songPage.Active = true
-round(songPage, 16)
-label(songPage, "שירים", 200, 12, 300, 40, 28, TEXT, true)
-local songBack = button(songPage, "חזרה", 16, 12, 90, 40, BUTTON, nil, 18)
+local songPage = page("Songs", "שירים")
 local songClub: string = Config.ClubOrder[1]
 local songButtons: { TextButton } = {}
 local clubTabs: { [string]: TextButton } = {}
+local known = label(songPage, "", 20, 226, 660, 40, 17, MUTED)
 local function showSongs(clubId: string)
 	songClub = clubId
 	for id, tab in clubTabs do
 		tab.BackgroundTransparency = if id == clubId then 0 else 0.65
 		tab.TextColor3 = if id == clubId then Config.Clubs[id].OnPrimary else TEXT
 	end
+	local real = Config.Clubs[clubId].Known
+	known.Text = if real then "שיר מוכר של הקהל: " .. real .. " (צריך להעלות לרובלוקס)" else ""
 	for _, b in songButtons do
 		b:Destroy()
 	end
 	table.clear(songButtons)
-	for i, song in Config.Songs[clubId] do
+	for i, song in Config.Clubs[clubId].Songs do
 		local col, row = (i - 1) % 2, (i - 1) // 2
-		local b = button(songPage, song.Name, 356 - col * 336, 142 + row * 64, 324, 56, BUTTON, nil, 22)
+		local b = button(songPage, song.Name, 356 - col * 336, 162 + row * 64, 324, 56, BUTTON, nil, 22)
 		table.insert(songButtons, b)
 		b.Activated:Connect(function()
 			AdminEvent:FireServer("song", clubId, i)
 		end)
 	end
 end
-for i, id in Config.ClubOrder do
-	local club = Config.Clubs[id]
-	local tab = button(songPage, club.Name, 20 + (3 - i) * 224, 72, 212, 50, club.Primary, club.OnPrimary, 20)
-	clubTabs[id] = tab
-	tab.Activated:Connect(function()
+clubTabs = clubGrid(songPage, 62, function(id)
+	if isAdmin() or id == player:GetAttribute("Club") then
 		showSongs(id)
-	end)
-end
-label(songPage, "שיר אחר לפי מספר (Sound ID) מרובלוקס:", 20, 278, 660, 26, 18, MUTED)
+	end
+end)
+local idLabel = label(songPage, "שיר אחר לפי מספר (Sound ID) מרובלוקס:", 20, 284, 660, 26, 18, MUTED)
 local idBox = make("TextBox", {
 	Name = "SoundId",
-	Position = UDim2.fromOffset(236, 310),
+	Position = UDim2.fromOffset(236, 316),
 	Size = UDim2.fromOffset(444, 48),
 	BackgroundColor3 = INK,
 	BorderSizePixel = 0,
@@ -552,29 +595,64 @@ local idBox = make("TextBox", {
 	Font = Enum.Font.GothamMedium,
 }, songPage)
 round(idBox, 10)
-button(songPage, "נגן מספר", 20, 310, 204, 48, ACCENT).Activated:Connect(function()
+local idPlay = button(songPage, "נגן מספר", 20, 316, 204, 48, ACCENT)
+idPlay.Activated:Connect(function()
 	AdminEvent:FireServer("songId", songClub, tonumber((string.gsub(idBox.Text, "%D", ""))))
 end)
-button(songPage, "עצור שיר", 20, 372, 660, 48, Color3.fromRGB(150, 44, 52)).Activated:Connect(function()
-	AdminEvent:FireServer("stopSong")
+button(songPage, "עצור שיר", 20, 392, 660, 48, Color3.fromRGB(150, 44, 52)).Activated:Connect(function()
+	AdminEvent:FireServer("stopSong", songClub)
 end)
 songsButton.Activated:Connect(function()
-	showSongs(if Config.Clubs[target] then target :: string else songClub)
+	local own = player:GetAttribute("Club") :: string?
+	showSongs(if Config.Clubs[target] then target :: string elseif not isAdmin() and own then own else songClub)
+	idLabel.Visible = isAdmin()
+	idBox.Visible = isAdmin()
+	idPlay.Visible = isAdmin()
 	songPage.Visible = true
 end)
-songBack.Activated:Connect(function()
-	songPage.Visible = false
+
+-- עמוד המשחק: לחיצה ראשונה מארחת, שנייה אורחת
+local matchPage = page("Match", "משחק")
+label(matchPage, "בוחרים מארחת ואז אורחת", 20, 62, 660, 28, 20, MUTED)
+local pair: { string } = {}
+local versus = label(matchPage, "", 20, 210, 660, 60, 32, TEXT, true)
+local matchTabs: { [string]: TextButton } = {}
+local function paintMatch()
+	for id, tab in matchTabs do
+		tab.BackgroundTransparency = if #pair == 0 or table.find(pair, id) then 0 else 0.65
+		tab.TextColor3 = if #pair == 0 or table.find(pair, id) then Config.Clubs[id].OnPrimary else TEXT
+	end
+	local home = if pair[1] then Config.Clubs[pair[1]].Name else "?"
+	local away = if pair[2] then Config.Clubs[pair[2]].Name else "?"
+	versus.Text = home .. " נגד " .. away
+end
+matchTabs = clubGrid(matchPage, 100, function(id)
+	if #pair == 2 then
+		pair = {}
+	end
+	if pair[1] ~= id then
+		table.insert(pair, id)
+	end
+	paintMatch()
+end)
+label(matchPage, "המארחת תוקפת את השער המזרחי (מול באר שבע ובית\"ר)", 20, 274, 660, 28, 18, MUTED)
+button(matchPage, "התחל משחק", 356, 326, 324, 60, Color3.fromRGB(30, 132, 84), nil, 24).Activated:Connect(function()
+	AdminEvent:FireServer("match", pair[1], pair[2])
+	admin.Visible = false
+end)
+button(matchPage, "סיים משחק", 20, 326, 324, 60, COLLECT, nil, 24).Activated:Connect(function()
+	AdminEvent:FireServer("endMatch")
+end)
+matchButton.Activated:Connect(function()
+	paintMatch()
+	matchPage.Visible = true
 end)
 
-local lightButton = button(admin, "הדלק אבוקות", 236, 352, 204, 60, Color3.fromRGB(214, 84, 28), nil, 21)
-lightButton.Activated:Connect(function()
-	AdminEvent:FireServer("light", target)
-end)
-local clearButton = button(admin, "אסוף ציוד", 20, 352, 204, 60, Color3.fromRGB(96, 40, 48), nil, 21)
-clearButton.Activated:Connect(function()
-	AdminEvent:FireServer("clear", target)
-end)
 adminButton.Activated:Connect(function()
+	songPage.Visible = false
+	matchPage.Visible = false
+	matchButton.Visible = isAdmin()
+	adminTitle.Text = if isAdmin() then "לוח אדמין" else "לוח ארגון"
 	refreshTargets()
 	admin.Visible = not admin.Visible
 end)
@@ -588,7 +666,12 @@ local function updateDoor(door: Instance)
 	(door :: BasePart).CanCollide = not (player:GetAttribute("Role") == "Org" and player:GetAttribute("Club") == door:GetAttribute("Club"))
 end
 local function refresh()
-	adminButton.Visible = player:GetAttribute("IsAdmin") == true
+	local org = player:GetAttribute("Role") == "Org"
+	adminButton.Visible = isAdmin() or org
+	adminButton.Text = if isAdmin() then "אדמין" else "ארגון"
+	if not adminButton.Visible then
+		admin.Visible = false
+	end
 	micPanel.Visible = player:GetAttribute("MicOn") == true
 	for _, door in CollectionService:GetTagged("OrganizerDoor") do
 		updateDoor(door)

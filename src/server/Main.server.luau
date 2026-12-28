@@ -20,12 +20,14 @@ local NoticeEvent = Remotes:WaitForChild("Notice") :: RemoteEvent
 type Items = { [string]: boolean }
 local gifts: { [Player]: Items } = {} -- מה שהמנהל נתן; חוזר גם אחרי ריספאון
 local busy: { [Player]: boolean } = {}
+local lastAction: { [Player]: number } = {}
 local lastChant: { [Player]: number } = {}
 local micWires: { [Player]: { Instance } } = {}
 
 local TOOL_ORDER = { "Mic", "Flag", "BigFlag", "Flare", "Sign" }
 local ORG_ITEMS: Items = { Mic = true, Flag = true, BigFlag = true, Clothes = true }
 
+local ALL_ITEMS = { "Clothes", "Flag", "BigFlag", "Flare", "Sign" } -- "הכול ביחד"
 local validItem: Items = {}
 for _, item in Config.Items do
 	validItem[item.Id] = true
@@ -231,6 +233,7 @@ Players.PlayerRemoving:Connect(function(player)
 	gifts[player] = nil
 	busy[player] = nil
 	lastChant[player] = nil
+	lastAction[player] = nil
 end)
 
 -------------------------------------------------------------------- קריאות מהמיקרופון
@@ -299,16 +302,19 @@ local songSound = Instance.new("Sound")
 songSound.Name = "ClubSong"
 songSound.Volume = 0.8
 songSound.Parent = SoundService
+local songClub: string? = nil
 
 local function stopSong()
 	songSound:Stop()
+	songClub = nil
 	NoticeEvent:FireAllClients({ Kind = "songStop" })
 end
-local function playSong(player: Player, clubId: unknown, song: any)
+local function playSong(clubId: unknown, song: any)
 	if type(clubId) ~= "string" or not Config.Clubs[clubId] or not song then
 		return
 	end
 	stopSong()
+	songClub = clubId
 	if song.SoundId ~= 0 then
 		songSound.SoundId = "rbxassetid://" .. string.format("%d", song.SoundId)
 		songSound:Play()
@@ -322,7 +328,69 @@ local function playSong(player: Player, clubId: unknown, song: any)
 	})
 end
 
--------------------------------------------------------------------- אדמין
+-------------------------------------------------------------------- משחק: תוצאה ושעון
+-- המארחת תוקפת את השער המזרחי, האורחת את המערבי
+local match: { Home: string, Away: string, HomeScore: number, AwayScore: number, Ends: number }? = nil
+local resetBall: () -> ()
+
+local function board(fields: { [string]: string })
+	for _, l in CollectionService:GetTagged("BoardLabel") do
+		local value = fields[l:GetAttribute("Field") :: string]
+		if value then
+			(l :: TextLabel).Text = value
+		end
+	end
+end
+local function showScore()
+	if match then
+		board({
+			Home = Config.Clubs[match.Home].Name,
+			Away = Config.Clubs[match.Away].Name,
+			HomeScore = tostring(match.HomeScore),
+			AwayScore = tostring(match.AwayScore),
+		})
+	end
+end
+local function endMatch()
+	local m = match
+	if not m then
+		return
+	end
+	match = nil
+	board({ Title = "סיום", Clock = "" })
+	local home, away = Config.Clubs[m.Home].Name, Config.Clubs[m.Away].Name
+	if m.HomeScore == m.AwayScore then
+		notice("all", "שריקת סיום! תיקו " .. m.HomeScore .. ":" .. m.AwayScore)
+	else
+		local homeWon = m.HomeScore > m.AwayScore
+		notice(
+			"all",
+			(if homeWon then home else away) .. " מנצחת! " .. math.max(m.HomeScore, m.AwayScore) .. ":" .. math.min(m.HomeScore, m.AwayScore),
+			if homeWon then m.Home else m.Away
+		)
+	end
+end
+local function startMatch(home: string, away: string)
+	local m = { Home = home, Away = away, HomeScore = 0, AwayScore = 0, Ends = os.clock() + Config.MatchMinutes * 60 }
+	match = m
+	resetBall()
+	board({ Title = "ליגת העל" })
+	showScore()
+	notice("all", "יוצאים לדרך! " .. Config.Clubs[home].Name .. " נגד " .. Config.Clubs[away].Name)
+	task.spawn(function()
+		while match == m do
+			local left = math.ceil(m.Ends - os.clock())
+			if left <= 0 then
+				endMatch()
+				return
+			end
+			board({ Clock = string.format("%d:%02d", left // 60, left % 60) })
+			task.wait(0.5)
+		end
+	end)
+end
+
+-------------------------------------------------------------------- אדמין וארגון
 local function targets(key: unknown): { Player }
 	local list: { Player } = {}
 	for _, p in Players:GetPlayers() do
@@ -333,20 +401,45 @@ local function targets(key: unknown): { Player }
 	return list
 end
 
+local ORG_ACTIONS: { [any]: boolean } = { give = true, light = true, clear = true, tifo = true, mosaic = true, song = true, stopSong = true }
+
 AdminEvent.OnServerEvent:Connect(function(player: Player, action: unknown, target: unknown, item: unknown)
-	if not player:GetAttribute("IsAdmin") then
-		return
+	local isAdmin = player:GetAttribute("IsAdmin") == true
+	if not isAdmin then
+		-- איש ארגון מנהל רק את הקבוצה שלו
+		local own = player:GetAttribute("Club")
+		if player:GetAttribute("Role") ~= "Org" or not ORG_ACTIONS[action] then
+			return
+		end
+		if type(target) == "number" then
+			local p = Players:GetPlayerByUserId(target)
+			if not p or p:GetAttribute("Club") ~= own then
+				return
+			end
+		elseif target ~= own then
+			return
+		end
+		local now = os.clock()
+		if now - (lastAction[player] or -100) < 0.4 then
+			return
+		end
+		lastAction[player] = now
+		-- לא קוטעים שיר של קבוצה אחרת
+		if (action == "song" or action == "stopSong") and songClub and songClub ~= own then
+			notice(player, "קבוצה אחרת שרה עכשיו")
+			return
+		end
 	end
 	if action == "tifo" then
 		toggleTifo(target)
 		return
 	elseif action == "song" then
-		local songs = if type(target) == "string" then Config.Songs[target] else nil
-		playSong(player, target, if songs and type(item) == "number" then songs[item] else nil)
+		local club = if type(target) == "string" then Config.Clubs[target] else nil
+		playSong(target, if club and type(item) == "number" then club.Songs[item] else nil)
 		return
 	elseif action == "songId" then
 		if type(item) == "number" and item >= 1 and item < 2 ^ 53 and item % 1 == 0 then
-			playSong(player, target, { Name = "שיר היציע", SoundId = item, Lines = {} })
+			playSong(target, { Name = "שיר היציע", SoundId = item, Lines = {} })
 		else
 			notice(player, "צריך לכתוב מספר שיר של רובלוקס")
 		end
@@ -354,18 +447,34 @@ AdminEvent.OnServerEvent:Connect(function(player: Player, action: unknown, targe
 	elseif action == "stopSong" then
 		stopSong()
 		return
+	elseif action == "mosaic" then
+		NoticeEvent:FireAllClients({ Kind = "mosaic", Club = if Config.Clubs[target] then target else nil })
+		return
+	elseif action == "match" then
+		if type(target) == "string" and type(item) == "string" and Config.Clubs[target] and Config.Clubs[item] and target ~= item then
+			startMatch(target, item)
+		else
+			notice(player, "צריך לבחור שתי קבוצות שונות")
+		end
+		return
+	elseif action == "endMatch" then
+		endMatch()
+		return
 	end
 	local list = targets(target)
 	if #list == 0 then
 		notice(player, "אין שחקנים שמתאימים לבחירה")
 		return
 	end
-	if action == "give" and type(item) == "string" and validItem[item] then
+	if action == "give" and type(item) == "string" and (validItem[item] or item == "All") then
+		local items = if item == "All" then ALL_ITEMS else { item }
 		for _, p in list do
-			gifts[p][item] = true
-			giveItem(p, item)
+			for _, id in items do
+				gifts[p][id] = true
+				giveItem(p, id)
+			end
 			if p ~= player then
-				notice(p, "קיבלת ציוד חדש מההנהלה!", p:GetAttribute("Club") :: string)
+				notice(p, "קיבלת ציוד חדש!", p:GetAttribute("Club") :: string)
 			end
 		end
 		notice(player, "הציוד חולק ל-" .. #list .. " שחקנים")
@@ -423,7 +532,6 @@ local ball = stadium:WaitForChild("Ball") :: Part
 local home = ball.CFrame
 local lastKicker: Player? = nil
 local lastKick = 0
-local scores: { [string]: number } = {}
 local zones: { BasePart } = {}
 for _, d in stadium:GetDescendants() do
 	if d.Name == "GoalZone" then
@@ -431,7 +539,7 @@ for _, d in stadium:GetDescendants() do
 	end
 end
 
-local function resetBall()
+function resetBall()
 	ball.AssemblyLinearVelocity = Vector3.zero
 	ball.AssemblyAngularVelocity = Vector3.zero
 	ball.CFrame = home
@@ -455,15 +563,15 @@ ball.Touched:Connect(function(hit)
 	ball.AssemblyLinearVelocity = away.Unit * speed + Vector3.new(0, 16, 0)
 end)
 
-local function insideGoal(): boolean
+local function insideGoal(): BasePart?
 	for _, zone in zones do
 		local p = zone.CFrame:PointToObjectSpace(ball.Position)
 		local s = zone.Size / 2
 		if math.abs(p.X) < s.X and math.abs(p.Y) < s.Y and math.abs(p.Z) < s.Z then
-			return true
+			return zone
 		end
 	end
-	return false
+	return nil
 end
 
 task.spawn(function()
@@ -473,16 +581,23 @@ task.spawn(function()
 	while true do
 		task.wait(0.1)
 		local p = ball.Position
-		if insideGoal() then
+		local zone = insideGoal()
+		if zone then
+			local who = if lastKicker then lastKicker.DisplayName else nil
 			local clubId = lastKicker and lastKicker:GetAttribute("Club") :: string?
-			if clubId and lastKicker then
-				scores[clubId] = (scores[clubId] or 0) + 1
-				for _, l in CollectionService:GetTagged("ScoreLabel") do
-					if l:GetAttribute("Club") == clubId then
-						(l :: TextLabel).Text = tostring(scores[clubId])
-					end
+			if match then
+				-- במשחק הגול נספר לפי השער, ולכן יש גם גול עצמי
+				if zone.Position.X > 0 then
+					match.HomeScore += 1
+					clubId = match.Home
+				else
+					match.AwayScore += 1
+					clubId = match.Away
 				end
-				notice("all", "גוווול! " .. lastKicker.DisplayName .. " כובש ל" .. Config.Clubs[clubId].Name, clubId)
+				showScore()
+			end
+			if clubId then
+				notice("all", "גוווול ל" .. Config.Clubs[clubId].Name .. "!" .. (if who then " " .. who else ""), clubId)
 			end
 			task.wait(3)
 			resetBall()

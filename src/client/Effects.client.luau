@@ -22,7 +22,9 @@ local function wave(tool: Instance, t: number)
 	end
 end
 
+local frame = 0
 RunService.RenderStepped:Connect(function()
+	frame += 1
 	local t = os.clock()
 	local camera = workspace.CurrentCamera
 	if not camera then
@@ -30,8 +32,61 @@ RunService.RenderStepped:Connect(function()
 	end
 	for _, tool in CollectionService:GetTagged("WavingFlag") do
 		local handle = tool:FindFirstChild("Handle") :: BasePart?
-		if handle and tool:IsDescendantOf(workspace) and (handle.Position - camera.CFrame.Position).Magnitude < MAX_DISTANCE then
-			wave(tool, t)
+		if handle and tool:IsDescendantOf(workspace) then
+			-- דגלים רחוקים מתעדכנים לאט יותר כדי לא להעמיס על טלפונים
+			local distance = (handle.Position - camera.CFrame.Position).Magnitude
+			if distance < 90 or (distance < MAX_DISTANCE and frame % 4 == 0) then
+				wave(tool, t)
+			end
+		end
+	end
+end)
+
+-------------------------------------------------------------------- פסיפס
+-- המושבים של הקבוצה מתחלפים בין צבעי הקבוצה בגל שעובר ביציע
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage:WaitForChild("Config")) :: any
+local NoticeEvent = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Notice") :: RemoteEvent
+local original: { [BasePart]: Color3 } = {}
+local runs: { [string]: number } = {}
+
+local function mosaic(clubId: string)
+	local club = Config.Clubs[clubId]
+	local run = (runs[clubId] or 0) + 1
+	runs[clubId] = run
+	local seats: { BasePart } = {}
+	for _, folder in CollectionService:GetTagged("ClubSeats") do
+		if folder:GetAttribute("Club") == clubId then
+			for _, seat in folder:GetChildren() do
+				local part = seat :: BasePart
+				original[part] = original[part] or part.Color
+				table.insert(seats, part)
+			end
+		end
+	end
+	local start = os.clock()
+	while os.clock() - start < Config.MosaicSeconds and runs[clubId] == run do
+		local t = os.clock() - start
+		for _, seat in seats do
+			local p = seat.Position
+			local value = math.sin((p.X + p.Z) * 0.14 + p.Y * 0.2 - t * 5)
+			seat.Color = if value > 0 then club.Primary else club.Secondary
+		end
+		task.wait(0.12)
+	end
+	if runs[clubId] == run then
+		for _, seat in seats do
+			seat.Color = original[seat]
+		end
+	end
+end
+
+NoticeEvent.OnClientEvent:Connect(function(data: any)
+	if data.Kind == "mosaic" then
+		for _, id in Config.ClubOrder do
+			if data.Club == nil or data.Club == id then
+				task.spawn(mosaic, id)
+			end
 		end
 	end
 end)

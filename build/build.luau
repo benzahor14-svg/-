@@ -8,6 +8,11 @@ local Instance, Enum, Color3, BrickColor = roblox.Instance, roblox.Enum, roblox.
 local function read(p) return fs.readFile("src/" .. p) end
 local Config = luau.load(luau.compile(read("shared/Config.luau")), { environment = { Color3 = Color3 }, injectGlobals = true })()
 
+local Art = luau.load(luau.compile(read("shared/Art.luau")), {
+	environment = { Color3 = Color3, UDim2 = roblox.UDim2, UDim = roblox.UDim, Enum = Enum, Instance = Instance, Font = roblox.Font },
+	injectGlobals = true,
+})()
+
 local game = Instance.new("DataModel")
 local function svc(n) return game:GetService(n) end
 local function set(inst, props)
@@ -23,7 +28,7 @@ end
 
 local workspace = svc("Workspace")
 set(workspace, { StreamingEnabled = false, FallenPartsDestroyHeight = -200 })
-buildMap(Config, workspace)
+buildMap(Config, Art, workspace)
 
 set(svc("Players"), { CharacterAutoLoads = false, RespawnTime = 3 })
 set(svc("VoiceChatService"), { EnableDefaultVoice = true, UseAudioApi = Enum.AudioApiRollout.Enabled })
@@ -43,6 +48,7 @@ add("ColorCorrectionEffect", "Color", lighting, { Saturation = 0.12, Contrast = 
 
 local rs = svc("ReplicatedStorage")
 add("ModuleScript", "Config", rs, { Source = read("shared/Config.luau") })
+add("ModuleScript", "Art", rs, { Source = read("shared/Art.luau") })
 local remotes = add("Folder", "Remotes", rs)
 for _, n in { "Choose", "Chant", "Admin", "Notice" } do add("RemoteEvent", n, remotes) end
 
@@ -54,8 +60,12 @@ local sps = add("StarterPlayerScripts", "StarterPlayerScripts", svc("StarterPlay
 add("LocalScript", "Main", sps, { Source = read("client/Main.client.luau") })
 add("LocalScript", "Effects", sps, { Source = read("client/Effects.client.luau") })
 
+local usedColors = {}
 for _, id in Config.ClubOrder do
 	local c = Config.Clubs[id]
+	local color = BrickColor.new(c.TeamColor)
+	assert(color.Name == c.TeamColor and not usedColors[color.Name], "TeamColor: " .. id)
+	usedColors[color.Name] = true
 	add("Team", c.Name, svc("Teams"), { AutoAssignable = false, TeamColor = BrickColor.new(c.TeamColor) })
 end
 

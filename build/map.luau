@@ -21,15 +21,30 @@ local UP_END = UP_START + UP_ROWS * UP_D
 local rgb = Color3.fromRGB
 local WHITE, CONCRETE, DARK = rgb(240, 242, 245), rgb(150, 154, 160), rgb(45, 50, 58)
 
--- לכל צד: כיוון החוצה, חצי אורך ישר, מרחק, הקבוצה, מעברים
+-- צדדים ישרים. הגושים של הקבוצות מחלקים כל צד לחלקים שווים
 local SIDES = {
-	{ out = V3(-1, 0, 0), half = HZ - R0, dist = HX, club = "Haifa", aisles = { -60, -24, 24, 60 }, ramps = { -60, 60 } },
-	{ out = V3(1, 0, 0), half = HZ - R0, dist = HX, club = "BeerSheva", aisles = { -60, -24, 24, 60 }, ramps = { -60, 60 } },
-	{ out = V3(0, 0, 1), half = HX - R0, dist = HZ, club = "Beitar", aisles = { -110, -40, 40, 110 }, ramps = { -110, 110 } },
-	{ out = V3(0, 0, -1), half = HX - R0, dist = HZ, aisles = { -110, -40, 40, 110 }, ramps = { -110, 110 } },
+	{ name = "West", out = V3(-1, 0, 0), half = HZ - R0, dist = HX },
+	{ name = "East", out = V3(1, 0, 0), half = HZ - R0, dist = HX },
+	{ name = "North", out = V3(0, 0, 1), half = HX - R0, dist = HZ },
+	{ name = "South", out = V3(0, 0, -1), half = HX - R0, dist = HZ },
 }
 
-return function(Config, workspace)
+return function(Config, Art, workspace)
+	local SECTIONS = {}
+	for _, s in SIDES do
+		local ids = Config.Sections[s.name]
+		local w = s.half * 2 / #ids
+		for i, id in ids do
+			local c = -s.half + w * (i - 0.5)
+			local wide = w > 80
+			table.insert(SECTIONS, {
+				side = s, id = id, club = Config.Clubs[id], c = c, w = w,
+				p = wide and 18 or 11, -- חצי רוחב של עמדת הארגון
+				ramp = c + w / 2 - 8,
+				aisles = wide and { c - 22, c + 22 } or { c - 15, c + 15 },
+			})
+		end
+	end
 	local root = Instance.new("Folder")
 	root.Name = "Stadium"
 	root.Parent = workspace
@@ -219,25 +234,24 @@ return function(Config, workspace)
 	local seats = folder("Seats")
 	ring(stands, 0.3, LOW_START, FLOOR, 1.5, CONCRETE, { mat = "Concrete", name = "Walkway" })
 	cornerSlabs(stands, 0, 1, FLOOR + 3, FLOOR + 3, WHITE, { name = "FrontWall" })
-	for _, s in SIDES do
-		-- קיר קדמי עם פתחים לרמפות ולעמדת הארגון
-		local gaps = {}
-		for _, u in s.ramps do table.insert(gaps, { u - 5, u + 5 }) end
-		if s.club then table.insert(gaps, { -18, 18 }) end
-		table.sort(gaps, function(a, b) return a[1] < b[1] end)
-		local cursor = -s.half
-		table.insert(gaps, { s.half, s.half })
-		for _, g in gaps do
-			local club = s.club and Config.Clubs[s.club]
-			part(stands, V3(g[1] - cursor, FLOOR + 3, 1), at(s, (g[1] + cursor) / 2, 0.5, (FLOOR + 3) / 2),
-				club and club.Primary or WHITE, { name = "FrontWall" })
-			cursor = g[2]
+	for _, k in SECTIONS do
+		-- קיר קדמי עם פתחים לעמדת הארגון ולרמפה למגרש
+		local s = k.side
+		for _, r in { { k.c - k.w / 2, k.c - k.p }, { k.c + k.p, k.ramp - 5 }, { k.ramp + 5, k.c + k.w / 2 } } do
+			part(stands, V3(r[2] - r[1], FLOOR + 3, 1), at(s, (r[1] + r[2]) / 2, 0.5, (FLOOR + 3) / 2), k.club.Primary, { name = "FrontWall" })
 		end
-		for _, u in s.ramps do
-			part(stands, V3(10, FLOOR, 1), at(s, u, 0.5, FLOOR / 2 - 0.02), CONCRETE, { mat = "Concrete" })
-			-- WedgePart עולה לכיוון ‎+Z המקומי, כלומר החוצה אל היציע
-			part(stands, V3(10, FLOOR, 12), at(s, u, -6, FLOOR / 2), CONCRETE, { class = "WedgePart", mat = "Concrete", name = "PitchRamp" })
-		end
+		part(stands, V3(10, FLOOR, 1), at(s, k.ramp, 0.5, FLOOR / 2 - 0.02), CONCRETE, { mat = "Concrete" })
+		-- WedgePart עולה לכיוון ‎+Z המקומי, כלומר החוצה אל היציע
+		part(stands, V3(10, FLOOR, 12), at(s, k.ramp, -6, FLOOR / 2), CONCRETE, { class = "WedgePart", mat = "Concrete", name = "PitchRamp" })
+	end
+	local seatFolder = {}
+	for _, k in SECTIONS do
+		local f = Instance.new("Folder")
+		f.Name = k.id
+		f:SetAttribute("Club", k.id)
+		f:AddTag("ClubSeats")
+		f.Parent = seats
+		seatFolder[k.id] = f
 	end
 
 	local function tier(rows, start, depth, rise, base, first, individual)
@@ -246,30 +260,29 @@ return function(Config, workspace)
 			local o0 = start + (i - 1) * depth
 			ring(stands, o0, o0 + depth, y, rise + 0.8, i % 2 == 0 and rgb(140, 144, 150) or CONCRETE, { mat = "Concrete", name = "Row" })
 			cornerSlabs(seats, o0 + depth - 1.3, o0 + depth - 0.7, y + 1.9, 1.9, i % 4 < 2 and rgb(205, 211, 219) or rgb(174, 184, 197), { ghost = true, name = "SeatRow" })
-			for _, s in SIDES do
-				local club = s.club and Config.Clubs[s.club]
-				local c1 = club and club.Primary or rgb(205, 211, 219)
-				local c2 = club and club.Secondary or rgb(70, 88, 120)
+			for _, k in SECTIONS do
+				local s, club, home = k.side, k.club, seatFolder[k.id]
+				local c1, c2 = club.Primary, club.Secondary
 				-- קטעי מושבים בין המעברים
-				local edges = { -s.half }
-				for _, a in s.aisles do table.insert(edges, a - 3) table.insert(edges, a + 3) end
-				table.insert(edges, s.half)
+				local edges = { k.c - k.w / 2 + 1 }
+				for _, a in k.aisles do table.insert(edges, a - 3) table.insert(edges, a + 3) end
+				table.insert(edges, k.c + k.w / 2 - 1)
 				for e = 1, #edges, 2 do
 					local u0, u1 = edges[e], edges[e + 1]
 					if individual then
 						local n = math.floor((u1 - u0) / 4)
-						for k = 1, n do
-							local u = u0 + (u1 - u0) * (k - 0.5) / n
-							local col = math.floor((u + 400) / 4)
-							part(seats, V3(3.1, 1.9, 0.6), at(s, u, o0 + depth - 1, y + 0.95),
-								(col + i) % 11 < 2 and c2 or c1, { ghost = true, name = "Seat" })
+						for q = 1, n do
+							local u = u0 + (u1 - u0) * (q - 0.5) / n
+							local col = math.floor((u - k.c + 400) / 4)
+							part(home, V3(3.1, 1.9, 0.6), at(s, u, o0 + depth - 1, y + 0.95),
+								(club.Pattern == "V" and (col + i) % 11 < 2 or club.Pattern == "H" and i % 5 == 0) and c2 or c1, { ghost = true, name = "Seat" })
 						end
 					else
-						part(seats, V3(u1 - u0 - 0.6, 1.9, 0.6), at(s, (u0 + u1) / 2, o0 + depth - 1, y + 0.95),
+						part(home, V3(u1 - u0 - 0.6, 1.9, 0.6), at(s, (u0 + u1) / 2, o0 + depth - 1, y + 0.95),
 							(i == 6 or i == 7) and c2 or c1, { ghost = true, name = "SeatRow" })
 					end
 				end
-				for _, a in s.aisles do -- חצאי מדרגות
+				for _, a in k.aisles do -- חצאי מדרגות
 					if first or i > 1 then
 						part(stands, V3(5, rise / 2, depth / 2), at(s, a, o0 - depth / 4, y - rise * 0.75), rgb(236, 196, 60), { mat = "Concrete", name = "Step" })
 					end
@@ -281,18 +294,14 @@ return function(Config, workspace)
 	ring(stands, LOW_END, UP_START, LOW_TOP, 1.5, CONCRETE, { mat = "Concrete", name = "Concourse" })
 	ring(stands, UP_START - 0.1, UP_START + 0.8, UP_BASE - 0.05, UP_BASE - LOW_TOP, rgb(38, 52, 74), { name = "BoxFront" })
 	tier(UP_ROWS, UP_START, UP_D, UP_H, UP_BASE, false, false)
-	for _, s in SIDES do
-		for _, a in s.aisles do
+	for _, k in SECTIONS do
+		local s = k.side
+		for _, a in k.aisles do
 			part(stands, V3(6, UP_BASE - LOW_TOP, 10), at(s, a, UP_START - 5, (LOW_TOP + UP_BASE) / 2), CONCRETE, { class = "WedgePart", mat = "Concrete", name = "UpperRamp" })
 		end
-		-- שלטי הקבוצה בין הקומות
-		local club = s.club and Config.Clubs[s.club]
-		local bw = s.half > 100 and 66 or 38
-		for _, u in { -(s.half > 100 and 75 or 42) * 1, 0, (s.half > 100 and 75 or 42) } do
-			local w = u == 0 and (s.half > 100 and bw or 38) or (s.half > 100 and 56 or 26)
-			local b = part(stands, V3(w, 7, 0.4), at(s, u, UP_START - 0.3, LOW_TOP + 5.5), club and club.Primary or rgb(24, 60, 120), { ghost = true, name = "Banner" })
-			label(surface(b, "Front"), club and club.Name or "סמי עופר", club and club.OnPrimary or WHITE)
-		end
+		-- שלט שם הקבוצה בין הקומות
+		local b = part(stands, V3(k.w > 80 and 36 or 23, 8, 0.4), at(s, k.c, UP_START - 0.3, LOW_TOP + 5.3), k.club.Primary, { ghost = true, name = "Banner" })
+		label(surface(b, "Front"), k.club.Name, k.club.OnPrimary)
 	end
 
 	---------------------------------------------------------------- קיר חיצוני וגג
@@ -332,47 +341,49 @@ return function(Config, workspace)
 	local rim = profile[#profile]
 	ring(shell, rim[1] - 1, rim[1] + 1, rim[2] - 0.6, 1, rgb(255, 252, 235), { mat = "Neon", name = "LightRim", noshadow = true })
 
-	-- לוח תוצאות מעל היציע הניטרלי
-	for _, s in { SIDES[4] } do
-		local b = part(shell, V3(100, 25, 2), at(s, 0, rim[1], 80), rgb(12, 16, 24), { name = "Scoreboard" })
-		local g = surface(b, "Front")
-		local bg = Instance.new("Frame")
-		bg.Size = UDim2.fromScale(1, 1)
-		bg.BackgroundColor3 = rgb(12, 16, 24)
-		bg.BorderSizePixel = 0
-		bg.Parent = g
-		label(bg, "אצטדיון סמי עופר", WHITE, { Size = UDim2.fromScale(0.9, 0.2), Position = UDim2.fromScale(0.05, 0.05) })
-		for k, id in Config.ClubOrder do
-			local club = Config.Clubs[id]
-			local card = Instance.new("Frame")
-			card.Size = UDim2.fromScale(0.3, 0.62)
-			card.Position = UDim2.fromScale(0.025 + (3 - k) * 0.325, 0.31)
-			card.BackgroundColor3 = club.Primary
-			card.BorderSizePixel = 0
-			card.Parent = bg
-			label(card, club.Name, club.OnPrimary, { Size = UDim2.fromScale(0.9, 0.3), Position = UDim2.fromScale(0.05, 0.05) })
-			local n = label(card, "0", club.OnPrimary, { Name = "Score", Size = UDim2.fromScale(0.9, 0.58), Position = UDim2.fromScale(0.05, 0.38) })
-			n:SetAttribute("Club", id)
-			n:AddTag("ScoreLabel")
+	-- לוחות תוצאה בארבע הפינות. השרת מעדכן לפי Field
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			local c = V3(sx * (HX - R0), 0, sz * (HZ - R0))
+			local dir = V3(sx, 0, sz).Unit
+			local pos = c + dir * (R0 + rim[1] - 4) + V3(0, 80, 0)
+			local b = part(shell, V3(74, 25, 2), CFrame.lookAt(pos, pos - dir), rgb(12, 16, 24), { name = "Scoreboard" })
+			local g = surface(b, "Front")
+			local bg = Instance.new("Frame")
+			bg.Size = UDim2.fromScale(1, 1)
+			bg.BackgroundColor3 = rgb(12, 16, 24)
+			bg.BorderSizePixel = 0
+			bg.Parent = g
+			local function field(name, text, x, y, w, h)
+				local l = label(bg, text, WHITE, { Name = name, Size = UDim2.fromScale(w, h), Position = UDim2.fromScale(x, y) })
+				l:SetAttribute("Field", name)
+				l:AddTag("BoardLabel")
+			end
+			field("Title", "אצטדיון סמי עופר", 0.05, 0.05, 0.9, 0.2)
+			field("Home", "ברוכים הבאים", 0.52, 0.3, 0.44, 0.24)
+			field("Away", "ליגת העל", 0.04, 0.3, 0.44, 0.24)
+			field("HomeScore", "", 0.6, 0.56, 0.28, 0.4)
+			field("AwayScore", "", 0.12, 0.56, 0.28, 0.4)
+			field("Clock", "", 0.4, 0.66, 0.2, 0.2)
 		end
 	end
 
 	---------------------------------------------------------------- עמדות ארגון וכניסות
 	local spawns = folder("Spawns")
 	local areas = folder("OrganizerAreas")
-	for _, s in SIDES do
-		if s.club then
-			local id, club = s.club, Config.Clubs[s.club]
+	for _, k in SECTIONS do
+		do
+			local s, id, club, P, C = k.side, k.id, k.club, k.p, k.c
 			local area = Instance.new("Model")
 			area.Name = id
 			area.Parent = areas
-			part(area, V3(36, FLOOR, 16), at(s, 0, -8, FLOOR / 2), DARK, { name = "Platform" })
-			part(area, V3(36, 0.1, 16), at(s, 0, -8, FLOOR + 0.02), club.Primary, { ghost = true, name = "Carpet" })
-			local front = part(area, V3(36, FLOOR + 3, 0.8), at(s, 0, -16, (FLOOR + 3) / 2), club.Primary, { name = "Front" })
+			part(area, V3(P * 2, FLOOR, 16), at(s, C, -8, FLOOR / 2), DARK, { name = "Platform" })
+			part(area, V3(P * 2, 0.1, 16), at(s, C, -8, FLOOR + 0.02), club.Primary, { ghost = true, name = "Carpet" })
+			local front = part(area, V3(P * 2, FLOOR + 3, 0.8), at(s, C, -16, (FLOOR + 3) / 2), club.Primary, { name = "Front" })
 			label(surface(front, "Front"), "ארגון " .. club.Name, club.OnPrimary)
-			for _, u in { -17.6, 17.6 } do
-				part(area, V3(0.8, FLOOR + 3, 16), at(s, u, -8, (FLOOR + 3) / 2), club.Secondary, { name = "Rail" })
-				local sp = part(area, V3(4, 7, 4), at(s, u > 0 and 14.5 or -14.5, -12.5, FLOOR + 3.5), rgb(24, 24, 28), { name = "Speaker" })
+			for _, u in { -P + 0.4, P - 0.4 } do
+				part(area, V3(0.8, FLOOR + 3, 16), at(s, C + u, -8, (FLOOR + 3) / 2), club.Secondary, { name = "Rail" })
+				local sp = part(area, V3(4, 7, 4), at(s, C + (u > 0 and P - 3 or 3 - P), -12.5, FLOOR + 3.5), rgb(24, 24, 28), { name = "Speaker" })
 				sp:SetAttribute("Club", id)
 				sp:AddTag("ClubSpeaker")
 				for _, y in { -1.6, 1.4 } do
@@ -380,16 +391,16 @@ return function(Config, workspace)
 				end
 			end
 			-- שער כניסה: רק הארגון של הקבוצה עובר (נפתח בצד הלקוח)
-			local door = part(area, V3(35, 4, 0.5), at(s, 0, 0.4, FLOOR + 2), club.Primary, { t = 0.35, mat = "Glass", name = "Door" })
+			local door = part(area, V3(P * 2 - 1, 4, 0.5), at(s, C, 0.4, FLOOR + 2), club.Primary, { t = 0.35, mat = "Glass", name = "Door" })
 			label(surface(door, "Back"), "כניסה לארגון בלבד", club.OnPrimary)
-			local wall = part(area, V3(35, 12, 0.5), at(s, 0, 0.4, FLOOR + 10), WHITE, { t = 1, noshadow = true, name = "DoorTop" })
+			local wall = part(area, V3(P * 2 - 1, 12, 0.5), at(s, C, 0.4, FLOOR + 10), WHITE, { t = 1, noshadow = true, name = "DoorTop" })
 			for _, d in { door, wall } do
 				d:SetAttribute("Club", id)
 				d:AddTag("OrganizerDoor")
 			end
-			local drum = part(area, V3(3, 4, 4), at(s, 8, -9, FLOOR + 1.5) * CFrame.Angles(0, 0, math.pi / 2), club.Secondary, { shape = "Cylinder", name = "Drum" })
+			local drum = part(area, V3(3, 4, 4), at(s, C + P * 0.35, -9, FLOOR + 1.5) * CFrame.Angles(0, 0, math.pi / 2), club.Secondary, { shape = "Cylinder", name = "Drum" })
 			drum:AddTag("Drum")
-			part(area, V3(0.3, 3.7, 3.7), at(s, 8, -9, FLOOR + 3.05) * CFrame.Angles(0, 0, math.pi / 2), rgb(238, 232, 214), { ghost = true, shape = "Cylinder", name = "DrumSkin" })
+			part(area, V3(0.3, 3.7, 3.7), at(s, C + P * 0.35, -9, FLOOR + 3.05) * CFrame.Angles(0, 0, math.pi / 2), rgb(238, 232, 214), { ghost = true, shape = "Cylinder", name = "DrumSkin" })
 			local click = Instance.new("ClickDetector")
 			click.MaxActivationDistance = 14
 			click.Parent = drum
@@ -402,7 +413,7 @@ return function(Config, workspace)
 
 			-- שלט מעל האזור
 			local function spawnAt(role, u, off, y, faceCrowd)
-				local cf = at(s, u, off, y)
+				local cf = at(s, C + u, off, y)
 				if faceCrowd then cf = cf * CFrame.Angles(0, math.pi, 0) end
 				local sp = part(spawns, V3(5, 0.2, 5), cf, club.Primary, { class = "SpawnLocation", t = 1, noshadow = true, name = id .. role })
 				sp.CanCollide = false
@@ -412,105 +423,51 @@ return function(Config, workspace)
 				sp:SetAttribute("Role", role)
 				sp:AddTag("ClubSpawn")
 			end
-			for _, u in { -6, 0, 6 } do spawnAt("Org", u, -5, FLOOR + 0.1, true) end
-			for _, u in { -48, -36, -24, 24, 36, 48 } do spawnAt("Fan", u, 5, FLOOR + 0.1, false) end
+			for _, u in { -4, 3 } do spawnAt("Org", u, -5, FLOOR + 0.1, true) end
+			for _, u in { -P - 10, -P - 4, P + 4, P + 9 } do spawnAt("Fan", u, 5, FLOOR + 0.1, false) end
 		end
 	end
 
 	---------------------------------------------------------------- תפאורה ושלטים
-	local function frame(parent, x, y, w, h, color, radius, rotation)
-		local f = Instance.new("Frame")
-		f.Position = UDim2.fromOffset(x, y)
-		f.Size = UDim2.fromOffset(w, h)
-		f.BackgroundColor3 = color
-		f.BorderSizePixel = 0
-		f.Rotation = rotation or 0
-		if radius then
-			local c = Instance.new("UICorner")
-			c.CornerRadius = UDim.new(radius, 0)
-			c.Parent = f
-		end
-		f.Parent = parent
-		return f
-	end
-	-- ציורים מקוריים: ים וכרמל לחיפה, שמש ודיונות לבאר שבע, חומות לירושלים
-	local ART = {
-		Haifa = function(bg, W, H, c)
-			frame(bg, W * 0.62, H * 0.42, W * 0.6, H * 1.4, rgb(0, 84, 44), 0.5)
-			frame(bg, W * 0.4, H * 0.58, W * 0.45, H * 1.1, rgb(0, 100, 52), 0.5)
-			for row = 0, 2 do
-				for i = -1, 13 do
-					frame(bg, i * W / 13 + row * W / 26, H * (0.76 + row * 0.08), W / 12, W / 12, row % 2 == 0 and c.Secondary or c.Primary, 0.5)
-				end
-			end
-		end,
-		BeerSheva = function(bg, W, H, c)
-			for i = 0, 11 do
-				frame(bg, W / 2 - W * 0.7, H * 0.74, W * 1.4, H * 0.07, rgb(232, 70, 60), nil, i * 15)
-			end
-			frame(bg, W / 2 - H * 0.42, H * 0.32, H * 0.84, H * 0.84, c.Secondary, 0.5)
-			frame(bg, -W * 0.15, H * 0.76, W * 0.75, H * 1.2, rgb(120, 8, 16), 0.5)
-			frame(bg, W * 0.42, H * 0.82, W * 0.75, H * 1.2, rgb(150, 12, 22), 0.5)
-		end,
-		Beitar = function(bg, W, H, c)
-			frame(bg, 0, H * 0.78, W, H * 0.22, c.Secondary)
-			for i = 0, 20 do
-				frame(bg, i * W / 20.5, H * 0.71, W / 34, H * 0.08, c.Secondary)
-			end
-			for _, x in { 0.05, 0.85 } do
-				frame(bg, W * x, H * 0.4, W * 0.1, H * 0.6, c.Secondary)
-				for k = 0, 2 do frame(bg, W * (x + k * 0.04), H * 0.33, W * 0.02, H * 0.08, c.Secondary) end
-				frame(bg, W * (x + 0.035), H * 0.52, W * 0.03, H * 0.2, c.Primary, 0.4)
-			end
-		end,
-	}
 	local decor = folder("Decor")
-	for _, s in SIDES do
-		if s.club then
-			local id, club, text = s.club, Config.Clubs[s.club], Config.Decor[s.club]
-			local long = s.half > 100
-			-- תפאורת ענק זקופה מול היציע העליון
-			local lo, hi = at(s, 0, UP_START + 2, UP_BASE + 2.5).Position, at(s, 0, UP_START + 20, 89).Position
-			local up = (hi - lo).Unit
-			local right = at(s, 0, 0, 0).RightVector
-			local width = long and 220 or 134
-			local tifo = part(decor, V3(width, (hi - lo).Magnitude, 0.4), CFrame.fromMatrix((lo + hi) / 2, right, up, right:Cross(up)), club.Primary, { ghost = true, mat = "Fabric", name = "Tifo" })
-			tifo:SetAttribute("Club", id)
-			tifo:AddTag("Tifo")
-			local g = Instance.new("SurfaceGui")
-			g.Face = Enum.NormalId.Front
-			g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-			g.LightInfluence = 0.2
-			local W, H = width * 8, math.floor(tifo.Size.Y * 8)
-			g.CanvasSize = Vector2.new(W, H)
-			g.Parent = tifo
-			local bg = frame(g, 0, 0, W, H, club.Primary)
-			bg.ClipsDescendants = true
-			ART[id](bg, W, H, club)
-			frame(bg, 0, H * 0.06, W, H * 0.44, club.Secondary)
-			label(bg, text.Tifo, club.Primary, { Size = UDim2.fromOffset(W * 0.9, H * 0.38), Position = UDim2.fromOffset(W * 0.05, H * 0.09) })
+	for _, k in SECTIONS do
+		local s, id, club, C = k.side, k.id, k.club, k.c
+		local wide = k.w > 80
+		-- תפאורת ענק זקופה מול היציע העליון
+		local lo, hi = at(s, C, UP_START + 2, UP_BASE + 2.5).Position, at(s, C, UP_START + 20, 89).Position
+		local up = (hi - lo).Unit
+		local right = at(s, 0, 0, 0).RightVector
+		local width = wide and 66 or 42
+		local tifo = part(decor, V3(width, (hi - lo).Magnitude, 0.4), CFrame.fromMatrix((lo + hi) / 2, right, up, right:Cross(up)), club.Primary, { ghost = true, mat = "Fabric", name = "Tifo" })
+		tifo:SetAttribute("Club", id)
+		tifo:AddTag("Tifo")
+		local g = Instance.new("SurfaceGui")
+		g.Face = Enum.NormalId.Front
+		g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		g.LightInfluence = 0.2
+		local W, H = width * 10, math.floor(tifo.Size.Y * 10)
+		g.CanvasSize = Vector2.new(W, H)
+		g.Parent = tifo
+		Art.tifo(g, id, club, W, H)
 
-			-- יריעות אנכיות משני צדי התפאורה
-			for _, u in { -(width / 2 + 11), width / 2 + 11 } do
-				local drop = part(decor, V3(14, 40, 0.4), at(s, u, UP_START - 5, 70), club.Secondary, { ghost = true, mat = "Fabric", name = "Drop" })
-				for _, x in { -5, 5 } do
-					part(decor, V3(2, 40, 0.5), drop.CFrame * CFrame.new(x, 0, -0.02), club.Primary, { ghost = true, mat = "Fabric", name = "DropStripe" })
-				end
-				local word = part(decor, V3(14, 9, 0.7), drop.CFrame * CFrame.new(0, 8, -0.05), club.Primary, { ghost = true, name = "DropSign" })
-				label(surface(word, "Front"), club.Short, club.OnPrimary)
+		-- יריעות אנכיות משני צדי התפאורה
+		for _, d in { -1, 1 } do
+			local drop = part(decor, V3(6, 40, 0.4), at(s, C + d * (width / 2 + 4.6), UP_START - 5, 70), club.Secondary, { ghost = true, mat = "Fabric", name = "Drop" })
+			part(decor, V3(2, 40, 0.5), drop.CFrame * CFrame.new(0, 0, -0.02), club.Primary, { ghost = true, mat = "Fabric", name = "DropStripe" })
+		end
+		-- שלטים גדולים על הקיר הקדמי
+		for i, r in { { C - k.w / 2 + 1, C - k.p - 1 }, { C + k.p + 1, k.ramp - 6 } } do
+			local w = r[2] - r[1]
+			if w > 10 then
+				local sign = part(decor, V3(w, 7.4, 0.3), at(s, (r[1] + r[2]) / 2, -0.15, 4.7), club.Secondary, { ghost = true, name = "BigSign" })
+				label(surface(sign, "Front"), club.Signs[i], club.Primary)
 			end
-			-- שלטים גדולים על הקיר הקדמי, משני צדי הארגון
-			for k, dir in { -1, 1 } do
-				local w = long and 80 or 34
-				local sign = part(decor, V3(w, 7.4, 0.3), at(s, dir * (long and 62 or 36.5), -0.15, 4.7), club.Secondary, { ghost = true, name = "BigSign" })
-				label(surface(sign, "Front"), text.Signs[k], club.Primary)
-			end
-			-- נקודות לדגלי ענק קבועים שמתנופפים
-			for _, u in long and { -75, -20, 20, 75 } or { -42, -12, 12, 42 } do
-				local p = part(decor, V3(1, 1, 1), at(s, u, LOW_END + 1, LOW_TOP + 1), WHITE, { t = 1, ghost = true, name = "FlagPoint" })
-				p:SetAttribute("Club", id)
-				p:AddTag("FlagPoint")
-			end
+		end
+		-- נקודות לדגלי ענק קבועים
+		for _, u in { -k.w / 2 + 7, k.w / 2 - 7 } do
+			local p = part(decor, V3(1, 1, 1), at(s, C + u, LOW_END + 1, LOW_TOP + 1), WHITE, { t = 1, ghost = true, name = "FlagPoint" })
+			p:SetAttribute("Club", id)
+			p:AddTag("FlagPoint")
 		end
 	end
 

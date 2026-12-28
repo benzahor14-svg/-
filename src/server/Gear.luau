@@ -161,7 +161,7 @@ end
 -- שלט גדול שמחזיקים מעל הראש, עם כיתוב אקראי של הקבוצה
 local function sign(clubId: string): Tool
 	local club = Config.Clubs[clubId]
-	local phrases = Config.Decor[clubId].Signs
+	local phrases = club.Signs
 	local t, handle = tool("Sign", "שלט")
 	local stick = piece(t, "Pole", Vector3.new(0.2, 5, 0.2), Color3.fromRGB(150, 110, 70), Enum.Material.Wood)
 	weld(handle, stick, CFrame.new(0, 1.8, 0))
@@ -208,9 +208,9 @@ end
 function Gear.makeTool(item: string, clubId: string): Tool
 	local club = Config.Clubs[clubId]
 	if item == "Flag" then
-		return flag(club, "Flag", "דגל", 8, 5, 3.2, 5, 1)
+		return flag(club, "Flag", "דגל", 8, 5, 3.2, 5, if club.Pattern == "H" then 3 else 1)
 	elseif item == "BigFlag" then
-		return flag(club, "BigFlag", "דגל ענק", 16, 13, 8, 8, 3)
+		return flag(club, "BigFlag", "דגל ענק", 16, 13, 8, 7, if club.Pattern == "H" then 3 else 1)
 	elseif item == "Flare" then
 		return flare(club)
 	elseif item == "Sign" then
