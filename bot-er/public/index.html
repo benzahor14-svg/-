@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>בוט ער: בוט דיסקורד שעונה 24/7</title>
+<meta name="description" content="מדביקים טוקן, בוחרים יכולות, והבוט עונה בשרת שלכם בכל שעה.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Karantina:wght@700&family=Assistant:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <section class="setup" aria-labelledby="title">
+    <h1 id="title">הבוט שלכם ער גם כשאתם ישנים</h1>
+    <p class="lead">מדביקים טוקן של בוט דיסקורד, בוחרים מה הוא יודע לעשות, והוא עונה לפקודות בשרת בכל שעה.</p>
+
+    <form id="form" novalidate>
+      <label class="field-label" for="token">הטוקן של הבוט</label>
+      <div class="token">
+        <input id="token" type="password" dir="ltr" autocomplete="off" spellcheck="false" aria-describedby="token-note error" required>
+        <button type="submit" id="power" class="primary">הדלקת הבוט</button>
+      </div>
+      <p id="token-note" class="note">הטוקן נשמר מוצפן, רק כדי להשאיר את הבוט מחובר, ונמחק כשמכבים אותו.</p>
+      <details>
+        <summary>איפה מוצאים טוקן?</summary>
+        <ol>
+          <li>נכנסים ל־<a href="https://discord.com/developers/applications" target="_blank" rel="noopener">Discord Developer Portal</a> ולוחצים New Application.</li>
+          <li>בתפריט הצד פותחים את Bot ולוחצים Reset Token.</li>
+          <li>מעתיקים את הטוקן ומדביקים אותו כאן.</li>
+        </ol>
+      </details>
+    </form>
+
+    <p id="error" class="error" role="alert" hidden></p>
+
+    <label id="replace-row" class="replace" hidden>
+      <input type="checkbox" id="replace">
+      <span id="replace-text"></span>
+    </label>
+
+    <section id="bot" class="bot" aria-live="polite" hidden>
+      <img id="bot-avatar" alt="" width="56" height="56">
+      <div>
+        <h2 id="bot-name"></h2>
+        <p id="bot-state"></p>
+        <p id="dot" class="note" hidden></p>
+      </div>
+      <a id="invite" class="secondary" target="_blank" rel="noopener" hidden>הוספה לשרת</a>
+    </section>
+
+    <fieldset id="skills">
+      <legend>מה הבוט יודע לעשות</legend>
+    </fieldset>
+
+    <div class="actions">
+      <button type="button" id="save" class="secondary" hidden>שמירת היכולות</button>
+    </div>
+    <p class="note">הבוט רץ בענן, אז אפשר לכבות את המחשב.</p>
+  </section>
+
+  <aside class="night" aria-label="כך זה ייראה בשרת">
+    <p class="clock" id="clock" aria-hidden="true"></p>
+    <div class="chat" id="chat"></div>
+  </aside>
+</main>
+<script src="/app.js" type="module"></script>
+</body>
+</html>
