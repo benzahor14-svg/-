@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { tmpdir } from 'node:os';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import test from 'node:test';
 import { Collection } from 'discord.js';
 
-process.env.DATA_FILE = `${tmpdir()}/store-${process.pid}.json`;
 const { answer, isCloseRequest, isHarmful } = await import('../src/helper.js');
-const { forget, learn } = await import('../src/store.js');
+const { addWarning, forget, getLearned, getWarnings, learn } = await import('../src/store.js');
+const { handleRequest } = await import('../src/http.js');
 const { buildGame } = await import('../src/builder/game.js');
 const { buildSite } = await import('../src/builder/site.js');
 const { COMMANDS } = await import('../src/commands.js');
@@ -19,9 +19,8 @@ test('העוזר מבין ניסוחים שונים ולא ממציא', () => {
   assert.match(answer('איך מוסיפים מוזיקה למשחק?'), /SoundId/);
   assert.match(answer('איך שומרים נתונים'), /DataStore/);
   assert.equal(answer('מתי יורד גשם בירושלים מחר'), null);
-  learn('מתי יש אירוע', 'ביום שישי');
-  assert.equal(answer('מתי יש אירוע?'), 'ביום שישי');
-  assert.ok(forget('מתי יש אירוע'));
+  const learned = [{ question: 'מתי יש אירוע', answer: 'ביום שישי' }];
+  assert.equal(answer('מתי יש אירוע?', learned), 'ביום שישי');
   assert.equal(answer('מתי יש אירוע?'), null);
 });
 
@@ -65,10 +64,11 @@ test('הפקודות והתוכן בגבולות של דיסקורד', () => {
 
 function buttonPress({ customId, roles = [], channel, userId = '111111111111111111' }) {
   const sent = [];
-  const channels = new Collection([['1', { id: '1', name: '🛒・מכירות', toString: () => '#מכירות' }]]);
+  const channels = new Collection([['1', { id: '1', name: '🛒・מכירות', toString: () => '#מכירות' }],
+    ['3', { id: '3', name: '🤖 אזור הקונים', type: 4 }]]);
   const guild = {
     id: 'g', members: { me: { id: 'bot' } }, roles: { cache: new Collection() },
-    channels: { cache: channels, create: async (o) => { const c = { ...o, id: '2', send: async (m) => sent.push(m) }; channels.set('2', c); return c; } },
+    channels: { cache: channels, fetch: async (id) => channels.get(id), create: async (o) => { const c = { ...o, id: '2', send: async (m) => sent.push(m) }; channels.set('2', c); return c; } },
   };
   return {
     customId, guild, channel, sent, replies: [], user: { id: userId, username: 'dani', toString: () => `<@${userId}>` },
@@ -81,7 +81,7 @@ test('בלי הרול אי אפשר לפתוח טיקט בנייה, ועם הר�
   const no = buttonPress({ customId: 'open:game' });
   await handleTicketButton(no);
   assert.match(no.replies[0], /צריך את הרול/);
-  assert.equal(no.guild.channels.cache.size, 1);
+  assert.equal(no.guild.channels.cache.size, 2);
 
   const yes = buttonPress({ customId: 'open:game', roles: ['🛒 קנו'] });
   await handleTicketButton(yes);
@@ -107,4 +107,38 @@ test('רשימה בטיקט מחזירה קובץ, ושאלה מחזירה תש�
   assert.match((await send('site', 'שם: בדיקה\nעלינו: שלום')).files[0].name, /\.html$/);
   assert.match(await send('game', 'איך פותחים את הקובץ?'), /rbxlx/);
   assert.match(await send('site', 'אתר פישינג לרובלוקס'), /לא בונה/);
+});
+
+test('הנתונים נשמרים ונקראים מהחדר הנסתר', async () => {
+  const messages = new Collection();
+  let next = 1;
+  const room = {
+    name: '🗄️・נתוני-בוט',
+    messages: { fetch: async () => new Collection([...messages].reverse()) },
+    send: async ({ content }) => {
+      const id = String(next++);
+      messages.set(id, { id, content, author: { id: 'bot' }, createdTimestamp: next, delete: async () => messages.delete(id) });
+    },
+  };
+  const guild = { client: { user: { id: 'bot' } }, channels: { cache: new Collection([['1', room]]) } };
+  await learn(guild, 'ש', 'א');
+  await learn(guild, 'ש', 'ב');
+  assert.deepEqual((await getLearned(guild)).map((x) => x.answer), ['ב']);
+  assert.equal(await addWarning(guild, '7', { reason: 'ספאם', by: 'x' }), 1);
+  assert.equal(await addWarning(guild, '7', { reason: 'ספאם', by: 'x' }), 2);
+  assert.equal((await getWarnings(guild, '8')).length, 0);
+  assert.ok(await forget(guild, 'ש'));
+  assert.ok(!await forget(guild, 'ש'));
+});
+
+test('רק בקשות חתומות מדיסקורד מתקבלות', async () => {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const options = { publicKey: publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex'), token: 'x', background: () => {} };
+  const body = JSON.stringify({ type: 1 });
+  const signature = sign(null, Buffer.from(`5${body}`), privateKey).toString('hex');
+  const send = (headers) => handleRequest(new Request('https://x', { method: 'POST', body, headers }), options);
+  const good = await send({ 'x-signature-ed25519': signature, 'x-signature-timestamp': '5' });
+  assert.deepEqual(await good.json(), { type: 1 });
+  assert.equal((await send({ 'x-signature-ed25519': signature, 'x-signature-timestamp': '6' })).status, 401);
+  assert.equal((await send({})).status, 401);
 });

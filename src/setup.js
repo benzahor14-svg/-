@@ -17,7 +17,7 @@ function overwritesFor(access, guild, staffIds, buyerId) {
   const rule = access === 'readonly' ? WRITE : [P.ViewChannel, P.Connect, ...WRITE];
   const overwrites = [
     { id: guild.id, type: OverwriteType.Role, deny: rule },
-    ...staffIds.map((id) => ({ id, type: OverwriteType.Role, allow: rule })),
+    ...(access === 'bot' ? [] : staffIds).map((id) => ({ id, type: OverwriteType.Role, allow: rule })),
     { id: guild.members.me.id, type: OverwriteType.Member, allow: rule },
   ];
   if (access === 'buyers') {
@@ -73,8 +73,11 @@ export async function setupGuild(guild, onProgress = () => {}) {
     const permissionOverwrites = overwritesFor(access, guild, staffIds, buyerId);
     const { id: parent } = await ensureChannel({ name, type: ChannelType.GuildCategory, permissionOverwrites });
     categoryIds.push(parent);
-    for (const [channelName, topic] of text) {
-      await ensureChannel({ name: channelName, topic, type: ChannelType.GuildText, parent, permissionOverwrites });
+    for (const [channelName, topic, own] of text) {
+      await ensureChannel({
+        name: channelName, topic, type: ChannelType.GuildText, parent,
+        permissionOverwrites: own ? overwritesFor(own, guild, staffIds, buyerId) : permissionOverwrites,
+      });
     }
     for (const [channelName, userLimit = 0] of voice) {
       await ensureChannel({ name: channelName, userLimit, type: ChannelType.GuildVoice, parent, permissionOverwrites });

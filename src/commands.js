@@ -1,7 +1,9 @@
 import {
   EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits as P, SlashCommandBuilder,
 } from 'discord.js';
-import { addWarning, clearWarnings, forget, getWarnings, learn } from './store.js';
+import { answer } from './helper.js';
+import { addWarning, clearWarnings, forget, getLearned, getWarnings, learn } from './store.js';
+import { closeTicket } from './tickets.js';
 
 const COLOR = 0x3498db;
 const privately = (content) => ({ content, flags: MessageFlags.Ephemeral });
@@ -43,25 +45,32 @@ async function setLock(interaction, locked) {
   return interaction.reply(locked ? '🔒 החדר ננעל.' : '🔓 החדר נפתח.');
 }
 
+export async function askBlocky(guild, question) {
+  const reply = answer(question, await getLearned(guild));
+  return `**${question.replace(/\s+/g, ' ')}**\n${reply ?? 'את זה אני עוד לא יודע 🤔 אפשר לנסח אחרת, או לשאול בחדר ❓・שאלות-ועזרה.'}`;
+}
+
 export const COMMANDS = [
   // ---- צוות ----
   command('אזהרה', 'נותן אזהרה לחבר', async (i) => {
     const member = await punishable(i);
     if (!member) return;
-    const count = addWarning(i.guildId, member.id, { reason: why(i), by: i.user.tag, at: Date.now() });
-    await i.reply({ content: `⚠️ ${member} קיבל/ה אזהרה מספר ${count}. סיבה: ${why(i)}`, allowedMentions: { users: [member.id] } });
+    await i.deferReply();
+    const count = await addWarning(i.guild, member.id, { reason: why(i), by: i.user.tag });
+    await i.editReply({ content: `⚠️ ${member} קיבל/ה אזהרה מספר ${count}. סיבה: ${why(i)}`, allowedMentions: { users: [member.id] } });
   }, { permission: P.ModerateMembers, options: (b) => b.addUserOption(target).addStringOption(reason) }),
 
   command('אזהרות', 'מציג או מנקה אזהרות של חבר', async (i) => {
     const user = i.options.getUser('חבר');
+    await i.deferReply({ flags: MessageFlags.Ephemeral });
     if (i.options.getBoolean('ניקוי')) {
-      clearWarnings(i.guildId, user.id);
-      return i.reply(privately(`🧹 האזהרות של ${user} נמחקו.`));
+      await clearWarnings(i.guild, user.id);
+      return i.editReply(`🧹 האזהרות של ${user} נמחקו.`);
     }
-    const list = getWarnings(i.guildId, user.id);
-    return i.reply(privately(list.length
+    const list = await getWarnings(i.guild, user.id);
+    return i.editReply(list.length
       ? `⚠️ ל-${user} יש ${list.length} אזהרות. האחרונות:\n${list.slice(-5).map((w) => `• <t:${Math.floor(w.at / 1000)}:d> ${w.reason} (${w.by})`).join('\n')}`.slice(0, 2000)
-      : `✅ ל-${user} אין אזהרות.`));
+      : `✅ ל-${user} אין אזהרות.`);
   }, { permission: P.ModerateMembers, options: (b) => b.addUserOption(target)
     .addBooleanOption((o) => o.setName('ניקוי').setDescription('למחוק את כל האזהרות')) }),
 
@@ -128,15 +137,17 @@ export const COMMANDS = [
 
   command('למד', 'מלמד את בלוקי תשובה חדשה', async (i) => {
     const question = i.options.getString('שאלה');
-    learn(question, i.options.getString('תשובה'));
-    await i.reply(privately(`🧠 למדתי לענות על: ${question}`));
+    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    await learn(i.guild, question, i.options.getString('תשובה'));
+    await i.editReply(`🧠 למדתי לענות על: ${question}`);
   }, { permission: P.ManageChannels, options: (b) => b
     .addStringOption((o) => o.setName('שאלה').setDescription('מה שואלים').setMaxLength(200).setRequired(true))
-    .addStringOption((o) => o.setName('תשובה').setDescription('מה לענות').setMaxLength(1500).setRequired(true)) }),
+    .addStringOption((o) => o.setName('תשובה').setDescription('מה לענות').setMaxLength(800).setRequired(true)) }),
 
   command('שכח', 'מוחק תשובה שבלוקי למד', async (i) => {
     const question = i.options.getString('שאלה');
-    await i.reply(privately(forget(question) ? '🗑️ נמחק.' : '❌ לא מצאתי שאלה כזאת. צריך לכתוב אותה בדיוק כמו שנלמדה.'));
+    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    await i.editReply(await forget(i.guild, question) ? '🗑️ נמחק.' : '❌ לא מצאתי שאלה כזאת. צריך לכתוב אותה בדיוק כמו שנלמדה.');
   }, { permission: P.ManageChannels, options: (b) => b
     .addStringOption((o) => o.setName('שאלה').setDescription('השאלה המדויקת').setRequired(true)) }),
 
@@ -149,9 +160,15 @@ export const COMMANDS = [
     if (list(true)) help.addFields({ name: 'לצוות', value: list(true).slice(0, 1024) });
     await i.reply({ embeds: [help], flags: MessageFlags.Ephemeral });
   }),
-  command('פינג', 'בודק שהבוט עובד', (i) => i.reply(`🏓 פונג! ${Math.max(0, i.client.ws.ping)}ms`)),
+  command('שאלה', 'שואלים את בלוקי שאלה', async (i) => {
+    const question = i.options.getString('שאלה');
+    await i.deferReply();
+    await i.editReply(await askBlocky(i.guild, question));
+  }, { options: (b) => b.addStringOption((o) => o.setName('שאלה').setDescription('מה רוצים לדעת').setMaxLength(300).setRequired(true)) }),
+  command('סגור', 'סוגר את הטיקט שנמצאים בו', (i) => closeTicket(i)),
+  command('פינג', 'בודק שהבוט עובד', (i) => i.reply('🏓 פונג! אני עובד.')),
   command('שרת', 'מידע על השרת', (i) => i.reply({ embeds: [embed(i.guild.name).setThumbnail(i.guild.iconURL()).addFields(
-    { name: 'חברים', value: String(i.guild.memberCount), inline: true },
+    { name: 'חברים', value: String(i.guild.memberCount ?? i.guild.approximateMemberCount), inline: true },
     { name: 'חדרים', value: String(i.guild.channels.cache.size), inline: true },
     { name: 'רולים', value: String(i.guild.roles.cache.size), inline: true },
     { name: 'נוצר', value: `<t:${Math.floor(i.guild.createdTimestamp / 1000)}:D>`, inline: true },

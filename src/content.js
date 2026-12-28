@@ -1,7 +1,7 @@
 // ההודעות הקבועות שנשלחות פעם אחת לחדרי המידע.
 import { AttachmentBuilder, EmbedBuilder } from 'discord.js';
 import { fileURLToPath } from 'node:url';
-import { buyerPanel, shopPanel } from './tickets.js';
+import { buyerPanel, helperPanel, shopPanel } from './tickets.js';
 import { ROOMS } from './template.js';
 
 export const BOT_DESCRIPTION = 'היי, אני בלוקי 👋 הבוט של רובלוקס ישראל 🇮🇱\n'
@@ -41,10 +41,11 @@ export const POSTS = {
     + '**איך משלמים:** קשקש או PayBox Young, רק דרך טיקט קנייה.\n⚠️ מתחת לגיל 18? צריך אישור מהורה.', 0xffb300)],
     components: [shopPanel()] }],
   [ROOMS.buyers]: [{ embeds: [embed('🤖 בונים פרויקט',
-    'בוחרים מה לבנות ונפתח לכם טיקט פרטי.\n\n1. שולחים בטיקט רשימה של מה שרוצים.\n2. הבוט שולח קובץ להורדה.\n3. כותבים "סגור את הטיקט", והוא נסגר לבד.', 0xffb300)],
+    'בוחרים מה לבנות ונפתח לכם טיקט פרטי.\n\n1. בטיקט לוחצים על 📝 וכותבים רשימה של מה שרוצים.\n2. הבוט שולח קובץ להורדה.\n3. לוחצים 🔒 או כותבים `/סגור`, והטיקט נסגר לבד.', 0xffb300)],
     components: [buyerPanel()] }],
   [ROOMS.helper]: [{ embeds: [embed('🤖 שואלים את בלוקי',
-    'כותבים כאן שאלה ואני עונה. למשל:\n• איך מוסיפים מוזיקה למשחק?\n• איך שומרים נתונים?\n• איך קונים?\n\nאני עונה לפי משפטים שלימדו אותי, אז לפעמים לא אדע. הצוות יכול ללמד אותי עוד.')] }],
+    'לוחצים על הכפתור או כותבים `/שאלה`, ואני עונה. למשל:\n• איך מוסיפים מוזיקה למשחק?\n• איך שומרים נתונים?\n• איך קונים?\n\nאני עונה לפי משפטים שלימדו אותי, אז לפעמים לא אדע. הצוות יכול ללמד אותי עוד.')],
+    components: [helperPanel()] }],
   '📚・מדריכים': [{ embeds: [
     embed('📚 צעדים ראשונים ב-Roblox Studio',
       '1. מורידים את Studio מ-https://create.roblox.com ופותחים Baseplate.\n2. מפעילים בתפריט Window את Explorer, Properties ו-Output.\n'
@@ -66,14 +67,18 @@ export const POSTS = {
     files: [luaFile('music')] }],
 };
 
-/** שולח רק לחדרים שהבוט עוד לא כתב בהם. */
+/** שולח את ההודעות הקבועות, או מעדכן אותן אם כבר נשלחו. */
 export async function publishContent(guild, onProgress = () => {}) {
   for (const [name, posts] of Object.entries(POSTS)) {
     const channel = guild.channels.cache.find((c) => c.name === name);
     if (!channel) throw new Error(`החדר ${name} לא נמצא`);
-    const messages = await channel.messages.fetch({ limit: 50 });
-    if (messages.some((m) => m.author.id === guild.client.user.id)) continue;
-    for (const post of posts) await channel.send(post);
+    const messages = await channel.messages.fetch({ after: '0', limit: 50 });
+    const mine = [...messages.filter((m) => m.author.id === guild.client.user.id && !m.interactionMetadata && !m.reference).values()]
+      .sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+    for (const [index, post] of posts.entries()) {
+      if (mine[index]) await mine[index].edit({ ...post, attachments: [] });
+      else await channel.send(post);
+    }
     onProgress(`✉️ ${name}`);
   }
 }

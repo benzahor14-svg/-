@@ -12,7 +12,8 @@
     "setup": "node scripts/setup-server.js"
   },
   "dependencies": {
-    "discord.js": "^14.29.0",
+    "@vercel/functions": "^4.0.8",
+    "discord.js": "14.29.0",
     "undici": "^6.29.2"
   }
 }

@@ -1,6 +1,6 @@
 import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder,
-  MessageFlags, OverwriteType, PermissionFlagsBits as P,
+  MessageFlags, ModalBuilder, OverwriteType, PermissionFlagsBits as P, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
 import { buildGame, recognizesGame } from './builder/game.js';
 import { buildSite, recognizesSite } from './builder/site.js';
@@ -11,10 +11,18 @@ const COLOR = 0xffb300;
 const button = (id, label, style = ButtonStyle.Primary) =>
   new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
 const row = (...buttons) => new ActionRowBuilder().addComponents(buttons);
+const listButton = () => button('ticket:list', '📝 שליחת רשימה', ButtonStyle.Success);
 const closeButton = () => button('ticket:close', '🔒 סגירת הטיקט', ButtonStyle.Secondary);
 
 export const shopPanel = () => row(button('open:buy', '🛒 פתיחת טיקט קנייה', ButtonStyle.Success));
 export const buyerPanel = () => row(button('open:game', '🎮 בניית משחק'), button('open:site', '🌐 בניית אתר'));
+
+export const helperPanel = () => row(button('ask:open', '💬 שואלים את בלוקי'));
+
+export const modal = (id, title, label, options = {}) => new ModalBuilder().setCustomId(id).setTitle(title)
+  .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('text').setLabel(label)
+    .setStyle(options.style ?? TextInputStyle.Paragraph).setMaxLength(options.max ?? 2000)
+    .setPlaceholder(options.placeholder ?? '').setRequired(true)));
 
 const KINDS = {
   buy: { prefix: 'קנייה', category: SHOP_CATEGORY },
@@ -28,12 +36,12 @@ const INTRO = {
     + '2. מחכים שמנהל ישלח כאן את פרטי התשלום. לא משלמים למי שפונה בפרטי.\n'
     + '3. אחרי התשלום שולחים כאן צילום אישור, ומנהל מאשר.\n\n'
     + 'מתחת לגיל 18? צריך אישור מהורה לפני שמשלמים. לא שולחים כאן סיסמאות או מספרי כרטיס.',
-  game: 'שלחו **הודעה אחת** עם רשימה של מה שאתם רוצים, ואני אשלח קובץ להורדה. לדוגמה:\n'
+  game: 'לוחצים על **📝 שליחת רשימה**, כותבים מה רוצים, ואני שולח קובץ להורדה. לדוגמה:\n'
     + '```\nשם: אובי הקשת\nאובי 20 שלבים\nקפיצה כפולה\nחנות\nשמירה\nכחול\n```\n'
     + '**סוגי משחקים:** אובי, טייקון, סימולטור, הישרדות, איסוף מטבעות\n'
     + '**תוספות:** קפיצה כפולה, ריצה, חנות, חיית מחמד, מתנה יומית, שמירה, יום ולילה, מוזיקה, טרמפולינות, מטבעות\n\n'
     + 'פותחים את הקובץ ב-Roblox Studio דרך File ← Open from File.',
-  site: 'שלחו **הודעה אחת** עם רשימה, ואני אשלח אתר להורדה. לדוגמה:\n'
+  site: 'לוחצים על **📝 שליחת רשימה**, כותבים מה רוצים, ואני שולח אתר להורדה. לדוגמה:\n'
     + '```\nשם: מספרת רון\nסוג: עסק\nצבע: ירוק\nעלינו: מספרה שכונתית\nמחירים: תספורת - 60, צבע - 150\nטלפון: 050-0000000\n```\n'
     + '**סוגים:** עסק, חנות, גיימינג, תיק עבודות, אירוע\n'
     + 'כל שורה בצורה `כותרת: תוכן` הופכת לחלק באתר, ופסיקים יוצרים כרטיסים. לא כותבים פרטים אישיים שלא רוצים לפרסם.',
@@ -60,7 +68,14 @@ async function open(interaction, kind) {
     return interaction.reply(privately(`✅ כבר יש לך את הרול. בונים פרויקט ב-${room ?? ROOMS.buyers}.`));
   }
   const topic = `ticket:${kind}:${user.id}`;
-  const existing = guild.channels.cache.find((c) => c.topic === topic);
+  const parent = guild.channels.cache.find((c) => c.type === ChannelType.GuildCategory && c.name === category);
+  if (!parent) return interaction.reply(privately('⏳ יש עומס כרגע. אפשר לנסות שוב בעוד דקה.'));
+  // הרשימה השמורה יכולה להיות ישנה, לכן בודקים שהטיקט באמת עוד קיים.
+  const known = guild.channels.cache.find((c) => c.topic === topic);
+  const existing = known && await guild.channels.fetch(known.id, { force: true }).catch((error) => {
+    if (error.code !== 10003) throw error;
+    guild.channels.cache.delete(known.id);
+  });
   if (existing) return interaction.reply(privately(`כבר יש לך טיקט פתוח: ${existing}`));
   if (busy.has(topic)) return interaction.reply(privately('⏳ הטיקט כבר נפתח.'));
 
@@ -72,7 +87,7 @@ async function open(interaction, kind) {
       .map(({ name }) => guild.roles.cache.find((r) => r.name === name)).filter(Boolean);
     const channel = await guild.channels.create({
       name: `${prefix}-${user.username}`, topic, type: ChannelType.GuildText,
-      parent: guild.channels.cache.find((c) => c.type === ChannelType.GuildCategory && c.name === category),
+      parent,
       permissionOverwrites: [
         { id: guild.id, type: OverwriteType.Role, deny: [P.ViewChannel] },
         { id: user.id, type: OverwriteType.Member, allow },
@@ -85,7 +100,7 @@ async function open(interaction, kind) {
       content: [user, ...managers].join(' '),
       allowedMentions: { users: [user.id], roles: managers.map((r) => r.id) },
       embeds: [new EmbedBuilder().setColor(COLOR).setTitle(`🎫 ${prefix}`).setDescription(INTRO[kind])],
-      components: [kind === 'buy' ? row(button('ticket:approve', '✅ אישור תשלום (מנהלים)', ButtonStyle.Success), closeButton()) : row(closeButton())],
+      components: [kind === 'buy' ? row(button('ticket:approve', '✅ אישור תשלום (מנהלים)', ButtonStyle.Success), closeButton()) : row(listButton(), closeButton())],
     });
     await interaction.editReply(`✅ הטיקט נפתח: ${channel}`);
   } finally {
@@ -117,24 +132,73 @@ async function close(channel, say) {
   if (closing.has(channel.id)) return;
   closing.add(channel.id);
   await say('🔒 הטיקט נסגר ויימחק בעוד 10 שניות. אם יש קובץ, זה הזמן להוריד אותו.');
-  setTimeout(() => {
-    channel.delete('הטיקט נסגר').catch(console.error).finally(() => closing.delete(channel.id));
-  }, 10_000);
+  // ממתינים כאן, כדי שב-Vercel הפונקציה לא תיעצר לפני המחיקה.
+  await new Promise((resolve) => { setTimeout(resolve, 10_000); });
+  await channel.delete('הטיקט נסגר').catch((error) => {
+    if (error.code !== 10003) throw error; // כבר נמחק
+  }).finally(() => closing.delete(channel.id));
+}
+
+export async function closeTicket(interaction) {
+  const ticket = parseTopic(interaction.channel);
+  if (!ticket) return interaction.reply(privately('❌ זה לא טיקט.'));
+  if (interaction.user.id !== ticket[2] && !isStaff(interaction.member)) {
+    return interaction.reply(privately('❌ רק מי שפתח את הטיקט או הצוות יכולים לסגור.'));
+  }
+  if (closing.has(interaction.channel.id)) return interaction.reply(privately('הטיקט כבר נסגר.'));
+  return close(interaction.channel, (text) => interaction.reply(text));
+}
+
+const PLACEHOLDER = {
+  game: 'שם: אובי הקשת\nאובי 20 שלבים\nקפיצה כפולה\nחנות',
+  site: 'שם: מספרת רון\nסוג: עסק\nצבע: ירוק\nמחירים: תספורת - 60, צבע - 150',
+};
+
+async function openListForm(interaction) {
+  const ticket = parseTopic(interaction.channel);
+  if (!ticket || ticket[1] === 'buy') return interaction.reply(privately('❌ זה לא טיקט בנייה.'));
+  if (interaction.user.id !== ticket[2]) return interaction.reply(privately('❌ רק מי שפתח את הטיקט יכול לשלוח רשימה.'));
+  return interaction.showModal(modal('ticket:list', KINDS[ticket[1]].prefix === 'משחק' ? 'בניית משחק' : 'בניית אתר',
+    'מה לבנות? כל דבר בשורה חדשה', { placeholder: PLACEHOLDER[ticket[1]] }));
+}
+
+/** הטופס של הרשימה נשלח. */
+export async function handleListForm(interaction) {
+  const ticket = parseTopic(interaction.channel);
+  if (!ticket || ticket[1] === 'buy' || interaction.user.id !== ticket[2]) {
+    return interaction.reply(privately('❌ זה לא טיקט בנייה שלך.'));
+  }
+  await interaction.deferReply();
+  return interaction.editReply(projectReply(ticket[1], interaction.fields.getTextInputValue('text'), interaction.id));
 }
 
 export async function handleTicketButton(interaction) {
   const [action, value] = interaction.customId.split(':');
   if (action === 'open' && Object.hasOwn(KINDS, value)) return open(interaction, value);
   if (interaction.customId === 'ticket:approve') return approve(interaction);
-  if (interaction.customId === 'ticket:close') {
-    const ticket = parseTopic(interaction.channel);
-    if (!ticket) return interaction.reply(privately('❌ זה לא טיקט.'));
-    if (interaction.user.id !== ticket[2] && !isStaff(interaction.member)) {
-      return interaction.reply(privately('❌ רק מי שפתח את הטיקט או הצוות יכולים לסגור.'));
-    }
-    if (closing.has(interaction.channel.id)) return interaction.reply(privately('הטיקט כבר נסגר.'));
-    return close(interaction.channel, (text) => interaction.reply(text));
+  if (interaction.customId === 'ticket:close') return closeTicket(interaction);
+  if (interaction.customId === 'ticket:list') return openListForm(interaction);
+}
+
+function projectReply(kind, text, id) {
+  if (isHarmful(text)) {
+    return '❌ אני לא בונה דברים שפוגעים באחרים, כמו DDoS, פישינג, וירוסים או "רובקס בחינם". אפשר לשלוח רשימה אחרת.';
   }
+  const looksLikeList = kind === 'game' ? recognizesGame(text) : recognizesSite(text);
+  const question = /\?|^(איך|מה|איפה|למה|כמה|מי)(\s|$)/.test(text) && !text.includes('\n') && !text.includes(':');
+  if (!looksLikeList || question) return answer(text) ?? 'לא הבנתי 🤔 כתבו רשימה כמו בדוגמה למעלה.';
+  const result = kind === 'game' ? buildGame(text) : buildSite(text);
+  return {
+    content: [
+      `✅ **${result.name}** מוכן!`,
+      `כלול: ${result.included.join(', ')}`,
+      result.missing.length ? `⚠️ את זה אני עוד לא יודע לבנות, אז זה לא נכנס: ${result.missing.join(', ')}` : '',
+      kind === 'game' ? 'פותחים ב-Roblox Studio: File ← Open from File, ואז Play.' : 'מורידים ופותחים בדפדפן.',
+      'רוצים שינוי? שולחים רשימה מלאה חדשה. סיימתם? לוחצים 🔒 או כותבים `/סגור`.',
+    ].filter(Boolean).join('\n').slice(0, 2000),
+    files: [new AttachmentBuilder(result.file, { name: `${kind}-${id}.${result.fileName.split('.').pop()}` })],
+    components: [row(listButton(), closeButton())],
+  };
 }
 
 /** מחזיר true אם ההודעה שייכת לטיקט. */
@@ -155,26 +219,6 @@ export async function handleTicketMessage(message) {
     return true;
   }
 
-  if (isHarmful(text)) {
-    await message.reply('❌ אני לא בונה דברים שפוגעים באחרים, כמו DDoS, פישינג, וירוסים או "רובקס בחינם". אפשר לשלוח רשימה אחרת.');
-    return true;
-  }
-  const looksLikeList = kind === 'game' ? recognizesGame(text) : recognizesSite(text);
-  const question = /\?|^(איך|מה|איפה|למה|כמה|מי)(\s|$)/.test(text) && !text.includes('\n') && !text.includes(':');
-  if (!looksLikeList || question) {
-    await message.reply(answer(text) ?? 'לא הבנתי 🤔 שלחו רשימה כמו בדוגמה למעלה, או כתבו "סגור את הטיקט".');
-    return true;
-  }
-  const result = kind === 'game' ? buildGame(text) : buildSite(text);
-  await message.reply({
-    content: [
-      `✅ **${result.name}** מוכן!`,
-      `כלול: ${result.included.join(', ')}`,
-      result.missing.length ? `⚠️ את זה אני עוד לא יודע לבנות, אז זה לא נכנס: ${result.missing.join(', ')}` : '',
-      kind === 'game' ? 'פותחים ב-Roblox Studio: File ← Open from File, ואז Play.' : 'מורידים ופותחים בדפדפן.',
-      'רוצים שינוי? שולחים רשימה מלאה חדשה. סיימתם? כותבים "סגור את הטיקט".',
-    ].filter(Boolean).join('\n').slice(0, 2000),
-    files: [new AttachmentBuilder(result.file, { name: `${kind}-${message.id}.${result.fileName.split('.').pop()}` })],
-  });
+  await message.reply(projectReply(kind, text, message.id));
   return true;
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Collection, PermissionFlagsBits as P } from 'discord.js';
 import { setupGuild } from '../src/setup.js';
-import { CATEGORIES, ROLES, SERVER_NAME } from '../src/template.js';
+import { CATEGORIES, ROLES, ROOMS, SERVER_NAME } from '../src/template.js';
 
 function fakeGuild() {
   let next = 1;
@@ -41,12 +41,12 @@ test('חדרי הצוות חסומים לכולם ופתוחים לצוות ול
   await setupGuild(guild);
   const category = guild.channels.cache.find((c) => c.name === '🔒 צוות');
   const rooms = guild.channels.cache.filter((c) => c.parentId === category.id);
-  assert.equal(rooms.size, 4);
+  assert.equal(rooms.size, 5);
   for (const room of [category, ...rooms.values()]) {
     const [everyone, ...allowed] = room.permissionOverwrites;
     assert.equal(everyone.id, guild.id);
     assert.ok(everyone.deny.includes(P.ViewChannel));
-    assert.equal(allowed.length, ROLES.filter((r) => r.staff).length + 1);
+    assert.equal(allowed.length, room.name === ROOMS.data ? 1 : ROLES.filter((r) => r.staff).length + 1);
   }
 });
 

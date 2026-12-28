@@ -1,5 +1,4 @@
 // עוזר בלי מפתח ובלי שירות חיצוני: מתאים את ההודעה למשפטים מוכרים ולמה שהצוות לימד.
-import { getLearned } from './store.js';
 
 const INTENTS = [
   [['שלום', 'היי', 'הי', 'אהלן', 'מה קורה', 'מה נשמע', 'מה המצב', 'בוקר טוב', 'ערב טוב', 'לילה טוב', 'יו'],
@@ -18,7 +17,7 @@ const INTENTS = [
     'משלמים בקשקש או ב-PayBox Young. פרטי התשלום ניתנים רק בתוך טיקט קנייה. מי שמתחת לגיל 18 צריך אישור מהורה.'],
   [['איך פותחים טיקט', 'איפה פותחים טיקט', 'לא מצליח לפתוח טיקט', 'טיקט'],
     'טיקט קנייה פותחים בחדר 🛒・מכירות. טיקט לבניית משחק או אתר פותחים בחדר 🤖・בניית-פרויקט, שרואים אותו רק עם הרול 🛒 קנו.'],
-  [['איך סוגרים טיקט', 'לסגור טיקט'], 'כותבים בתוך הטיקט "סגור את הטיקט", או לוחצים על הכפתור 🔒.'],
+  [['איך סוגרים טיקט', 'לסגור טיקט'], 'לוחצים בתוך הטיקט על הכפתור 🔒, או כותבים `/סגור`.'],
   [['איך בונים משחק', 'איך יוצרים משחק ברובלוקס', 'איך להתחיל לבנות', 'איך מתחילים ברובלוקס סטודיו', 'אני רוצה ליצור משחק'],
     'מורידים את Roblox Studio מ-create.roblox.com ופותחים Baseplate. בחדר 📚・מדריכים יש צעדים ראשונים, ובחדר 🧩・תוספות-למשחקים יש סקריפטים מוכנים.'],
   [['איך לומדים סקריפטים', 'איך לומדים לתכנת', 'איך לומדים לואה', 'ללמוד lua', 'איך כותבים סקריפט'],
@@ -82,7 +81,7 @@ function score(message, phrase) {
 }
 
 /** מחזיר תשובה, או null אם אין התאמה טובה. */
-export function answer(text) {
+export function answer(text, learned = []) {
   const message = tokens(text);
   if (!message.length) return null;
   let best = { value: 0 };
@@ -90,7 +89,7 @@ export function answer(text) {
     const value = score(message, tokens(phrase));
     if (value + bonus > best.value && value >= 0.68) best = { value: value + bonus, reply };
   };
-  for (const { question, answer: reply } of getLearned()) consider(question, reply, 0.1);
+  for (const { question, answer: reply } of learned) consider(question, reply, 0.1);
   for (const [phrases, reply] of INTENTS) for (const phrase of phrases) consider(phrase, reply);
   return best.reply ?? null;
 }

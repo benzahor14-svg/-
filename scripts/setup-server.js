@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Client, ClientUser, Routes } from 'discord.js';
 import { EnvHttpProxyAgent } from 'undici';
+import { COMMANDS } from '../src/commands.js';
 import { BOT_DESCRIPTION, publishContent } from '../src/content.js';
 import { REQUIRED_PERMISSIONS, setupGuild } from '../src/setup.js';
 
@@ -24,6 +25,8 @@ console.log(await setupGuild(guild, console.log));
 await publishContent(guild, console.log);
 await client.rest.patch(Routes.currentApplication(), { body: { description: BOT_DESCRIPTION } });
 console.log('📝 תיאור הבוט עודכן');
+await client.rest.put(Routes.applicationCommands(client.user.id), { body: COMMANDS.map((command) => command.data.toJSON()) });
+console.log(`⌨️ ${COMMANDS.length} פקודות נרשמו`);
 
 const asset = (file) => fileURLToPath(new URL(`../assets/${file}`, import.meta.url));
 const { stickers, emojis } = JSON.parse(readFileSync(asset('assets.json'), 'utf8'));

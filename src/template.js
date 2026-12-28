@@ -4,7 +4,7 @@ import { PermissionFlagsBits as P } from 'discord.js';
 export const BUYER_ROLE = '🛒 קנו';
 export const MANAGER_ROLES = ['👑 בעלים', '🛡️ מנהל'];
 export const ROOMS = {
-  shop: '🛒・מכירות', buyers: '🤖・בניית-פרויקט', helper: '🤖・עוזר-בלוקי', log: '🧾・יומן-מכירות',
+  shop: '🛒・מכירות', buyers: '🤖・בניית-פרויקט', helper: '🤖・עוזר-בלוקי', log: '🧾・יומן-מכירות', data: '🗄️・נתוני-בוט',
 };
 export const SHOP_CATEGORY = '🛒 חנות';
 export const BUYERS_CATEGORY = '🤖 אזור הקונים';
@@ -34,6 +34,7 @@ export const ROLES = [
 
 // access: ללא = פתוח לכולם, 'readonly' = רק הצוות כותב, 'staff' = רק הצוות רואה,
 // 'buyers' = רק מי שקנה רואה.
+// 'bot' = רק הבוט ואדמינים. אפשר לתת גישה אחרת לחדר אחד כפריט שלישי.
 // בחדרי טקסט דיסקורד לא מאפשר רווחים, לכן משתמשים במקף.
 export const CATEGORIES = [
   { name: '📌 מידע', access: 'readonly', text: [
@@ -84,6 +85,7 @@ export const CATEGORIES = [
   { name: '🔒 צוות', access: 'staff', text: [
     ['🔒・צאט-צוות', 'דיונים פנימיים של הצוות'],
     [ROOMS.log, 'כל קנייה שאושרה נרשמת כאן'],
+    [ROOMS.data, 'הבוט שומר כאן אזהרות ותשובות שלמד. לא למחוק.', 'bot'],
     ['📋・דיווחים', 'מעקב אחרי דיווחים ועונשים'],
   ], voice: [['🔒 ישיבת צוות']] },
 ];
