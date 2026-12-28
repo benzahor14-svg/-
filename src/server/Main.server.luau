@@ -4,6 +4,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Teams = game:GetService("Teams")
 local CollectionService = game:GetService("CollectionService")
+local TweenService = game:GetService("TweenService")
+local SoundService = game:GetService("SoundService")
 
 Players.CharacterAutoLoads = false -- הדמות נכנסת רק אחרי שבוחרים קבוצה
 
@@ -21,7 +23,7 @@ local busy: { [Player]: boolean } = {}
 local lastChant: { [Player]: number } = {}
 local micWires: { [Player]: { Instance } } = {}
 
-local TOOL_ORDER = { "Mic", "Flag", "BigFlag", "Flare" }
+local TOOL_ORDER = { "Mic", "Flag", "BigFlag", "Flare", "Sign" }
 local ORG_ITEMS: Items = { Mic = true, Flag = true, BigFlag = true, Clothes = true }
 
 local validItem: Items = {}
@@ -253,6 +255,73 @@ ChantEvent.OnServerEvent:Connect(function(player: Player, index: unknown)
 	})
 end)
 
+-------------------------------------------------------------------- תפאורה
+local tifoUp: { [string]: boolean } = {}
+local tifoHome: { [Instance]: CFrame } = {}
+for _, tifo in CollectionService:GetTagged("Tifo") do
+	tifoHome[tifo] = (tifo :: BasePart).CFrame
+	tifoUp[tifo:GetAttribute("Club") :: string] = true
+end
+local function setTifo(clubId: string, up: boolean)
+	tifoUp[clubId] = up
+	for tifo, home in tifoHome do
+		if tifo:GetAttribute("Club") == clubId then
+			-- מורידים אל מתחת ליציע העליון
+			local goal = if up then home else home + Vector3.new(0, -54, 0)
+			TweenService:Create(tifo, TweenInfo.new(2.5, Enum.EasingStyle.Sine), { CFrame = goal }):Play()
+		end
+	end
+end
+local function toggleTifo(target: unknown)
+	local clubId = if Config.Clubs[target] then target :: string else nil
+	if type(target) == "number" then
+		local p = Players:GetPlayerByUserId(target)
+		clubId = p and p:GetAttribute("Club") :: string?
+	end
+	if clubId then
+		setTifo(clubId, not tifoUp[clubId])
+	elseif target == "all" then
+		local anyUp = false
+		for _, id in Config.ClubOrder do
+			anyUp = anyUp or tifoUp[id]
+		end
+		for _, id in Config.ClubOrder do
+			setTifo(id, not anyUp)
+		end
+	end
+end
+for _, point in CollectionService:GetTagged("FlagPoint") do
+	Gear.standingFlag(point:GetAttribute("Club"), (point :: BasePart).CFrame, point.Parent)
+end
+
+-------------------------------------------------------------------- שירים
+local songSound = Instance.new("Sound")
+songSound.Name = "ClubSong"
+songSound.Volume = 0.8
+songSound.Parent = SoundService
+
+local function stopSong()
+	songSound:Stop()
+	NoticeEvent:FireAllClients({ Kind = "songStop" })
+end
+local function playSong(player: Player, clubId: unknown, song: any)
+	if type(clubId) ~= "string" or not Config.Clubs[clubId] or not song then
+		return
+	end
+	stopSong()
+	if song.SoundId ~= 0 then
+		songSound.SoundId = "rbxassetid://" .. string.format("%d", song.SoundId)
+		songSound:Play()
+	end
+	NoticeEvent:FireAllClients({
+		Kind = "song",
+		Club = clubId,
+		Name = song.Name,
+		Lines = song.Lines,
+		Beat = if song.SoundId == 0 then song.Beat else nil,
+	})
+end
+
 -------------------------------------------------------------------- אדמין
 local function targets(key: unknown): { Player }
 	local list: { Player } = {}
@@ -266,6 +335,24 @@ end
 
 AdminEvent.OnServerEvent:Connect(function(player: Player, action: unknown, target: unknown, item: unknown)
 	if not player:GetAttribute("IsAdmin") then
+		return
+	end
+	if action == "tifo" then
+		toggleTifo(target)
+		return
+	elseif action == "song" then
+		local songs = if type(target) == "string" then Config.Songs[target] else nil
+		playSong(player, target, if songs and type(item) == "number" then songs[item] else nil)
+		return
+	elseif action == "songId" then
+		if type(item) == "number" and item >= 1 and item < 2 ^ 53 and item % 1 == 0 then
+			playSong(player, target, { Name = "שיר היציע", SoundId = item, Lines = {} })
+		else
+			notice(player, "צריך לכתוב מספר שיר של רובלוקס")
+		end
+		return
+	elseif action == "stopSong" then
+		stopSong()
 		return
 	end
 	local list = targets(target)

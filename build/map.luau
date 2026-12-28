@@ -332,10 +332,9 @@ return function(Config, workspace)
 	local rim = profile[#profile]
 	ring(shell, rim[1] - 1, rim[1] + 1, rim[2] - 0.6, 1, rgb(255, 252, 235), { mat = "Neon", name = "LightRim", noshadow = true })
 
-	-- מסכי תוצאה מעל שני הקצוות
-	for i = 1, 2 do
-		local s = SIDES[i]
-		local b = part(shell, V3(76, 20, 2), at(s, 0, rim[1], 83), rgb(12, 16, 24), { name = "Scoreboard" })
+	-- לוח תוצאות מעל היציע הניטרלי
+	for _, s in { SIDES[4] } do
+		local b = part(shell, V3(100, 25, 2), at(s, 0, rim[1], 80), rgb(12, 16, 24), { name = "Scoreboard" })
 		local g = surface(b, "Front")
 		local bg = Instance.new("Frame")
 		bg.Size = UDim2.fromScale(1, 1)
@@ -415,6 +414,103 @@ return function(Config, workspace)
 			end
 			for _, u in { -6, 0, 6 } do spawnAt("Org", u, -5, FLOOR + 0.1, true) end
 			for _, u in { -48, -36, -24, 24, 36, 48 } do spawnAt("Fan", u, 5, FLOOR + 0.1, false) end
+		end
+	end
+
+	---------------------------------------------------------------- תפאורה ושלטים
+	local function frame(parent, x, y, w, h, color, radius, rotation)
+		local f = Instance.new("Frame")
+		f.Position = UDim2.fromOffset(x, y)
+		f.Size = UDim2.fromOffset(w, h)
+		f.BackgroundColor3 = color
+		f.BorderSizePixel = 0
+		f.Rotation = rotation or 0
+		if radius then
+			local c = Instance.new("UICorner")
+			c.CornerRadius = UDim.new(radius, 0)
+			c.Parent = f
+		end
+		f.Parent = parent
+		return f
+	end
+	-- ציורים מקוריים: ים וכרמל לחיפה, שמש ודיונות לבאר שבע, חומות לירושלים
+	local ART = {
+		Haifa = function(bg, W, H, c)
+			frame(bg, W * 0.62, H * 0.42, W * 0.6, H * 1.4, rgb(0, 84, 44), 0.5)
+			frame(bg, W * 0.4, H * 0.58, W * 0.45, H * 1.1, rgb(0, 100, 52), 0.5)
+			for row = 0, 2 do
+				for i = -1, 13 do
+					frame(bg, i * W / 13 + row * W / 26, H * (0.76 + row * 0.08), W / 12, W / 12, row % 2 == 0 and c.Secondary or c.Primary, 0.5)
+				end
+			end
+		end,
+		BeerSheva = function(bg, W, H, c)
+			for i = 0, 11 do
+				frame(bg, W / 2 - W * 0.7, H * 0.74, W * 1.4, H * 0.07, rgb(232, 70, 60), nil, i * 15)
+			end
+			frame(bg, W / 2 - H * 0.42, H * 0.32, H * 0.84, H * 0.84, c.Secondary, 0.5)
+			frame(bg, -W * 0.15, H * 0.76, W * 0.75, H * 1.2, rgb(120, 8, 16), 0.5)
+			frame(bg, W * 0.42, H * 0.82, W * 0.75, H * 1.2, rgb(150, 12, 22), 0.5)
+		end,
+		Beitar = function(bg, W, H, c)
+			frame(bg, 0, H * 0.78, W, H * 0.22, c.Secondary)
+			for i = 0, 20 do
+				frame(bg, i * W / 20.5, H * 0.71, W / 34, H * 0.08, c.Secondary)
+			end
+			for _, x in { 0.05, 0.85 } do
+				frame(bg, W * x, H * 0.4, W * 0.1, H * 0.6, c.Secondary)
+				for k = 0, 2 do frame(bg, W * (x + k * 0.04), H * 0.33, W * 0.02, H * 0.08, c.Secondary) end
+				frame(bg, W * (x + 0.035), H * 0.52, W * 0.03, H * 0.2, c.Primary, 0.4)
+			end
+		end,
+	}
+	local decor = folder("Decor")
+	for _, s in SIDES do
+		if s.club then
+			local id, club, text = s.club, Config.Clubs[s.club], Config.Decor[s.club]
+			local long = s.half > 100
+			-- תפאורת ענק זקופה מול היציע העליון
+			local lo, hi = at(s, 0, UP_START + 2, UP_BASE + 2.5).Position, at(s, 0, UP_START + 20, 89).Position
+			local up = (hi - lo).Unit
+			local right = at(s, 0, 0, 0).RightVector
+			local width = long and 220 or 134
+			local tifo = part(decor, V3(width, (hi - lo).Magnitude, 0.4), CFrame.fromMatrix((lo + hi) / 2, right, up, right:Cross(up)), club.Primary, { ghost = true, mat = "Fabric", name = "Tifo" })
+			tifo:SetAttribute("Club", id)
+			tifo:AddTag("Tifo")
+			local g = Instance.new("SurfaceGui")
+			g.Face = Enum.NormalId.Front
+			g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+			g.LightInfluence = 0.2
+			local W, H = width * 8, math.floor(tifo.Size.Y * 8)
+			g.CanvasSize = Vector2.new(W, H)
+			g.Parent = tifo
+			local bg = frame(g, 0, 0, W, H, club.Primary)
+			bg.ClipsDescendants = true
+			ART[id](bg, W, H, club)
+			frame(bg, 0, H * 0.06, W, H * 0.44, club.Secondary)
+			label(bg, text.Tifo, club.Primary, { Size = UDim2.fromOffset(W * 0.9, H * 0.38), Position = UDim2.fromOffset(W * 0.05, H * 0.09) })
+
+			-- יריעות אנכיות משני צדי התפאורה
+			for _, u in { -(width / 2 + 11), width / 2 + 11 } do
+				local drop = part(decor, V3(14, 40, 0.4), at(s, u, UP_START - 5, 70), club.Secondary, { ghost = true, mat = "Fabric", name = "Drop" })
+				for _, x in { -5, 5 } do
+					part(decor, V3(2, 40, 0.5), drop.CFrame * CFrame.new(x, 0, -0.02), club.Primary, { ghost = true, mat = "Fabric", name = "DropStripe" })
+				end
+				local word = part(decor, V3(14, 9, 0.7), drop.CFrame * CFrame.new(0, 8, -0.05), club.Primary, { ghost = true, name = "DropSign" })
+				label(surface(word, "Front"), club.Short, club.OnPrimary)
+			end
+			-- שלטים גדולים על הקיר הקדמי, משני צדי הארגון
+			for k, dir in { -1, 1 } do
+				local w = long and 80 or 34
+				local sign = part(decor, V3(w, 7.4, 0.3), at(s, dir * (long and 62 or 36.5), -0.15, 4.7), club.Secondary, { ghost = true, name = "BigSign" })
+				label(surface(sign, "Front"), text.Signs[k], club.Primary)
+			end
+			-- נקודות לדגלי ענק קבועים שמתנופפים
+			for _, u in long and { -75, -20, 20, 75 } or { -42, -12, 12, 42 } do
+				local p = part(decor, V3(1, 1, 1), at(s, u, LOW_END + 1, LOW_TOP + 1), WHITE, { t = 1, ghost = true, name = "FlagPoint" })
+				p:SetAttribute("Club", id)
+				p:AddTag("FlagPoint")
+			end
 		end
 	end
 

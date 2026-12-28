@@ -25,7 +25,7 @@ local EVENTS = {
 	Players = { "PlayerAdded", "PlayerRemoving" }, Player = { "CharacterAdded", "AttributeChanged" },
 	Humanoid = { "Died" }, Tool = { "Activated", "Equipped", "Unequipped" }, TextButton = { "Activated" },
 	RemoteEvent = { "OnServerEvent", "OnClientEvent" }, Part = { "Touched" }, ClickDetector = { "MouseClick" },
-	RunService = { "RenderStepped" }, TextChatService = { "MessageReceived" },
+	TextBox = {}, RunService = { "RenderStepped" }, TextChatService = { "MessageReceived" },
 }
 local state, cache, extra = {}, {}, {}
 local tagged, M, game, localPlayer = {}, {}, nil, nil
@@ -136,6 +136,8 @@ extra.RemoteEvent = {
 	FireAllClients = function(self, d) table.insert(notices, d) self.OnClientEvent:Fire(d) end,
 }
 extra.Part = { CanSetNetworkOwnership = function() return true end, SetNetworkOwner = function() end }
+extra.Sound = { Play = function(self) state[self].playing = (state[self].playing or 0) + 1 end, Stop = function(self) state[self].playing = 0 end }
+extra.TweenService = { Create = function(_, i, _, goal) return { Play = function() for k, v in goal do i[k] = v end end } end }
 extra.AudioEmitter = { SetDistanceAttenuation = function() end }
 extra.Humanoid = { EquipTool = function(self, t) t.Parent = self.Parent t.Equipped:Fire() end }
 local LIMBS = { UpperTorso = { 2, 1.6, 1 }, LowerTorso = { 2, 0.4, 1 }, HumanoidRootPart = { 2, 2, 1 }, LeftUpperArm = { 1, 1.2, 1 }, RightUpperArm = { 1, 1.2, 1 }, LeftUpperLeg = { 1, 1.3, 1 }, RightUpperLeg = { 1, 1.3, 1 } }
@@ -174,6 +176,7 @@ local env = {}
 for k, v in r do if type(k) == "string" then env[k] = v end end
 env.Instance, env.game, env.workspace, env.task, env.warn = fakeInstance, game, workspace, task, function(...) print("WARN", ...) table.insert(failures, "warn") end
 env.typeof = typeof
+env.TweenInfo = { new = function(...) return { ... } end }
 env.require = function(m) return modules[m] or (function() modules[m] = env.__run(m) return modules[m] end)() end
 env.__run = function(script)
 	local e = table.clone(env) e.script = script
@@ -196,7 +199,7 @@ task.wait(0.1)
 local gui = localPlayer.PlayerGui
 
 -------------------------------- ממשק -> HTML לצורך צילום
-local function html(node, W, H)
+local function html(node)
 	local out = {}
 	local function css(c) return `rgb({c.R * 255 // 1},{c.G * 255 // 1},{c.B * 255 // 1})` end
 	local function go(n)
@@ -208,23 +211,23 @@ local function html(node, W, H)
 		elseif n:IsA("GuiObject") and n.Visible then
 			local p, s, a = n.Position, n.Size, n.AnchorPoint
 			local sc, rad = 1, 0
-			for _, c in n:GetChildren() do if c:IsA("UIScale") then sc = c.Scale elseif c:IsA("UICorner") then rad = c.CornerRadius.Offset end end
-			local st = `position:absolute;box-sizing:border-box;left:calc({p.X.Scale * 100}% + {p.X.Offset}px);top:calc({p.Y.Scale * 100}% + {p.Y.Offset}px);width:calc({s.X.Scale * 100}% + {s.X.Offset}px);height:calc({s.Y.Scale * 100}% + {s.Y.Offset}px);transform-origin:{a.X * 100}% {a.Y * 100}%;transform:translate({-a.X * 100}%,{-a.Y * 100}%) scale({sc});border-radius:{rad}px;`
+			for _, c in n:GetChildren() do if c:IsA("UIScale") then sc = c.Scale elseif c:IsA("UICorner") then rad = c.CornerRadius.Scale > 0 and "50%" or c.CornerRadius.Offset .. "px" end end
+			local st = `position:absolute;box-sizing:border-box;left:calc({p.X.Scale * 100}% + {p.X.Offset}px);top:calc({p.Y.Scale * 100}% + {p.Y.Offset}px);width:calc({s.X.Scale * 100}% + {s.X.Offset}px);height:calc({s.Y.Scale * 100}% + {s.Y.Offset}px);transform-origin:{a.X * 100}% {a.Y * 100}%;transform:translate({-a.X * 100}%,{-a.Y * 100}%) scale({sc}) rotate({n.Rotation}deg);z-index:{n.ZIndex};overflow:{n.ClipsDescendants and "hidden" or "visible"};border-radius:{rad};`
 			if n.BackgroundTransparency < 1 then
 				local c = n.BackgroundColor3
 				st ..= `background:rgba({c.R * 255 // 1},{c.G * 255 // 1},{c.B * 255 // 1},{1 - n.BackgroundTransparency});`
 			end
 			local t = ""
-			if n:IsA("TextLabel") or n:IsA("TextButton") then
-				t = n.Text
-				st ..= `color:{css(n.TextColor3)};font:600 {n.TextSize}px/1.15 sans-serif;display:flex;align-items:center;justify-content:center;text-align:center;`
+			if n:IsA("TextLabel") or n:IsA("TextButton") or n:IsA("TextBox") then
+				t = (n:IsA("TextBox") and n.Text == "") and n.PlaceholderText or n.Text
+				st ..= `color:{css(n.TextColor3)};font:600 {n.TextScaled and n.Size.Y.Offset * 0.8 or n.TextSize}px/1.15 sans-serif;display:flex;align-items:center;justify-content:center;text-align:center;`
 			end
 			table.insert(out, `<div style="{st}"><span dir=auto>{t}</span>`)
 			for _, c in n:GetChildren() do go(c) end
 			table.insert(out, "</div>")
 		end
 	end
-	for _, c in gui:GetChildren() do go(c) end
+	for _, c in (node or gui):GetChildren() do go(c) end
 	return table.concat(out)
 end
 local shots = {}
@@ -315,6 +318,50 @@ local score for _, l in tagged.ScoreLabel do if l:GetAttribute("Club") == "BeerS
 check("גול נספר לבאר שבע", score == "1")
 task.wait(3.2)
 check("הכדור חוזר לאמצע", ball.Position.X == 0)
+
+-------------------------------- שירים, תפאורה ושלטים
+local admin = gui.HUD.Admin
+check("שלט לכולם", (function() byText(admin, "שלטים").Activated:Fire() task.wait(0.05) return tools(fan).Sign and tools(fan2).Sign end)())
+local tifos = {}
+for _, d in tagged.Tifo do tifos[d:GetAttribute("Club")] = { d, d.CFrame } end
+local function lowered(id) return (tifos[id][1].CFrame.Position - tifos[id][2].Position).Magnitude > 5 end
+check("תפאורה לכל קבוצה", tifos.Haifa and tifos.BeerSheva and tifos.Beitar)
+check("דגלים קבועים", count(tagged.FlagPoint) == 12)
+byText(admin, "תפאורה: הרם / הורד").Activated:Fire()
+task.wait(0.05)
+check("כל התפאורות ירדו", lowered("Haifa") and lowered("BeerSheva") and lowered("Beitar"))
+remotes.Admin.OnServerEvent:Fire(localPlayer, "tifo", "Beitar")
+task.wait(0.05)
+check("תפאורה אחת עלתה", lowered("Haifa") and not lowered("Beitar"))
+remotes.Admin.OnServerEvent:Fire(fan, "tifo", "Beitar")
+remotes.Admin.OnServerEvent:Fire(fan, "song", "Beitar", 1)
+task.wait(0.05)
+check("שחקן רגיל לא שולט בתפאורה ובשירים", not lowered("Beitar") and notices[#notices].Kind ~= "song")
+byText(admin, "שירים").Activated:Fire()
+task.wait(0.05)
+gui.Notices.Banner.Visible = false
+shot("songs")
+byText(admin, "כפיים חיפה").Activated:Fire()
+task.wait(0.3)
+local sounds = service("SoundService")
+check("שיר מתנגן עם מילים", byText(gui.Notices, "ידיים למעלה, כפיים ביחד") and state[sounds.SongDrum].playing > 0)
+byText(admin, "עצור שיר").Activated:Fire()
+task.wait(0.3)
+local before = state[sounds.SongDrum].playing
+task.wait(0.5)
+check("עצירת שיר", state[sounds.SongDrum].playing == before)
+admin.Songs.SoundId.Text = "1234567890"
+byText(admin, "נגן מספר").Activated:Fire()
+task.wait(0.05)
+check("שיר לפי מספר", sounds.ClubSong.SoundId == "rbxassetid://1234567890" and state[sounds.ClubSong].playing == 1)
+admin.Songs.SoundId.Text = "אבג"
+byText(admin, "נגן מספר").Activated:Fire()
+task.wait(0.05)
+check("מספר לא תקין נדחה", notices[#notices].Text == "צריך לכתוב מספר שיר של רובלוקס")
+for id, x in tifos do
+	local g = x[1].SurfaceGui
+	shots["tifo_" .. id] = html(g)
+end
 
 for i = 1, 5 do
 	local p = join("Org" .. i, 100 + i)

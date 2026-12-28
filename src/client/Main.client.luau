@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
 local TextChatService = game:GetService("TextChatService")
+local SoundService = game:GetService("SoundService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config")) :: any
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -76,6 +77,7 @@ local function screen(name: string, order: number): ScreenGui
 		Name = name,
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = order,
 	}, playerGui)
 end
@@ -298,7 +300,58 @@ local function jumpAlong()
 	end)
 end
 
+-- שיר: קצב תופים אצל כל שחקן, והמילים מתחלפות בכרזה
+local drumSound = make("Sound", { Name = "SongDrum", SoundId = "rbxasset://sounds/bass.wav" }, SoundService)
+local songRun = 0
+local function playSong(data: any)
+	songRun += 1
+	local run = songRun
+	local from = "🎵 " .. data.Name
+	if #data.Lines == 0 then
+		showBanner(Config.Clubs[data.Club].Name, from, data.Club)
+	end
+	local mine = data.Club == player:GetAttribute("Club")
+	local done = false
+	if data.Beat then
+		task.spawn(function()
+			local i = 0
+			while songRun == run and not done do
+				local hit = string.sub(data.Beat, i % #data.Beat + 1, i % #data.Beat + 1)
+				if hit ~= "-" then
+					drumSound.PlaybackSpeed = if hit == "x" then 1 else 1.7
+					drumSound.Volume = if hit == "x" then 1.4 else 0.8
+					drumSound:Play()
+				end
+				i += 1
+				task.wait(0.2)
+			end
+		end)
+	end
+	task.spawn(function()
+		for _ = 1, 2 do
+			for n, text in data.Lines do
+				if songRun ~= run then
+					return
+				end
+				showBanner(text, from, data.Club)
+				if mine and n % 2 == 1 then
+					cheer()
+				end
+				task.wait(Config.LineSeconds)
+			end
+		end
+		done = true
+	end)
+end
+
 NoticeEvent.OnClientEvent:Connect(function(data: any)
+	if data.Kind == "song" then
+		playSong(data)
+		return
+	elseif data.Kind == "songStop" then
+		songRun += 1
+		return
+	end
 	if data.Kind == "chant" then
 		showBanner(data.Text, "📢 " .. data.From, data.Club)
 		if data.Club == player:GetAttribute("Club") then
@@ -433,11 +486,86 @@ end)
 
 for i, item in Config.Items do
 	local col, row = (i - 1) % 2, (i - 1) // 2
-	local b = button(admin, item.Label, 236 - col * 216, 96 + row * 70, 204, 60, BUTTON, nil, 22)
+	local b = button(admin, item.Label, 236 - col * 216, 96 + row * 60, 204, 52, BUTTON, nil, 22)
 	b.Activated:Connect(function()
 		AdminEvent:FireServer("give", target, item.Id)
 	end)
 end
+local tifoButton = button(admin, "תפאורה: הרם / הורד", 236, 284, 204, 58, ACCENT, nil, 18)
+tifoButton.Activated:Connect(function()
+	AdminEvent:FireServer("tifo", target)
+end)
+local songsButton = button(admin, "שירים", 20, 284, 204, 58, ACCENT, nil, 21)
+
+-- עמוד השירים נפתח מעל כל הלוח
+local songPage = box(admin, 0, 0, 700, 440, PANEL)
+songPage.Name = "Songs"
+songPage.ZIndex = 5
+songPage.Visible = false
+songPage.Active = true
+round(songPage, 16)
+label(songPage, "שירים", 200, 12, 300, 40, 28, TEXT, true)
+local songBack = button(songPage, "חזרה", 16, 12, 90, 40, BUTTON, nil, 18)
+local songClub: string = Config.ClubOrder[1]
+local songButtons: { TextButton } = {}
+local clubTabs: { [string]: TextButton } = {}
+local function showSongs(clubId: string)
+	songClub = clubId
+	for id, tab in clubTabs do
+		tab.BackgroundTransparency = if id == clubId then 0 else 0.65
+		tab.TextColor3 = if id == clubId then Config.Clubs[id].OnPrimary else TEXT
+	end
+	for _, b in songButtons do
+		b:Destroy()
+	end
+	table.clear(songButtons)
+	for i, song in Config.Songs[clubId] do
+		local col, row = (i - 1) % 2, (i - 1) // 2
+		local b = button(songPage, song.Name, 356 - col * 336, 142 + row * 64, 324, 56, BUTTON, nil, 22)
+		table.insert(songButtons, b)
+		b.Activated:Connect(function()
+			AdminEvent:FireServer("song", clubId, i)
+		end)
+	end
+end
+for i, id in Config.ClubOrder do
+	local club = Config.Clubs[id]
+	local tab = button(songPage, club.Name, 20 + (3 - i) * 224, 72, 212, 50, club.Primary, club.OnPrimary, 20)
+	clubTabs[id] = tab
+	tab.Activated:Connect(function()
+		showSongs(id)
+	end)
+end
+label(songPage, "שיר אחר לפי מספר (Sound ID) מרובלוקס:", 20, 278, 660, 26, 18, MUTED)
+local idBox = make("TextBox", {
+	Name = "SoundId",
+	Position = UDim2.fromOffset(236, 310),
+	Size = UDim2.fromOffset(444, 48),
+	BackgroundColor3 = INK,
+	BorderSizePixel = 0,
+	Text = "",
+	PlaceholderText = "לדוגמה: 1234567890",
+	PlaceholderColor3 = MUTED,
+	TextColor3 = TEXT,
+	TextSize = 20,
+	ClearTextOnFocus = false,
+	Font = Enum.Font.GothamMedium,
+}, songPage)
+round(idBox, 10)
+button(songPage, "נגן מספר", 20, 310, 204, 48, ACCENT).Activated:Connect(function()
+	AdminEvent:FireServer("songId", songClub, tonumber((string.gsub(idBox.Text, "%D", ""))))
+end)
+button(songPage, "עצור שיר", 20, 372, 660, 48, Color3.fromRGB(150, 44, 52)).Activated:Connect(function()
+	AdminEvent:FireServer("stopSong")
+end)
+songsButton.Activated:Connect(function()
+	showSongs(if Config.Clubs[target] then target :: string else songClub)
+	songPage.Visible = true
+end)
+songBack.Activated:Connect(function()
+	songPage.Visible = false
+end)
+
 local lightButton = button(admin, "הדלק אבוקות", 236, 352, 204, 60, Color3.fromRGB(214, 84, 28), nil, 21)
 lightButton.Activated:Connect(function()
 	AdminEvent:FireServer("light", target)

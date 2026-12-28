@@ -158,6 +158,53 @@ local function mic(club: any): Tool
 	return t
 end
 
+-- שלט גדול שמחזיקים מעל הראש, עם כיתוב אקראי של הקבוצה
+local function sign(clubId: string): Tool
+	local club = Config.Clubs[clubId]
+	local phrases = Config.Decor[clubId].Signs
+	local t, handle = tool("Sign", "שלט")
+	local stick = piece(t, "Pole", Vector3.new(0.2, 5, 0.2), Color3.fromRGB(150, 110, 70), Enum.Material.Wood)
+	weld(handle, stick, CFrame.new(0, 1.8, 0))
+	local rim = piece(t, "Rim", Vector3.new(7.3, 3.3, 0.14), club.Secondary)
+	weld(handle, rim, CFrame.new(0, 5.4, 0))
+	local board = piece(t, "Board", Vector3.new(7, 3, 0.2), club.Primary)
+	weld(handle, board, CFrame.new(0, 5.4, 0))
+	local phrase = phrases[math.random(#phrases)]
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+		local g = Instance.new("SurfaceGui")
+		g.Face = face
+		g.CanvasSize = Vector2.new(560, 240)
+		g.Parent = board
+		local l = Instance.new("TextLabel")
+		l.BackgroundTransparency = 1
+		l.Size = UDim2.fromScale(0.9, 0.8)
+		l.Position = UDim2.fromScale(0.05, 0.1)
+		l.Text = phrase
+		l.TextColor3 = club.OnPrimary
+		l.TextScaled = true
+		l.Font = Enum.Font.GothamBlack
+		l.Parent = g
+	end
+	return t
+end
+
+-- דגל ענק קבוע על המעקה
+function Gear.standingFlag(clubId: string, cf: CFrame, parent: Instance)
+	local source = Gear.makeTool("BigFlag", clubId)
+	local m = Instance.new("Model")
+	m.Name = "StandingFlag"
+	for _, child in source:GetChildren() do
+		child.Parent = m
+	end
+	source:Destroy()
+	local handle = m:FindFirstChild("Handle") :: BasePart
+	handle.Anchored = true
+	handle.CFrame = cf
+	m:SetAttribute("Swing", true)
+	m.Parent = parent
+	m:AddTag("WavingFlag")
+end
+
 function Gear.makeTool(item: string, clubId: string): Tool
 	local club = Config.Clubs[clubId]
 	if item == "Flag" then
@@ -166,6 +213,8 @@ function Gear.makeTool(item: string, clubId: string): Tool
 		return flag(club, "BigFlag", "דגל ענק", 16, 13, 8, 8, 3)
 	elseif item == "Flare" then
 		return flare(club)
+	elseif item == "Sign" then
+		return sign(clubId)
 	end
 	return mic(club)
 end
