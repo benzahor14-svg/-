@@ -45,7 +45,13 @@ end
 
 -- הסמל נחתך לפסים, פס על כל עמודת בד, כדי שיתנופף יחד עם הדגל
 local LOGO_COLS = 3
-local function flag(clubId: string, id: string, tip: string, pole: number, width: number, height: number, cols: number, rows: number): Tool
+-- כל דגל מקבל עיצוב אקראי, כדי שהיציע לא ייראה אחיד
+local PATTERNS = { "V", "H", "Check", "Half" }
+local function randomPattern(): string
+	return PATTERNS[math.random(#PATTERNS)]
+end
+local function flag(clubId: string, id: string, tip: string, pole: number, width: number, height: number, cols: number, pattern: string): Tool
+	local rows = if pattern == "V" then 1 elseif pattern == "Half" then 2 else 3
 	local club = Config.Clubs[clubId]
 	local logoId = Config.Logos[clubId]
 	local crop = Config.LogoCrop[clubId] or { 0, 0, 420, 420 }
@@ -64,7 +70,7 @@ local function flag(clubId: string, id: string, tip: string, pole: number, width
 		local slice = c - first + 1
 		local hasLogo = slice >= 1 and slice <= LOGO_COLS
 		for r = 1, rows do
-			local even = if rows == 1 then c % 2 == 1 else r % 2 == 1
+			local even = if pattern == "V" then c % 2 == 1 elseif pattern == "Check" then (c + r) % 2 == 0 else r % 2 == 1
 			local color = if hasLogo then back elseif even then club.Primary else club.Secondary
 			local cloth = piece(t, "Cloth", Vector3.new(w + 0.04, h, 0.08), color, Enum.Material.Fabric)
 			hang(cloth, c, pole / 2 - (r - 0.5) * h - 0.1)
@@ -267,29 +273,47 @@ function Gear.logoFace(part: BasePart, clubId: string)
 	Art.emblem(gui, club, Config.Logos[clubId], 10, 10, 180, Config.LogoCrop[clubId])
 end
 
+local function stickerFace(part: BasePart, clubId: string, design: number)
+	local old = part:FindFirstChildOfClass("SurfaceGui")
+	if old then
+		old:Destroy()
+	end
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.CanvasSize = Vector2.new(200, 200)
+	gui.LightInfluence = 0.4
+	gui.Parent = part
+	Art.sticker(gui, Config.Clubs[clubId], Config.Logos[clubId], Config.LogoCrop[clubId], design)
+end
+
+function Gear.setStickerDesign(t: Tool, clubId: string, design: number)
+	t:SetAttribute("Design", design)
+	stickerFace(t:FindFirstChild("Card") :: BasePart, clubId, design)
+end
+
 local function sticker(clubId: string): Tool
 	local t, handle = tool("Sticker", "מדבקות")
 	handle.Transparency = 1
 	local card = piece(t, "Card", Vector3.new(1.3, 1.3, 0.06), Color3.fromRGB(255, 255, 255))
 	weld(handle, card, CFrame.new(0, 0.6, 0) * CFrame.Angles(0, math.pi, 0))
-	Gear.logoFace(card, clubId)
+	Gear.setStickerDesign(t, clubId, 1)
 	return t
 end
 
-function Gear.placeSticker(clubId: string, position: Vector3, normal: Vector3, parent: Instance): Part
+function Gear.placeSticker(clubId: string, position: Vector3, normal: Vector3, parent: Instance, design: number): Part
 	local p = piece(parent, "Sticker", Vector3.new(2.6, 2.6, 0.05), Color3.fromRGB(255, 255, 255))
 	p.Anchored = true
 	p.CastShadow = false
 	local up = if math.abs(normal.Y) > 0.95 then Vector3.new(0, 0, 1) else Vector3.new(0, 1, 0)
 	local at = position + normal * 0.04
 	p.CFrame = CFrame.lookAt(at, at + normal, up) * CFrame.Angles(0, 0, math.rad(math.random(-14, 14)))
-	Gear.logoFace(p, clubId)
+	stickerFace(p, clubId, design)
 	return p
 end
 
 -- דגל ענק קבוע על המעקה
 function Gear.standingFlag(clubId: string, cf: CFrame, parent: Instance)
-	local source = Gear.makeTool("BigFlag", clubId)
+	local source = Gear.makeTool("BigFlag", clubId, Config.Clubs[clubId].Pattern)
 	local m = Instance.new("Model")
 	m.Name = "StandingFlag"
 	for _, child in source:GetChildren() do
@@ -304,12 +328,12 @@ function Gear.standingFlag(clubId: string, cf: CFrame, parent: Instance)
 	m:AddTag("WavingFlag")
 end
 
-function Gear.makeTool(item: string, clubId: string): Tool
+function Gear.makeTool(item: string, clubId: string, pattern: string?): Tool
 	local club = Config.Clubs[clubId]
 	if item == "Flag" then
-		return flag(clubId, "Flag", "דגל", 8, 5, 3.2, 5, if club.Pattern == "H" then 3 else 1)
+		return flag(clubId, "Flag", "דגל", 8, 5, 3.2, 5, pattern or randomPattern())
 	elseif item == "BigFlag" then
-		return flag(clubId, "BigFlag", "דגל ענק", 16, 13, 8, 7, if club.Pattern == "H" then 3 else 1)
+		return flag(clubId, "BigFlag", "דגל ענק", 16, 13, 8, 7, pattern or randomPattern())
 	elseif item == "Flare" then
 		return flare(club)
 	elseif item == "Sign" then

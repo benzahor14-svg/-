@@ -200,6 +200,53 @@ function Art.tifo(parent: any, id: string, club: any, W: number, H: number)
 end
 
 -- הסמל הרשמי לפי מספר תמונה. rbxthumb מקבל גם Decal וגם Image
+-- תפאורה שנייה: סמל ענק על קרניים בצבעי הקבוצה
+function Art.tifoCrest(parent: any, club: any, logoId: number, W: number, H: number, crop: { number }?): any
+	local g = group(parent, 0, 0, W, H, club.Primary)
+	g.Name = "Crest"
+	local cy = H * 0.52
+	local size = math.min(W, H)
+	for i = 0, 5 do
+		shape(g, W / 2 - W, cy - H * 0.045, W * 2, H * 0.09, club.Secondary, nil, i * 30 + 15)
+	end
+	circle(g, W / 2, cy, size * 0.36, club.Primary)
+	circle(g, W / 2, cy, size * 0.34, Color3.fromRGB(255, 255, 255))
+	Art.emblem(g, club, logoId, W / 2 - size * 0.27, cy - size * 0.27, size * 0.54, crop)
+	shape(g, 0, 0, W, H * 0.15, club.Secondary)
+	text(g, club.Name, W * 0.05, H * 0.015, W * 0.9, H * 0.12, club.Primary)
+	shape(g, 0, H * 0.88, W, H * 0.12, club.Secondary)
+	text(g, club.Org, W * 0.05, H * 0.89, W * 0.9, H * 0.1, club.Primary)
+	return g
+end
+
+-- ארבעה עיצובים למדבקה, על משטח של 200 על 200
+Art.StickerDesigns = 4
+function Art.sticker(parent: any, club: any, logoId: number, crop: { number }?, design: number)
+	if design == 2 then
+		circle(parent, 100, 100, 98, club.Secondary)
+		circle(parent, 100, 100, 90, club.Primary)
+		circle(parent, 100, 84, 62, Color3.fromRGB(255, 255, 255))
+		Art.emblem(parent, club, logoId, 52, 36, 96, crop)
+		text(parent, club.Short, 54, 149, 92, 28, club.OnPrimary)
+	elseif design == 3 then
+		shape(parent, 0, 30, 200, 140, club.Secondary, 0.08)
+		shape(parent, 6, 36, 188, 128, club.Primary, 0.08)
+		shape(parent, 6, 104, 188, 6, club.Secondary)
+		text(parent, club.Signs[1], 14, 42, 172, 56, club.OnPrimary)
+		text(parent, club.Name, 14, 116, 172, 40, club.OnPrimary)
+	elseif design == 4 then
+		shape(parent, 20, 0, 160, 200, Color3.fromRGB(18, 18, 20), 0.08)
+		shape(parent, 20, 150, 160, 8, club.Primary)
+		shape(parent, 20, 158, 160, 6, Color3.fromRGB(255, 255, 255))
+		text(parent, club.Org, 26, 6, 148, 34, Color3.fromRGB(255, 255, 255))
+		circle(parent, 100, 94, 52, Color3.fromRGB(255, 255, 255))
+		Art.emblem(parent, club, logoId, 58, 52, 84, crop)
+		text(parent, club.Short, 30, 166, 140, 30, Color3.fromRGB(255, 255, 255))
+	else
+		Art.emblem(parent, club, logoId, 10, 10, 180, crop)
+	end
+end
+
 function Art.logoImage(logoId: number): string
 	return string.format("rbxthumb://type=Asset&id=%d&w=420&h=420", logoId)
 end

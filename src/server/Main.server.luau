@@ -6,10 +6,13 @@ local Teams = game:GetService("Teams")
 local CollectionService = game:GetService("CollectionService")
 local TweenService = game:GetService("TweenService")
 local SoundService = game:GetService("SoundService")
+local DataStoreService = game:GetService("DataStoreService")
+local MarketplaceService = game:GetService("MarketplaceService")
 
 Players.CharacterAutoLoads = false -- הדמות נכנסת רק אחרי שבוחרים קבוצה
 
 local Config = require(ReplicatedStorage:WaitForChild("Config")) :: any
+local Art = require(ReplicatedStorage:WaitForChild("Art")) :: any
 local Gear = require(script.Parent:WaitForChild("Gear")) :: any
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ChooseEvent = Remotes:WaitForChild("Choose") :: RemoteEvent
@@ -221,7 +224,10 @@ StickerEvent.OnServerEvent:Connect(function(player: Player, position: unknown)
 	end
 	local list = stickers[player] or {}
 	stickers[player] = list
-	table.insert(list, Gear.placeSticker(player:GetAttribute("Club"), hit.Position, hit.Normal, stickerFolder))
+	local clubId = player:GetAttribute("Club") :: string
+	local design = held:GetAttribute("Design") :: number
+	table.insert(list, Gear.placeSticker(clubId, hit.Position, hit.Normal, stickerFolder, design))
+	Gear.setStickerDesign(held, clubId, design % Art.StickerDesigns + 1)
 	if #list > Config.StickersPerPlayer then
 		table.remove(list, 1):Destroy()
 	end
@@ -316,9 +322,15 @@ for _, tifo in CollectionService:GetTagged("Tifo") do
 	tifoUp[tifo:GetAttribute("Club") :: string] = true
 end
 local function setTifo(clubId: string, up: boolean)
+	local raised = up and not tifoUp[clubId]
 	tifoUp[clubId] = up
 	for tifo, home in tifoHome do
 		if tifo:GetAttribute("Club") == clubId then
+			-- בכל הרמה מתחלפת התפאורה: סמל ענק או ציור
+			local crest = raised and tifo:FindFirstChild("Crest", true) :: GuiObject?
+			if crest then
+				crest.Visible = not crest.Visible
+			end
 			-- מורידים אל מתחת ליציע העליון
 			local goal = if up then home else home + Vector3.new(0, -54, 0)
 			TweenService:Create(tifo, TweenInfo.new(2.5, Enum.EasingStyle.Sine), { CFrame = goal }):Play()
@@ -357,6 +369,57 @@ songSound.Name = "ClubSong"
 songSound.Volume = 0.8
 songSound.Parent = SoundService
 local songClub: string? = nil
+
+-- השיר האמיתי של כל קבוצה. אדמין שומר מספר פעם אחת, והוא נשאר גם אחרי שהשרת נסגר
+local realSongs: { [string]: number } = {}
+local function setRealSong(clubId: string, id: number)
+	realSongs[clubId] = id
+	ReplicatedStorage:SetAttribute("Song_" .. clubId, id)
+end
+for _, id in Config.ClubOrder do
+	setRealSong(id, Config.RealSongs[id] or 0)
+end
+local songStore: any = nil
+task.spawn(function()
+	local ok, store = pcall(function()
+		return DataStoreService:GetDataStore("ClubSongs")
+	end)
+	if not ok then
+		return
+	end
+	songStore = store
+	local loaded, saved = pcall(function()
+		return store:GetAsync("songs")
+	end)
+	if loaded and type(saved) == "table" then
+		for id, sound in saved do
+			if Config.Clubs[id] and type(sound) == "number" then
+				setRealSong(id, sound)
+			end
+		end
+	end
+end)
+local function validSound(id: unknown): boolean
+	return type(id) == "number" and id >= 1 and id < 2 ^ 53 and id % 1 == 0
+end
+local function saveRealSong(player: Player, clubId: string, id: number)
+	local known, info = pcall(function()
+		return MarketplaceService:GetProductInfoAsync(id)
+	end)
+	if known and info and info.AssetTypeId ~= Enum.AssetType.Audio.Value then
+		notice(player, "המספר הזה הוא לא שיר")
+		return
+	end
+	setRealSong(clubId, id)
+	local ok = songStore ~= nil and pcall(function()
+		songStore:UpdateAsync("songs", function(old: any)
+			local all = if type(old) == "table" then old else {}
+			all[clubId] = id
+			return all
+		end)
+	end)
+	notice(player, if ok then "השיר נשמר ל" .. Config.Clubs[clubId].Name else "השיר נשמר רק עד שהשרת ייסגר")
+end
 
 local function stopSong()
 	songSound:Stop()
@@ -455,7 +518,8 @@ local function targets(key: unknown): { Player }
 	return list
 end
 
-local ORG_ACTIONS: { [any]: boolean } = { give = true, light = true, clear = true, tifo = true, mosaic = true, song = true, stopSong = true }
+local ORG_ACTIONS: { [any]: boolean } = { give = true, light = true, clear = true, tifo = true, mosaic = true, song = true, realSong = true, music = true, stopSong = true }
+local SONG_ACTIONS: { [any]: boolean } = { song = true, realSong = true, music = true, stopSong = true }
 
 AdminEvent.OnServerEvent:Connect(function(player: Player, action: unknown, target: unknown, item: unknown)
 	local isAdmin = player:GetAttribute("IsAdmin") == true
@@ -479,7 +543,7 @@ AdminEvent.OnServerEvent:Connect(function(player: Player, action: unknown, targe
 		end
 		lastAction[player] = now
 		-- לא קוטעים שיר של קבוצה אחרת
-		if (action == "song" or action == "stopSong") and songClub and songClub ~= own then
+		if SONG_ACTIONS[action] and songClub and songClub ~= own then
 			notice(player, "קבוצה אחרת שרה עכשיו")
 			return
 		end
@@ -492,8 +556,27 @@ AdminEvent.OnServerEvent:Connect(function(player: Player, action: unknown, targe
 		playSong(target, if club and type(item) == "number" then club.Songs[item] else nil)
 		return
 	elseif action == "songId" then
-		if type(item) == "number" and item >= 1 and item < 2 ^ 53 and item % 1 == 0 then
+		if validSound(item) then
 			playSong(target, { Name = "שיר היציע", SoundId = item, Lines = {} })
+		else
+			notice(player, "צריך לכתוב מספר שיר של רובלוקס")
+		end
+		return
+	elseif action == "music" then
+		local music = if type(item) == "number" then Config.Music[item] else nil
+		playSong(target, music and { Name = music.Name, SoundId = music.SoundId, Lines = {} })
+		return
+	elseif action == "realSong" then
+		local id = if type(target) == "string" then realSongs[target] else nil
+		if id and id ~= 0 then
+			playSong(target, { Name = Config.Clubs[target].Known or "שיר הקבוצה", SoundId = id, Lines = {} })
+		else
+			notice(player, "עוד אין הקלטה. כותבים מספר שיר ולוחצים שמור")
+		end
+		return
+	elseif action == "saveSong" then
+		if type(target) == "string" and Config.Clubs[target] and validSound(item) then
+			saveRealSong(player, target, item :: number)
 		else
 			notice(player, "צריך לכתוב מספר שיר של רובלוקס")
 		end

@@ -131,14 +131,14 @@ local emblemSlot = box(rolePage, 422, 0, 116, 116, INK)
 emblemSlot.BackgroundTransparency = 1
 local status = label(rolePage, "", 0, 452, 960, 34, 22, MUTED)
 
-local function roleCard(x: number, title: string, lines: string): (Frame, TextButton)
+local function roleCard(x: number, title: string, lines: string): (TextLabel, TextButton)
 	local card = box(rolePage, x, 176, 380, 270, PANEL)
 	round(card, 16)
-	label(card, title, 20, 22, 340, 44, 36, TEXT, true)
+	local head = label(card, title, 20, 22, 340, 44, 34, TEXT, true)
 	label(card, lines, 24, 76, 332, 110, 21, MUTED)
-	return card, button(card, "כניסה", 40, 196, 300, 56, ACCENT, nil, 26)
+	return head, button(card, "כניסה", 40, 196, 300, 56, ACCENT, nil, 26)
 end
-local _, orgButton = roleCard(80, "ארגון", "עמדה מול היציע, מיקרופון, דגלים ומדים. מחלק ציוד לאוהדים ומפעיל תפאורה ושירים")
+local orgTitle, orgButton = roleCard(80, "ארגון", "עמדה מול היציע, מיקרופון, דגלים ומדים. מחלק ציוד לאוהדים ומפעיל תפאורה ושירים")
 local _, fanButton = roleCard(500, "אוהד", "מקום ביציע של הקבוצה עם צעיף. ציוד נוסף מקבלים מהארגון או מהאדמין")
 local back = button(rolePage, "החלף קבוצה", 380, 486, 200, 44, BUTTON)
 
@@ -156,6 +156,7 @@ local function showRoles(clubId: string)
 	chosen = clubId
 	local club = Config.Clubs[clubId]
 	roleTitle.Text = club.Name
+	orgTitle.Text = if Config.OrgNames[clubId] then club.Org else "ארגון"
 	for _, old in emblemSlot:GetChildren() do
 		old:Destroy()
 	end
@@ -552,15 +553,30 @@ local songPage = page("Songs", "שירים")
 local songClub: string = Config.ClubOrder[1]
 local songButtons: { TextButton } = {}
 local clubTabs: { [string]: TextButton } = {}
-local known = label(songPage, "", 20, 226, 660, 40, 17, MUTED)
+local realButton = button(songPage, "", 20, 224, 660, 46, Color3.fromRGB(30, 132, 84), nil, 20)
+local function showReal()
+	local id = ReplicatedStorage:GetAttribute("Song_" .. songClub) :: number?
+	local name = Config.Clubs[songClub].Known or "שיר הקבוצה"
+	local ready = id ~= nil and id ~= 0
+	realButton.Text = if ready then "שיר אמיתי: " .. name else "שיר אמיתי: " .. name .. " (חסר מספר)"
+	realButton.BackgroundColor3 = if ready then Color3.fromRGB(30, 132, 84) else BUTTON
+end
+realButton.Activated:Connect(function()
+	AdminEvent:FireServer("realSong", songClub)
+end)
+ReplicatedStorage.AttributeChanged:Connect(showReal)
+for i, music in Config.Music do
+	button(songPage, music.Name, 685 - i * 133, 278, 128, 42, BUTTON, nil, 17).Activated:Connect(function()
+		AdminEvent:FireServer("music", songClub, i)
+	end)
+end
 local function showSongs(clubId: string)
 	songClub = clubId
 	for id, tab in clubTabs do
 		tab.BackgroundTransparency = if id == clubId then 0 else 0.65
 		tab.TextColor3 = if id == clubId then Config.Clubs[id].OnPrimary else TEXT
 	end
-	local real = Config.Clubs[clubId].Known
-	known.Text = if real then "שיר מוכר של הקהל: " .. real .. " (צריך להעלות לרובלוקס)" else ""
+	showReal()
 	for _, b in songButtons do
 		b:Destroy()
 	end
@@ -579,15 +595,14 @@ clubTabs = clubGrid(songPage, 62, function(id)
 		showSongs(id)
 	end
 end)
-local idLabel = label(songPage, "שיר אחר לפי מספר (Sound ID) מרובלוקס:", 20, 284, 660, 26, 18, MUTED)
 local idBox = make("TextBox", {
 	Name = "SoundId",
-	Position = UDim2.fromOffset(236, 316),
-	Size = UDim2.fromOffset(444, 48),
+	Position = UDim2.fromOffset(316, 330),
+	Size = UDim2.fromOffset(364, 48),
 	BackgroundColor3 = INK,
 	BorderSizePixel = 0,
 	Text = "",
-	PlaceholderText = "לדוגמה: 1234567890",
+	PlaceholderText = "מספר שיר מרובלוקס",
 	PlaceholderColor3 = MUTED,
 	TextColor3 = TEXT,
 	TextSize = 20,
@@ -595,7 +610,11 @@ local idBox = make("TextBox", {
 	Font = Enum.Font.GothamMedium,
 }, songPage)
 round(idBox, 10)
-local idPlay = button(songPage, "נגן מספר", 20, 316, 204, 48, ACCENT)
+local idPlay = button(songPage, "נגן מספר", 168, 330, 140, 48, ACCENT, nil, 18)
+local idSave = button(songPage, "שמור לקבוצה", 20, 330, 140, 48, ACCENT, nil, 18)
+idSave.Activated:Connect(function()
+	AdminEvent:FireServer("saveSong", songClub, tonumber((string.gsub(idBox.Text, "%D", ""))))
+end)
 idPlay.Activated:Connect(function()
 	AdminEvent:FireServer("songId", songClub, tonumber((string.gsub(idBox.Text, "%D", ""))))
 end)
@@ -605,7 +624,7 @@ end)
 songsButton.Activated:Connect(function()
 	local own = player:GetAttribute("Club") :: string?
 	showSongs(if Config.Clubs[target] then target :: string elseif not isAdmin() and own then own else songClub)
-	idLabel.Visible = isAdmin()
+	idSave.Visible = isAdmin()
 	idBox.Visible = isAdmin()
 	idPlay.Visible = isAdmin()
 	songPage.Visible = true

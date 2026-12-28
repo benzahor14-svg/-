@@ -386,7 +386,7 @@ return function(Config, Art, workspace)
 			part(area, V3(P * 2, FLOOR, 16), at(s, C, -8, FLOOR / 2), DARK, { name = "Platform" })
 			part(area, V3(P * 2, 0.1, 16), at(s, C, -8, FLOOR + 0.02), club.Primary, { ghost = true, name = "Carpet" })
 			local front = part(area, V3(P * 2, FLOOR + 3, 0.8), at(s, C, -16, (FLOOR + 3) / 2), club.Primary, { name = "Front" })
-			label(surface(front, "Front"), "ארגון " .. club.Name, club.OnPrimary)
+			label(surface(front, "Front"), club.Org, club.OnPrimary)
 			for _, u in { -P + 0.4, P - 0.4 } do
 				part(area, V3(0.8, FLOOR + 3, 16), at(s, C + u, -8, (FLOOR + 3) / 2), club.Secondary, { name = "Rail" })
 				local sp = part(area, V3(4, 7, 4), at(s, C + (u > 0 and P - 3 or 3 - P), -12.5, FLOOR + 3.5), rgb(24, 24, 28), { name = "Speaker" })
@@ -455,6 +455,7 @@ return function(Config, Art, workspace)
 		g.CanvasSize = Vector2.new(W, H)
 		g.Parent = tifo
 		Art.tifo(g, id, club, W, H)
+		Art.tifoCrest(g, club, Config.Logos[id], W, H, Config.LogoCrop[id]).ZIndex = 10
 
 		-- יריעות אנכיות משני צדי התפאורה
 		for _, d in { -1, 1 } do

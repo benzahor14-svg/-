@@ -9,7 +9,7 @@ local function read(p) return fs.readFile("src/" .. p) end
 local Config = luau.load(luau.compile(read("shared/Config.luau")), { environment = { Color3 = Color3 }, injectGlobals = true })()
 
 local Art = luau.load(luau.compile(read("shared/Art.luau")), {
-	environment = { Color3 = Color3, UDim2 = roblox.UDim2, UDim = roblox.UDim, Enum = Enum, Instance = Instance, Font = roblox.Font },
+	environment = { Color3 = Color3, Vector2 = roblox.Vector2, UDim2 = roblox.UDim2, UDim = roblox.UDim, Enum = Enum, Instance = Instance, Font = roblox.Font },
 	injectGlobals = true,
 })()
 

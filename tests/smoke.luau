@@ -25,7 +25,7 @@ local EVENTS = {
 	Players = { "PlayerAdded", "PlayerRemoving" }, Player = { "CharacterAdded", "AttributeChanged" },
 	Humanoid = { "Died" }, Model = { "ChildAdded" }, Tool = { "Activated", "Equipped", "Unequipped" }, TextButton = { "Activated" },
 	RemoteEvent = { "OnServerEvent", "OnClientEvent" }, Part = { "Touched" }, ClickDetector = { "MouseClick" },
-	TextBox = {}, RunService = { "RenderStepped" }, TextChatService = { "MessageReceived" },
+	TextBox = {}, ReplicatedStorage = { "AttributeChanged" }, RunService = { "RenderStepped" }, TextChatService = { "MessageReceived" },
 }
 local state, cache, extra = {}, {}, {}
 local drawn = {}
@@ -85,7 +85,10 @@ function M:GetDescendants()
 	go(self)
 	return o
 end
-function M:FindFirstChild(n) return kidOf(self, n) end
+function M:FindFirstChild(n, deep)
+	if deep then for _, d in self:GetDescendants() do if d.Name == n then return d end end return nil end
+	return kidOf(self, n)
+end
 function M:WaitForChild(n, t)
 	for _ = 1, 40 do local k = kidOf(self, n) if k then return k end task.wait(0.05) end
 	if t then return nil end
@@ -151,6 +154,12 @@ extra.RemoteEvent = {
 extra.Part = { CanSetNetworkOwnership = function() return true end, SetNetworkOwner = function() end }
 extra.Sound = { Play = function(self) state[self].playing = (state[self].playing or 0) + 1 end, Stop = function(self) state[self].playing = 0 end }
 extra.TweenService = { Create = function(_, i, _, goal) return { Play = function() for k, v in goal do i[k] = v end end } end }
+local saved = { Beitar = 777 }
+extra.DataStoreService = { GetDataStore = function() return {
+	GetAsync = function() return table.clone(saved) end,
+	UpdateAsync = function(_, _, f) saved = f(saved) end,
+} end }
+extra.MarketplaceService = { GetProductInfoAsync = function(_, id) return { AssetTypeId = if id == 555 then 13 else 3 } end }
 extra.AudioEmitter = { SetDistanceAttenuation = function() end }
 extra.Humanoid = { EquipTool = function(self, t) t.Parent = self.Parent t.Equipped:Fire() end }
 local LIMBS = { Head = { 1, 1, 1 }, UpperTorso = { 2, 1.6, 1 }, LowerTorso = { 2, 0.4, 1 }, HumanoidRootPart = { 2, 2, 1 }, LeftUpperArm = { 1, 1.2, 1 }, RightUpperArm = { 1, 1.2, 1 }, LeftUpperLeg = { 1, 1.3, 1 }, RightUpperLeg = { 1, 1.3, 1 } }
@@ -229,7 +238,7 @@ local function html(node)
 		elseif n:IsA("GuiObject") and n.Visible then
 			local p, s, a = n.Position, n.Size, n.AnchorPoint
 			local sc, rad = 1, 0
-			for _, c in n:GetChildren() do if c:IsA("UIScale") then sc = c.Scale elseif c:IsA("UICorner") then rad = c.CornerRadius.Scale > 0 and "50%" or c.CornerRadius.Offset .. "px" end end
+			for _, c in n:GetChildren() do if c:IsA("UIScale") then sc = c.Scale elseif c:IsA("UICorner") then rad = c.CornerRadius.Scale > 0 and c.CornerRadius.Scale * 100 .. "%" or c.CornerRadius.Offset .. "px" end end
 			local st = `position:absolute;box-sizing:border-box;left:calc({p.X.Scale * 100}% + {p.X.Offset}px);top:calc({p.Y.Scale * 100}% + {p.Y.Offset}px);width:calc({s.X.Scale * 100}% + {s.X.Offset}px);height:calc({s.Y.Scale * 100}% + {s.Y.Offset}px);transform-origin:{n.Rotation ~= 0 and "50% 50%" or a.X * 100 .. "% " .. a.Y * 100 .. "%"};transform:translate({-a.X * 100}%,{-a.Y * 100}%) scale({sc}) rotate({n.Rotation}deg);z-index:{n.ZIndex};overflow:{n.ClipsDescendants and "hidden" or "visible"};border-radius:{rad};`
 			if n.BackgroundTransparency < 1 then
 				local c = n.BackgroundColor3
@@ -458,6 +467,20 @@ admin.Songs.SoundId.Text = "1234567890"
 byText(admin, "נגן מספר").Activated:Fire()
 task.wait(0.05)
 check("שיר לפי מספר", sounds.ClubSong.SoundId == "rbxassetid://1234567890" and state[sounds.ClubSong].playing == 1)
+byText(admin, "שמור לקבוצה").Activated:Fire()
+task.wait(0.05)
+check("שיר נשמר לקבוצה", saved.Haifa == 1234567890 and saved.Beitar == 777 and RS:GetAttribute("Song_Haifa") == 1234567890)
+byText(admin, "שיר אמיתי: מי לא יבוא").Activated:Fire()
+task.wait(0.05)
+check("השיר האמיתי מתנגן", notices[#notices].Kind == "song" and notices[#notices].Name == "מי לא יבוא")
+remotes.Admin.OnServerEvent:Fire(localPlayer, "realSong", "Beitar")
+check("שיר שמור נטען מהמאגר", sounds.ClubSong.SoundId == "rbxassetid://777")
+remotes.Admin.OnServerEvent:Fire(localPlayer, "saveSong", "Netanya", 555)
+check("מספר שאינו שיר נדחה", saved.Netanya == nil and notices[#notices].Text == "המספר הזה הוא לא שיר")
+remotes.Admin.OnServerEvent:Fire(fan, "saveSong", "Haifa", 999)
+check("שחקן רגיל לא שומר שיר", saved.Haifa == 1234567890)
+byText(admin, "אולה אולה").Activated:Fire()
+check("הקלטה מהספרייה", sounds.ClubSong.SoundId == "rbxassetid://1836352563")
 admin.Songs.SoundId.Text = "אבג"
 byText(admin, "נגן מספר").Activated:Fire()
 task.wait(0.05)
@@ -465,8 +488,27 @@ check("מספר לא תקין נדחה", notices[#notices].Text == "צריך ל�
 for id, x in tifos do
 	local g = x[1].SurfaceGui
 	shots["tifo_" .. id] = html(g)
+	shots["scene_" .. id] = html(g:GetChildren()[1])
 end
 
+do
+	local crest = tifos.Beitar[1].SurfaceGui.Crest
+	local was = crest.Visible
+	for _ = 1, 2 do remotes.Admin.OnServerEvent:Fire(localPlayer, "tifo", "Beitar") end
+	check("תפאורה מתחלפת בהרמה", crest.Visible ~= was)
+	local Art, C = env.require(RS.Art), env.require(RS.Config)
+	for _, id in C.ClubOrder do
+		for d = 1, 4 do
+			local f = fakeInstance.new("Frame")
+			f.Size = r.UDim2.fromOffset(200, 200)
+			f.BackgroundTransparency = 1
+			Art.sticker(f, C.Clubs[id], C.Logos[id], C.LogoCrop[id], d)
+			task.wait()
+			shots["sticker_" .. id .. d] = html(f)
+		end
+	end
+	check("עיצוב מדבקה מתחלף", tools(localPlayer).Sticker:GetAttribute("Design") == 2)
+end
 for i = 1, 5 do
 	local p = join("Org" .. i, 100 + i)
 	p:SetAttribute("Club", "Haifa") p:SetAttribute("Role", "Org")

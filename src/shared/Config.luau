@@ -36,7 +36,7 @@ Config.LogoCrop = {
 
 -- 14 קבוצות ליגת העל, עונת 2026/27. הסדר הוא הסדר בתפריט.
 -- ShirtId / PantsId: מזהה של Shirt/Pants שהעליתם לרובלוקס. 0 = מדים מובנים.
--- Known: שיר מוכר של הקהל לפי כתבות. הקובץ עצמו לא כלול; צריך להעלות שיר עם זכויות ולשים את המזהה ב-SoundId.
+-- Known: שיר מוכר של הקהל לפי כתבות. המזהה שלו ב-Config.RealSongs, או נשמר מתוך המשחק (אדמין > שירים > שמור).
 -- Songs: מילים מקוריות. Beat: ‏x תוף חזק, o תוף גבוה, - שקט.
 Config.ClubOrder = {
 	"Haifa",
@@ -54,6 +54,43 @@ Config.ClubOrder = {
 	"RamatGan",
 	"HapoelJLM",
 }
+
+-- מזהי השירים האמיתיים ברובלוקס. 0 = עוד לא הועלה. מה שנשמר מתוך המשחק גובר על זה.
+Config.RealSongs = {
+	Haifa = 0,
+	BeerSheva = 0,
+	Beitar = 0,
+	MaccabiTA = 0,
+	HapoelTA = 0,
+	Netanya = 0,
+	HapoelHaifa = 0,
+	Sakhnin = 0,
+	KiryatShmona = 0,
+	Tiberias = 0,
+	HapoelPT = 1846418194, -- בטהובן, אודה לשמחה (הקלטת תזמורת)
+	MaccabiPT = 0,
+	RamatGan = 0,
+	HapoelJLM = 0,
+} :: { [string]: number }
+
+-- הקלטות מהספרייה הרשמית של רובלוקס, לכל הקבוצות
+Config.Music = {
+	{ Name = "אולה אולה", SoundId = 1836352563 },
+	{ Name = "כדורגל", SoundId = 1841782399 },
+	{ Name = "תופים", SoundId = 1841234704 },
+	{ Name = "הבה נגילה", SoundId = 1845924914 },
+	{ Name = "קהל", SoundId = 9119562527 },
+}
+
+-- שם ארגון האוהדים. קבוצה שלא מופיעה כאן מקבלת "ארגון" ושם הקבוצה.
+Config.OrgNames = {
+	Haifa = "הקופים הירוקים",
+	BeerSheva = "אולטרה סאות'",
+	MaccabiTA = "מכבי פנאטיקס",
+	HapoelTA = "אולטראס הפועל",
+	Netanya = "דיימונדס ארמי",
+	HapoelHaifa = "אולטראס גייט 5",
+} :: { [string]: string }
 
 Config.Clubs = {
 	Haifa = {
@@ -357,6 +394,7 @@ Config.Items = {
 
 for id, club in Config.Clubs do
 	(club :: any).Id = id
+	;(club :: any).Org = Config.OrgNames[id] or "ארגון " .. club.Name
 end
 
 return Config

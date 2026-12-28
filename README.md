@@ -22,3 +22,21 @@
 - עשר האחרות: מ-[TheSportsDB](https://www.thesportsdb.com/league/4644), שמורות בתוך הקובץ (`assets/logos`, נוצר עם `python3 build/logos.py`).
 - במשחק מפורסם צריך להדליק **Experience Settings > Security > Allow Mesh / Image APIs**. בלי זה מופיע שם הקבוצה.
 - הסמלים שייכים למועדונים.
+
+## שירים
+
+- `Config.Music`: הקלטות מהספרייה הרשמית של רובלוקס (APM, Pro Sound Effects).
+- השירים האמיתיים של הקהל לא נמצאו בספריית רובלוקס. מי שיש לו זכות לשיר מעלה אותו ל-create.roblox.com, ואז במשחק: אדמין > שירים > קבוצה > מספר > "שמור לקבוצה" (נשמר ב-DataStore), או ב-`Config.RealSongs`.
+
+## שמות הארגונים (`Config.OrgNames`)
+
+| קבוצה | שם | מקור |
+|---|---|---|
+| מכבי חיפה | הקופים הירוקים | ספורט 5 |
+| הפועל באר שבע | אולטרה סאות' | [ספורט 1](https://sport1.maariv.co.il/Tags/אולטרה-סאות/) |
+| מכבי תל אביב | מכבי פנאטיקס | [Modern Insurgent](https://www.moderninsurgent.org/news-analysis/war-on-the-terraces:-israel-palestine-in-international-ultras-culture) |
+| הפועל תל אביב | אולטראס הפועל | [ספורט 1](https://sport1.maariv.co.il/Tags/אולטראס-הפועל/) |
+| מכבי נתניה | דיימונדס ארמי | [ישראל היום](https://www.israelhayom.co.il/article/235001) |
+| הפועל חיפה | אולטראס גייט 5 | פורום אוהדים בלבד, לא מאומת |
+
+לשאר מופיע "ארגון" ושם הקבוצה.
