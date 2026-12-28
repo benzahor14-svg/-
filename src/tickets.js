@@ -1,9 +1,12 @@
 import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder,
-  MessageFlags, ModalBuilder, OverwriteType, PermissionFlagsBits as P, TextInputBuilder, TextInputStyle,
+  FileUploadBuilder, LabelBuilder, MessageFlags, ModalBuilder, OverwriteType, PermissionFlagsBits as P, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
 import { buildGame, recognizesGame } from './builder/game.js';
 import { buildSite, recognizesSite } from './builder/site.js';
+import { buildVideo, VideoError } from './builder/video.js';
+import { fileName } from './builder/parse.js';
+import { askAi, gameFromAi, siteFromAi, videoPlanFromAi } from './ai.js';
 import { answer, isCloseRequest, isHarmful } from './helper.js';
 import { BUYER_ROLE, BUYERS_CATEGORY, MANAGER_ROLES, ROLES, ROOMS, SHOP_CATEGORY } from './template.js';
 
@@ -15,7 +18,7 @@ const listButton = () => button('ticket:list', '📝 שליחת רשימה', But
 const closeButton = () => button('ticket:close', '🔒 סגירת הטיקט', ButtonStyle.Secondary);
 
 export const shopPanel = () => row(button('open:buy', '🛒 פתיחת טיקט קנייה', ButtonStyle.Success));
-export const buyerPanel = () => row(button('open:game', '🎮 בניית משחק'), button('open:site', '🌐 בניית אתר'));
+export const buyerPanel = () => row(button('open:game', '🎮 בניית משחק'), button('open:site', '🌐 בניית אתר'), button('open:video', '🎬 עריכת סרטון'));
 
 export const helperPanel = () => row(button('ask:open', '💬 שואלים את בלוקי'));
 
@@ -28,10 +31,11 @@ const KINDS = {
   buy: { prefix: 'קנייה', category: SHOP_CATEGORY },
   game: { prefix: 'משחק', category: BUYERS_CATEGORY, buyersOnly: true },
   site: { prefix: 'אתר', category: BUYERS_CATEGORY, buyersOnly: true },
+  video: { prefix: 'סרטון', category: BUYERS_CATEGORY, buyersOnly: true },
 };
 
 const INTRO = {
-  buy: 'כאן קונים את הרול **🛒 קנו** ב-**15 ₪**. הוא פותח גם בניית משחקים וגם בניית אתרים.\n\n'
+  buy: 'כאן קונים את הרול **🛒 קנו** ב-**15 ₪**. הוא פותח בניית משחקים, בניית אתרים ועריכת סרטונים.\n\n'
     + '1. כותבים איך רוצים לשלם: **קשקש** או **PayBox Young**.\n'
     + '2. מחכים שמנהל ישלח כאן את פרטי התשלום. לא משלמים למי שפונה בפרטי.\n'
     + '3. אחרי התשלום שולחים כאן צילום אישור, ומנהל מאשר.\n\n'
@@ -45,9 +49,15 @@ const INTRO = {
     + '```\nשם: מספרת רון\nסוג: עסק\nצבע: ירוק\nעלינו: מספרה שכונתית\nמחירים: תספורת - 60, צבע - 150\nטלפון: 050-0000000\n```\n'
     + '**סוגים:** עסק, חנות, גיימינג, תיק עבודות, אירוע\n'
     + 'כל שורה בצורה `כותרת: תוכן` הופכת לחלק באתר, ופסיקים יוצרים כרטיסים. לא כותבים פרטים אישיים שלא רוצים לפרסם.',
+  video: 'לוחצים על **📝 שליחת רשימה**, מעלים סרטונים או תמונות (ואם רוצים גם שיר), וכותבים איזו עריכה רוצים. לדוגמה:\n'
+    + '```\nכותרת: הניצחון שלי\nטקסט: חכו לסוף | GG\nאדיט מטורף\nטיקטוק\n```\n'
+    + '**אפקטים:** ולוסיטי, זום בקצב, הבזקים, רעידות, גליץ\'\n**צבעים:** קולנוע, צבעים חזקים, שחור לבן, רטרו\n'
+    + '**עוד:** הילוך איטי, מהיר פי 2, מ-3 עד 10 (חיתוך), טיקטוק / ריבוע / יוטיוב, ביט, בלי מוזיקה\n\n'
+    + 'עד 5 קבצים, והסרטון המוכן עד 40 שניות. ⚠️ יש אפשרות להבזקים; מי שרגיש לאור מהבהב כותב "בלי אפקטים".\n'
+    + 'מעלים רק סרטונים שלכם או שמותר לכם להשתמש בהם, ולא מעלים סרטונים של אחרים בלי רשות.',
 };
 
-const parseTopic = (channel) => channel?.topic?.match(/^ticket:(buy|game|site):(\d+)$/);
+const parseTopic = (channel) => channel?.topic?.match(/^ticket:(buy|game|site|video):(\d+)$/);
 const hasRole = (member, names) => member.roles.cache.some((r) => names.includes(r.name));
 const isManager = (member) => member.permissions.has(P.Administrator) || hasRole(member, MANAGER_ROLES);
 const isStaff = (member) => isManager(member) || hasRole(member, ROLES.filter((r) => r.staff).map((r) => r.name));
@@ -152,14 +162,35 @@ export async function closeTicket(interaction) {
 const PLACEHOLDER = {
   game: 'שם: אובי הקשת\nאובי 20 שלבים\nקפיצה כפולה\nחנות',
   site: 'שם: מספרת רון\nסוג: עסק\nצבע: ירוק\nמחירים: תספורת - 60, צבע - 150',
+  video: 'כותרת: הניצחון שלי\nטקסט: חכו לסוף | GG\nאדיט מטורף\nטיקטוק',
 };
 
 async function openListForm(interaction) {
   const ticket = parseTopic(interaction.channel);
   if (!ticket || ticket[1] === 'buy') return interaction.reply(privately('❌ זה לא טיקט בנייה.'));
   if (interaction.user.id !== ticket[2]) return interaction.reply(privately('❌ רק מי שפתח את הטיקט יכול לשלוח רשימה.'));
-  return interaction.showModal(modal('ticket:list', KINDS[ticket[1]].prefix === 'משחק' ? 'בניית משחק' : 'בניית אתר',
-    'מה לבנות? כל דבר בשורה חדשה', { placeholder: PLACEHOLDER[ticket[1]] }));
+  const kind = ticket[1];
+  if (kind === 'video') {
+    return interaction.showModal(new ModalBuilder().setCustomId('ticket:list').setTitle('עריכת סרטון').addLabelComponents(
+      new LabelBuilder().setLabel('סרטונים, תמונות ושיר').setDescription('עד 5 קבצים. הסדר כאן הוא הסדר בסרטון.')
+        .setFileUploadComponent(new FileUploadBuilder().setCustomId('files').setMinValues(1).setMaxValues(5).setRequired(true)),
+      new LabelBuilder().setLabel('איזו עריכה? כל דבר בשורה חדשה')
+        .setTextInputComponent(new TextInputBuilder().setCustomId('text').setStyle(TextInputStyle.Paragraph)
+          .setMaxLength(1000).setPlaceholder(PLACEHOLDER.video).setRequired(true)),
+    ));
+  }
+  return interaction.showModal(modal('ticket:list', kind === 'game' ? 'בניית משחק' : 'בניית אתר',
+    'מה לבנות? כל דבר בשורה חדשה', { placeholder: PLACEHOLDER[kind] }));
+}
+
+async function download(attachments) {
+  const files = [...attachments.values()];
+  if (files.reduce((sum, file) => sum + file.size, 0) > 80 * 1024 * 1024) throw new VideoError('הקבצים ביחד גדולים מדי (עד 80MB).');
+  return Promise.all(files.map(async ({ url, name }) => {
+    const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+    if (!response.ok) throw new Error(`הורדת ${name} נכשלה: ${response.status}`);
+    return { name, data: Buffer.from(await response.arrayBuffer()) };
+  }));
 }
 
 /** הטופס של הרשימה נשלח. */
@@ -169,7 +200,8 @@ export async function handleListForm(interaction) {
     return interaction.reply(privately('❌ זה לא טיקט בנייה שלך.'));
   }
   await interaction.deferReply();
-  return interaction.editReply(projectReply(ticket[1], interaction.fields.getTextInputValue('text'), interaction.id));
+  const files = ticket[1] === 'video' ? interaction.fields.getUploadedFiles('files', true) : undefined;
+  return interaction.editReply(await projectReply(ticket[1], interaction.fields.getTextInputValue('text'), interaction.id, files));
 }
 
 export async function handleTicketButton(interaction) {
@@ -180,20 +212,56 @@ export async function handleTicketButton(interaction) {
   if (interaction.customId === 'ticket:list') return openListForm(interaction);
 }
 
-function projectReply(kind, text, id) {
-  if (isHarmful(text)) {
-    return '❌ אני לא בונה דברים שפוגעים באחרים, כמו DDoS, פישינג, וירוסים או "רובקס בחינם". אפשר לשלוח רשימה אחרת.';
+const REFUSAL = '❌ אני לא בונה דברים שפוגעים באחרים, כמו DDoS, פישינג, וירוסים או "רובקס בחינם". אפשר לשלוח רשימה אחרת.';
+const HOW_TO = {
+  game: 'פותחים ב-Roblox Studio: File ← Open from File, ואז Play.',
+  site: 'מורידים ופותחים בדפדפן.',
+  video: 'אפשר לצפות כאן ולהוריד.',
+};
+
+/** בונה עם AI אם הוא זמין, ואחרת מהתבניות. null = לא הובן. */
+async function build(kind, text, files) {
+  if (kind === 'video') {
+    const plan = await videoPlanFromAi(text);
+    return plan === 'REFUSE' ? plan : buildVideo(plan ?? text, await download(files));
   }
-  const looksLikeList = kind === 'game' ? recognizesGame(text) : recognizesSite(text);
+  if (kind === 'game') {
+    const plan = await gameFromAi(text);
+    if (plan === 'REFUSE') return plan;
+    if (plan) return { ...buildGame(text, plan), ai: true };
+    return recognizesGame(text) ? buildGame(text) : null;
+  }
+  const html = await siteFromAi(text);
+  if (html === 'REFUSE') return html;
+  if (html) {
+    const name = text.match(/(?:^|\n)\s*שם[^:\n]*:\s*(.+)/)?.[1].trim().slice(0, 80) ?? 'האתר שלך';
+    return { name, file: Buffer.from(html), fileName: fileName(name, 'html'), included: ['אתר בהתאמה אישית'], missing: [], ai: true };
+  }
+  return recognizesSite(text) ? buildSite(text) : null;
+}
+
+async function projectReply(kind, text, id, files) {
+  if (isHarmful(text)) return REFUSAL;
+  if (kind === 'video' && !files) return 'לוחצים על 📝 שליחת רשימה ומעלים שם את הסרטון.';
   const question = /\?|^(איך|מה|איפה|למה|כמה|מי)(\s|$)/.test(text) && !text.includes('\n') && !text.includes(':');
-  if (!looksLikeList || question) return answer(text) ?? 'לא הבנתי 🤔 כתבו רשימה כמו בדוגמה למעלה.';
-  const result = kind === 'game' ? buildGame(text) : buildSite(text);
+  if (question && !files) return answer(text) ?? await askAi(text) ?? 'לא הבנתי 🤔 כתבו רשימה כמו בדוגמה למעלה.';
+  let result;
+  try {
+    result = await build(kind, text, files);
+  } catch (error) {
+    if (error instanceof VideoError) return { content: `❌ ${error.message}`, components: [row(listButton(), closeButton())] };
+    throw error;
+  }
+  if (result === 'REFUSE') return REFUSAL;
+  if (!result) return answer(text) ?? 'לא הבנתי 🤔 כתבו רשימה כמו בדוגמה למעלה.';
   return {
     content: [
       `✅ **${result.name}** מוכן!`,
       `כלול: ${result.included.join(', ')}`,
       result.missing.length ? `⚠️ את זה אני עוד לא יודע לבנות, אז זה לא נכנס: ${result.missing.join(', ')}` : '',
-      kind === 'game' ? 'פותחים ב-Roblox Studio: File ← Open from File, ואז Play.' : 'מורידים ופותחים בדפדפן.',
+      result.notes ? `🎮 ${result.notes}` : '',
+      result.ai ? '🤖 נבנה עם AI, אז כדאי לבדוק שהכול עובד לפני שמפרסמים.' : '',
+      HOW_TO[kind],
       'רוצים שינוי? שולחים רשימה מלאה חדשה. סיימתם? לוחצים 🔒 או כותבים `/סגור`.',
     ].filter(Boolean).join('\n').slice(0, 2000),
     files: [new AttachmentBuilder(result.file, { name: `${kind}-${id}.${result.fileName.split('.').pop()}` })],
@@ -219,6 +287,7 @@ export async function handleTicketMessage(message) {
     return true;
   }
 
-  await message.reply(projectReply(kind, text, message.id));
+  const files = message.attachments?.size ? message.attachments : undefined;
+  await message.reply(await projectReply(kind, text, message.id, files));
   return true;
 }

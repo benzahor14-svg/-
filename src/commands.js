@@ -1,7 +1,8 @@
 import {
   EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits as P, SlashCommandBuilder,
 } from 'discord.js';
-import { answer } from './helper.js';
+import { askAi } from './ai.js';
+import { answer, isHarmful } from './helper.js';
 import { addWarning, clearWarnings, forget, getLearned, getWarnings, learn } from './store.js';
 import { closeTicket } from './tickets.js';
 
@@ -46,7 +47,8 @@ async function setLock(interaction, locked) {
 }
 
 export async function askBlocky(guild, question) {
-  const reply = answer(question, await getLearned(guild));
+  const known = answer(question, await getLearned(guild));
+  const reply = known ?? (isHarmful(question) ? null : (await askAi(question))?.replace(/^REFUSE.*/s, 'בזה אני לא יכול לעזור.').slice(0, 1500));
   return `**${question.replace(/\s+/g, ' ')}**\n${reply ?? 'את זה אני עוד לא יודע 🤔 אפשר לנסח אחרת, או לשאול בחדר ❓・שאלות-ועזרה.'}`;
 }
 

@@ -128,6 +128,12 @@ const GENRES = {
   },
 };
 
+// בסיס ריק למשחקים שה-AI מתכנן בעצמו
+const EMPTY = {
+  label: 'משחק בהתאמה אישית', test: /$^/, stats: [['Coins', 0]],
+  build: ({ theme }) => ({ world: [part('Ground', [0, -0.5, 0], [200, 1, 200], 0x4b974b, { material: 'grass' }), spawn([0, 0.5, 0], theme)], server: [] }),
+};
+
 const FEATURES = {
   doubleJump: { label: 'קפיצה כפולה', test: /קפיצ.*כפול|כפול.*קפיצ|double ?jump/i, client: ['doubleJump'] },
   sprint: { label: 'ריצה עם Shift', test: /ריצה|לרוץ|ספרינט|sprint/i, client: ['sprint'] },
@@ -145,16 +151,37 @@ const FEATURES = {
 export const recognizesGame = (text) =>
   [...Object.values(GENRES), ...Object.values(FEATURES)].some(({ test }) => test.test(text));
 
-export function buildGame(text) {
+export const GENRE_KEYS = Object.keys(GENRES);
+export const FEATURE_KEYS = Object.keys(FEATURES);
+
+/** חלקים וסקריפטים מה-AI. כל ערך נבדק, כדי שהקובץ תמיד ייפתח. */
+function customParts(list) {
+  const vector = (v, min, max) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) && v.map((n) => Math.min(max, Math.max(min, n)));
+  const folders = new Map([['', []]]);
+  for (const raw of Array.isArray(list) ? list.slice(0, 300) : []) {
+    const position = vector(raw?.position, -5000, 5000);
+    const size = vector(raw?.size, 0.05, 2000);
+    if (!position || !size) continue;
+    const key = String(raw.folder ?? '').slice(0, 50);
+    if (!folders.has(key)) folders.set(key, []);
+    folders.get(key).push(part(String(raw.name ?? 'Part').slice(0, 50), position, size, /^#[0-9a-f]{6}$/i.test(raw.color) ? parseInt(raw.color.slice(1), 16) : 0xa3a2a5,
+      { material: Object.hasOwn(MATERIAL, raw.material) ? raw.material : 'smooth', collide: raw.collide !== false }));
+  }
+  return [...folders].flatMap(([key, parts]) => (key ? [folder(key, parts)] : parts));
+}
+
+/** plan (לא חובה): תוכנית מה-AI, ראו gameFromAi. */
+export function buildGame(text, plan) {
   const items = parseList(text);
-  const name = (take(items, /^(שם|שם המשחק|name)$/i) ?? 'המשחק שלי').slice(0, 60);
+  const name = String(take(items, /^(שם|שם המשחק|name)$/i) ?? plan?.name ?? 'המשחק שלי').slice(0, 60);
   const wanted = items.map((entry) => entry.text);
   const all = wanted.join('\n');
-  const genre = Object.values(GENRES).find((g) => g.test.test(all)) ?? GENRES.collect;
-  const stages = Math.min(60, Math.max(3, Number(all.match(/(\d+)\s*(?:שלבים|שלב|stages?)/i)?.[1] ?? all.match(/שלבים:?\s*(\d+)/)?.[1] ?? 15)));
+  const genre = plan ? (Object.hasOwn(GENRES, plan.genre) ? GENRES[plan.genre] : EMPTY)
+    : Object.values(GENRES).find((g) => g.test.test(all)) ?? GENRES.collect;
+  const stages = Math.min(60, Math.max(3, Number(all.match(/(\d+)\s*(?:שלבים|שלב|stages?)/i)?.[1] ?? all.match(/שלבים:?\s*(\d+)/)?.[1] ?? plan?.stages ?? 15) || 15));
   const theme = COLORS.find(([test]) => test.test(all))?.[1] ?? 0x3498db;
 
-  const features = Object.values(FEATURES).filter((f) => f.test.test(all));
+  const features = Object.entries(FEATURES).filter(([key, f]) => (Array.isArray(plan?.features) ? plan.features.includes(key) : f.test.test(all))).map(([, f]) => f);
   const has = (key) => Boolean(genre[key]) || features.some((f) => f[key]);
   const matched = (line) => genre.test.test(line) || features.some((f) => f.test.test(line))
     || COLORS.some(([test]) => test.test(line)) || /\d+\s*שלב/.test(line);
@@ -169,6 +196,12 @@ export function buildGame(text) {
   for (const feature of features) {
     for (const file of feature.server ?? []) server.push(script(file, lua(file)));
     for (const file of feature.client ?? []) client.push(script(file, lua(file), 'LocalScript'));
+  }
+  world.push(...customParts(plan?.parts));
+  const custom = (Array.isArray(plan?.scripts) ? plan.scripts : []).filter((s) => typeof s?.source === 'string' && s.source.length < 60_000).slice(0, 15);
+  for (const { name: label, side, source } of custom) {
+    const className = side === 'client' ? 'LocalScript' : 'Script';
+    (side === 'client' ? client : server).push(script(String(label ?? className).slice(0, 50), source.replace(/[^\P{Cc}\n\t]/gu, ''), className));
   }
   // באובי המטבעות והטרמפולינות נמצאים ליד ההתחלה, כי אין שם רצפה גדולה.
   const spread = genre === GENRES.obby ? 5 : 45;
@@ -190,14 +223,19 @@ export function buildGame(text) {
 
   const file = serialize([
     item('Workspace', 'Workspace', '', world),
-    item('Lighting', 'Lighting', '<float name="ClockTime">14</float>'),
+    item('Lighting', 'Lighting', '<float name="ClockTime">15</float><float name="Brightness">2.5</float>', [
+      item('Atmosphere', 'Atmosphere', '<float name="Density">0.28</float><float name="Haze">1.2</float>'),
+      item('BloomEffect', 'Bloom', '<float name="Intensity">0.6</float><float name="Size">24</float><float name="Threshold">1.4</float>'),
+      item('ColorCorrectionEffect', 'Colors', '<float name="Contrast">0.08</float><float name="Saturation">0.18</float>'),
+    ]),
     item('ReplicatedStorage', 'ReplicatedStorage', '', shared),
     item('ServerScriptService', 'ServerScriptService', '', server),
     item('StarterPlayer', 'StarterPlayer', '', [item('StarterPlayerScripts', 'StarterPlayerScripts', '', client)]),
   ]);
   return {
     name, file: Buffer.from(file), fileName: fileName(name, 'rbxlx'),
-    included: [genre === GENRES.obby ? `אובי עם ${stages} שלבים` : genre.label, ...features.map((f) => f.label)],
-    missing: wanted.filter((line) => !matched(line)),
+    included: [genre === GENRES.obby ? `אובי עם ${stages} שלבים` : genre.label, ...features.map((f) => f.label), ...custom.map((s) => String(s.name ?? 'סקריפט').slice(0, 50))],
+    notes: plan?.notes ? String(plan.notes).slice(0, 300) : undefined,
+    missing: plan ? [] : wanted.filter((line) => !matched(line)),
   };
 }

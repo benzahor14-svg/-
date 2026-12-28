@@ -7,6 +7,8 @@ const { answer, isCloseRequest, isHarmful } = await import('../src/helper.js');
 const { addWarning, forget, getLearned, getWarnings, learn } = await import('../src/store.js');
 const { handleRequest } = await import('../src/http.js');
 const { buildGame } = await import('../src/builder/game.js');
+const { buildVideo, parseVideoRequest } = await import('../src/builder/video.js');
+const { chat } = await import('../src/ai.js');
 const { buildSite } = await import('../src/builder/site.js');
 const { COMMANDS } = await import('../src/commands.js');
 const { POSTS, BOT_DESCRIPTION } = await import('../src/content.js');
@@ -141,4 +143,35 @@ test('רק בקשות חתומות מדיסקורד מתקבלות', async () =>
   assert.deepEqual(await good.json(), { type: 1 });
   assert.equal((await send({ 'x-signature-ed25519': signature, 'x-signature-timestamp': '6' })).status, 401);
   assert.equal((await send({})).status, 401);
+});
+
+test('תוכנית AI: רק ערכים תקינים נכנסים לקובץ', () => {
+  const xml = buildGame('שם: חלל', {
+    genre: 'empty', features: ['shop'], notes: 'טסים',
+    parts: [{ name: 'רקטה', folder: 'Ships', position: [0, 5, 0], size: [2, 9, 2], color: '#ff0000' }, { name: 'שבור', position: ['x'], size: null }],
+    scripts: [{ name: 'טיסה', side: 'client', source: 'print("a < b")' }, { name: 'רע', source: 5 }],
+  }).file.toString();
+  assert.ok(xml.includes('Ships') && xml.includes('רקטה') && !xml.includes('שבור'));
+  assert.ok(xml.includes('print(&quot;a &lt; b&quot;)') && xml.includes('Remotes'));
+});
+
+test('בלי AI זמין חוזרים לתבניות', async () => {
+  process.env.AI_GATEWAY_API_KEY = 'x';
+  const noCard = async () => Response.json({ error: { type: 'customer_verification_required' } }, { status: 403 });
+  assert.equal(await chat('s', 'p', { fetcher: noCard }), null);
+  const works = async () => Response.json({ choices: [{ finish_reason: 'stop', message: { content: ' שלום ' } }] });
+  assert.equal(await chat('s', 'p', { fetcher: works }), 'שלום');
+  delete process.env.AI_GATEWAY_API_KEY;
+});
+
+test('עריכת וידאו: הבקשה מובנת, תמונה הופכת לסרטון, קובץ מזויף נדחה', async () => {
+  const plan = parseVideoRequest('כותרת: ניצחון\nעריכה מטורפת\nטיקטוק\nמ-2 עד 5\nדרקון');
+  assert.deepEqual(plan.trim, [2, 5]);
+  assert.ok(plan.effects.includes('velocity') && plan.beat && plan.title === 'ניצחון');
+  assert.deepEqual(plan.missing, ['דרקון']);
+  const { readFileSync } = await import('node:fs');
+  const image = { name: 'a.png', data: readFileSync(new URL('../assets/gg.png', import.meta.url)) };
+  const video = await buildVideo('ריבוע, מהיר פי 3', [image]);
+  assert.equal(video.file.subarray(4, 8).toString(), 'ftyp');
+  await assert.rejects(buildVideo('זום', [{ name: 'x.mp4', data: Buffer.from('#EXTM3U\n/etc/passwd') }]), /פגום/);
 });
