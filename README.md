@@ -38,5 +38,12 @@
 | הפועל תל אביב | אולטראס הפועל | [ספורט 1](https://sport1.maariv.co.il/Tags/אולטראס-הפועל/) |
 | מכבי נתניה | דיימונדס ארמי | [ישראל היום](https://www.israelhayom.co.il/article/235001) |
 | הפועל חיפה | אולטראס גייט 5 | פורום אוהדים בלבד, לא מאומת |
+| בית"ר ירושלים | גוב האריות | [ynet](https://www.ynet.co.il/articles/0,7340,L-4628956,00.html), יוזמה ללא אלימות וגזענות |
+| בני סכנין | אולטראס סכנין 03 | [MERIP](https://www.merip.org/2022/11/the-re-politicization-of-palestinian-soccer/), [פייסבוק](https://www.facebook.com/p/Ultras-Sakhnin-03-100063768691007/) |
+| קריית שמונה | בלו ליונס 07 | ynet |
+| טבריה | אולטראס טבריה | [עלון משחק](https://user-oqw6j7d.cld.bz/tbryh-qryt-shmvnh-25-03-22/20/), מקור יחיד |
+| הפועל פתח תקווה | הכחולה | [וואלה](https://sports.walla.co.il/item/3880704), עמותת אוהדים |
+| מכבי פתח תקווה | מן אין בלו | [פורום אוהדים](https://www.tapatalk.com/groups/ultrastifosi/ultras-group-names-t25239.html) בלבד, לא מאומת |
+| הפועל ירושלים | הבריגדה | [ויקיפדיה](https://he.wikipedia.org/wiki/הפועל_ירושלים_(כדורסל)), מוכר בעיקר מהכדורסל |
 
-לשאר מופיע "ארגון" ושם הקבוצה.
+להפועל רמת גן לא נמצא שם, ומופיע "ארגון הפועל רמת גן".

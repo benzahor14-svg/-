@@ -90,6 +90,13 @@ Config.OrgNames = {
 	HapoelTA = "אולטראס הפועל",
 	Netanya = "דיימונדס ארמי",
 	HapoelHaifa = "אולטראס גייט 5",
+	Beitar = "גוב האריות",
+	Sakhnin = "אולטראס סכנין 03",
+	KiryatShmona = "בלו ליונס 07",
+	Tiberias = "אולטראס טבריה",
+	HapoelPT = "הכחולה",
+	MaccabiPT = "מן אין בלו",
+	HapoelJLM = "הבריגדה",
 } :: { [string]: string }
 
 Config.Clubs = {
