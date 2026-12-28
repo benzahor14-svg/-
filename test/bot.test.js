@@ -183,3 +183,14 @@ test('עריכת וידאו: הבקשה מובנת, תמונה הופכת לסר
   assert.equal(video.file.subarray(4, 8).toString(), 'ftyp');
   await assert.rejects(buildVideo('זום', [{ name: 'x.mp4', data: Buffer.from('#EXTM3U\n/etc/passwd') }]), /פגום/);
 });
+
+test('מוזיקה: קישור, חיפוש עם מפתח, ובלי מפתח', async () => {
+  const { findSong, youtubeLink } = await import('../src/music.js');
+  assert.equal(youtubeLink('https://youtu.be/dQw4w9WgXcQ?si=x'), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  assert.equal(youtubeLink('https://www.youtube.com/watch?list=a&v=dQw4w9WgXcQ'), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  assert.equal(youtubeLink('שיר יפה'), undefined);
+  const found = async () => Response.json({ items: [{ id: { videoId: 'dQw4w9WgXcQ' } }] });
+  assert.equal(await findSong('שיר', { key: 'k', fetcher: found }), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  assert.equal(await findSong('שיר', { key: 'k', fetcher: async () => new Response('', { status: 403 }) }), null);
+  assert.equal(await findSong('שיר', { key: '' }), null);
+});

@@ -3,6 +3,7 @@ import {
 } from 'discord.js';
 import { askAi } from './ai.js';
 import { answer, isHarmful } from './helper.js';
+import { playMusic } from './music.js';
 import { addWarning, clearWarnings, forget, getLearned, getWarnings, learn } from './store.js';
 import { closeTicket } from './tickets.js';
 
@@ -167,6 +168,8 @@ export const COMMANDS = [
     await i.deferReply();
     await i.editReply(await askBlocky(i.guild, question));
   }, { options: (b) => b.addStringOption((o) => o.setName('שאלה').setDescription('מה רוצים לדעת').setMaxLength(300).setRequired(true)) }),
+  command('מוזיקה', 'מוצא שיר ביוטיוב ופותח האזנה ביחד', playMusic,
+    { options: (b) => b.addStringOption((o) => o.setName('שיר').setDescription('שם השיר או קישור מיוטיוב').setMaxLength(100).setRequired(true)) }),
   command('סגור', 'סוגר את הטיקט שנמצאים בו', (i) => closeTicket(i)),
   command('פינג', 'בודק שהבוט עובד', (i) => i.reply('🏓 פונג! אני עובד.')),
   command('שרת', 'מידע על השרת', (i) => i.reply({ embeds: [embed(i.guild.name).setThumbnail(i.guild.iconURL()).addFields(
