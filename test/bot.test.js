@@ -199,7 +199,7 @@ test('נגן: מוצא שיר לפי שם, ומנגן תור עד הסוף', asy
   const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
   const path = await import('node:path');
-  const { listSongs, matchSong, Session } = await import('../src/player.js');
+  const { listSongs, matchSong, saveSong, Session } = await import('../src/player.js');
   const { makeBeat } = await import('../src/builder/video.js');
   const dir = await mkdtemp(path.join(tmpdir(), 'songs-'));
   try {
@@ -209,6 +209,9 @@ test('נגן: מוצא שיר לפי שם, ומנגן תור עד הסוף', asy
     assert.equal(songs.length, 2);
     assert.equal(matchSong(songs, 'תל אביב').title, 'עומר אדם - תל אביב');
     assert.equal(matchSong(songs, 'משהו שלא קיים'), undefined);
+    assert.equal(await saveSong(songs[0], '../../רע: שיר/חדש', dir), 'רע שיר חדש');
+    assert.equal(await saveSong(songs[0], 'רע שיר חדש', dir), undefined);
+    assert.equal((await listSongs(dir)).length, 3);
     const said = [];
     const started = Date.now();
     await new Promise((resolve) => {

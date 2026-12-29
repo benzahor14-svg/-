@@ -22,7 +22,18 @@
 3. ב-Discord Developer Portal, תחת Bot, מוודאים ש-Message Content Intent דולק.
 4. מריצים `npm start`. הבוט עובד כל עוד התהליך רץ.
 
-## מוזיקה בחדר קול (רק בהפעלה במחשב)
+## מוזיקה בשרת שדולק תמיד
+
+בשרת Ubuntu 24.04, כ-root:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/benzahor14-svg/-/claude/brave-knuth-a7cxtw/install.sh -o install.sh && bash install.sh
+```
+
+אותה פקודה גם מעדכנת. הטוקן ב-`/etc/blocky.env`, השירים ב-`/var/lib/blocky/songs`, יומן: `journalctl -u blocky -f`.
+מנהלי השרת מוסיפים שיר מדיסקורד: מצרפים קובץ וכותבים `!שמור שם השיר`. מוחקים עם `!מחק`.
+
+## מוזיקה בחדר קול (גם בהפעלה במחשב)
 
 שמים קבצי mp3 בתיקייה `songs`, נכנסים לחדר קול וכותבים `!נגן שם השיר` (או `m!p`). עוד: `!דלג`, `!עצור`, `!שירים`. אפשר גם לצרף קובץ ל-`!נגן`.
 זה עובד במקביל ל-Vercel, כל עוד החלון של `start.bat` פתוח.

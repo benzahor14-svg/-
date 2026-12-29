@@ -1,1 +1,2 @@
 *.bat -text
+install.sh text eol=lf
