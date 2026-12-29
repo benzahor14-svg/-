@@ -1,7 +1,7 @@
-# בוט קופונים לוואטסאפ
+# בוט קופונים לטלגרם, לאתר ולוואטסאפ
 
-לקוח כותב שם של חנות, והבוט מחזיר קודי הנחה בתוקף. המנהל מוסיף ומוחק קופונים בהודעות וואטסאפ.
-הבוט עובד מול ה-API הרשמי של וואטסאפ (WhatsApp Cloud API), רץ על Vercel ושומר את הקופונים ב-Upstash Redis.
+לקוח כותב שם של חנות, והבוט מחזיר קודי הנחה בתוקף. המנהל מוסיף ומוחק קופונים בהודעות לבוט.
+הבוט רץ על Vercel ושומר את הקופונים ב-Upstash Redis.
 
 ## ניסיון במחשב
 
@@ -23,7 +23,16 @@ npm test
 
 כל קוד נשמר פעם אחת: הוספה של קוד שכבר קיים מחליפה אותו, גם אם הוא של חנות אחרת.
 
-## העלאה לאוויר
+## חיבור טלגרם
+
+1. בטלגרם כותבים ל-[@BotFather](https://t.me/BotFather) `/newbot`, בוחרים שם ומקבלים טוקן.
+2. ב-Vercel מוסיפים משתנה סביבה `TELEGRAM_BOT_TOKEN`, ובלשונית Storage מחברים Upstash Redis. עושים Redeploy.
+3. פותחים פעם אחת בדפדפן את `https://<הפרויקט>.vercel.app/api/telegram`. הדף מחבר את הבוט ומציג קישור אליו.
+4. שולחים לבוט `/id`, שמים את המספר ב-`TELEGRAM_ADMIN_IDS` ועושים שוב Redeploy. עכשיו אפשר להוסיף קופונים.
+
+## חיבור וואטסאפ (לא חובה)
+
+דרך ה-API הרשמי של וואטסאפ (WhatsApp Cloud API).
 
 1. **Meta:** ב-[developers.facebook.com](https://developers.facebook.com/apps) יוצרים אפליקציה עם WhatsApp. מהמסך API Setup מעתיקים את ה-Access token ואת ה-Phone number ID, ומ-App settings > Basic את ה-App secret.
 2. **Vercel:** מייבאים את המאגר כפרויקט חדש (Framework: Other). בלשונית Storage מחברים Upstash Redis.
