@@ -1,0 +1,11 @@
+{
+  "name": "whatsapp-coupon-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "chat": "node scripts/chat.js",
+    "test": "node --test"
+  }
+}
