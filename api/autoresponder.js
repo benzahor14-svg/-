@@ -33,3 +33,10 @@ export async function POST(request) {
     return Response.json({ replies: [] }); // An error page could end up in someone's chat.
   }
 }
+
+/** For someone who opens the address in a browser. */
+export function GET() {
+  return new Response('הכתובת הזו תקינה, אבל היא לא דף שפותחים בדפדפן.\nמעתיקים אותה לאפליקציית AutoResponder, בסוג התשובה Web server.', {
+    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+  });
+}
