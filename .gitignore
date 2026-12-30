@@ -1,1 +1,4 @@
 *.mp4
+assets/
+renders/**/*_seq_*
+__pycache__/
