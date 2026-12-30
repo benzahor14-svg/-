@@ -1702,7 +1702,7 @@ def build_gi():
     bg = w.node_tree.nodes["Background"]
     bg.inputs[0].default_value, bg.inputs[1].default_value = (.50, .68, 1, 1), 2.2
     sun = link("sun", bpy.data.lights.new("sun", "SUN"))
-    sun.data.energy, sun.data.angle, sun.data.color = 17, .009, (1, .74, .45)
+    sun.data.energy, sun.data.angle, sun.data.color = 14, .009, (1, .74, .45)
     sun.rotation_euler = Vector(SUN_DIR).to_track_quat("-Z", "Y").to_euler()
     # שרשראות נורות מצד לצד
     bm, wire = bulb_material(), []
@@ -1946,8 +1946,10 @@ def main():
     tag = o.name or (f"skin_{SSS_LEVEL}" if o.shot == "skin" else f"stage{STAGE}" + ("" if o.shot == "main" else "_" + o.shot))
     frames = [1] if o.shot in ("wall", "cat", "skin", "beard") else range(1, N_FRAMES + 1) if o.video else [int(x) for x in o.frames.split(",")]
     for f in frames:
-        sc.frame_set(f)
         sc.render.filepath = os.path.join(o.out, f"{tag}_{f:04d}.png")
+        if o.video and os.path.exists(sc.render.filepath):
+            continue                 # ממשיך מהמקום שבו נעצר
+        sc.frame_set(f)
         bpy.ops.render.render(write_still=True)
         print("rendered", sc.render.filepath, flush=True)
     if o.video:
