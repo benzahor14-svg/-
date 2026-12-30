@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Give Peace a Chance • משחקי מילים</title>
+<meta name="claude:search" content="משחק ללימוד 12 מילים באנגלית לדוברי עברית: כרטיסיות עם השמעה, תמונות, האזנה, התאמה, זיכרון, איות, השלמת משפטים וחזרה על מילים קשות. כולל חלונות הגדרות ונגישות. Hebrew-English vocabulary flashcards and word games.">
+<meta name="description" content="משחקים ללימוד 12 מילים באנגלית: כרטיסיות, האזנה, התאמה, זיכרון, איות והשלמת משפטים.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">דילוג לתוכן</a>
+<header>
+  <div class="tools">
+    <button id="open-settings" aria-haspopup="dialog"><span aria-hidden="true">⚙️</span> הגדרות</button>
+    <button id="open-access" aria-haspopup="dialog"><span aria-hidden="true">♿</span> נגישות</button>
+  </div>
+  <h1 dir="ltr" lang="en">Give Peace a Chance <span aria-hidden="true">🕊️</span></h1>
+  <nav aria-label="פעילויות"></nav>
+</header>
+<div id="err" role="alert"></div>
+<main id="main" tabindex="-1"></main>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <div>
+    <h2 id="settings-title">הגדרות</h2>
+    <label class="row" for="set-volume"><span>עוצמת הקול</span><input id="set-volume" data-set="volume" type="range" min="0" max="100" step="10"></label>
+    <fieldset><legend>מהירות הדיבור</legend><div class="options">
+      <label><input type="radio" name="speed" value="0.6">איטית</label>
+      <label><input type="radio" name="speed" value="0.8">נוחה</label>
+      <label><input type="radio" name="speed" value="1">רגילה</label>
+    </div></fieldset>
+    <fieldset><legend>מספר המילים במשחק</legend><div class="options">
+      <label><input type="radio" name="size" value="4">4</label>
+      <label><input type="radio" name="size" value="8">8</label>
+      <label><input type="radio" name="size" value="12">12</label>
+    </div><p class="note">השינוי יחול מהמשחק הבא.</p></fieldset>
+    <label class="row"><span>צלילי הצלחה וטעות</span><input type="checkbox" data-set="effects"></label>
+    <label class="row"><span>מעבר אוטומטי למילה הבאה</span><input type="checkbox" data-set="auto"></label>
+    <button type="button" id="reset" class="danger">מחיקת ההתקדמות</button>
+    <p id="reset-msg" role="status"></p>
+    <button type="button" class="go">סגירה</button>
+  </div>
+</dialog>
+
+<dialog id="access" aria-labelledby="access-title">
+  <div>
+    <h2 id="access-title">נגישות</h2>
+    <fieldset><legend>גודל הטקסט</legend><div class="options">
+      <label><input type="radio" name="text" value="1">רגיל</label>
+      <label><input type="radio" name="text" value="1.25">גדול</label>
+      <label><input type="radio" name="text" value="1.5">גדול מאוד</label>
+    </div></fieldset>
+    <fieldset><legend>צבעים</legend><div class="options">
+      <label><input type="radio" name="theme" value="light">בהיר</label>
+      <label><input type="radio" name="theme" value="dark">כהה</label>
+      <label><input type="radio" name="theme" value="contrast">ניגודיות גבוהה</label>
+    </div></fieldset>
+    <label class="row"><span>ריווח גדול בין אותיות ושורות</span><input type="checkbox" data-set="spacing"></label>
+    <label class="row"><span>עצירת אנימציות</span><input type="checkbox" data-set="still"></label>
+    <details><summary>שימוש במקלדת</summary>
+      <ul>
+        <li>Tab ו־Enter: מעבר בין כפתורים ולחיצה</li>
+        <li>1 עד 4: בחירת תשובה</li>
+        <li>אותיות באנגלית: הקלדה במשחק האיות</li>
+        <li>Esc: סגירת חלון</li>
+      </ul>
+    </details>
+    <button type="button" id="reset-access">איפוס הנגישות</button>
+    <button type="button" class="go">סגירה</button>
+  </div>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>
