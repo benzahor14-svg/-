@@ -1,0 +1,38 @@
+name: Desktop version
+on: push
+permissions:
+  contents: read
+jobs:
+  launch:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, start: ./start-windows.bat }
+          - { os: macos-latest, start: ./start-mac.command }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    env:
+      NO_BROWSER: "1"
+      PORT: "8000"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start it and download a video
+        run: |
+          ${{ matrix.start }} > log.txt 2>&1 &
+          for i in $(seq 120); do curl -sf -o page.html localhost:8000/ && break; sleep 2; done
+          cat log.txt
+          grep -q 'id="form"' page.html
+          get() { curl -s -o "$1" -w "$1 %{http_code} %{size_download}\n" -G localhost:8000/api/download --data-urlencode "url=$2" -d "quality=$3"; }
+          sample=https://raw.githubusercontent.com/mediaelement/mediaelement-files/master/big_buck_bunny.mp4
+          get video.mp4 "$sample" 720
+          get audio.mp3 "$sample" mp3
+          test "$(wc -c < video.mp4)" -gt 5000000
+          test "$(wc -c < audio.mp3)" -gt 1000000
+          # Informational: YouTube often blocks data centres.
+          get youtube.mp4 "https://www.youtube.com/watch?v=jNQXAC9IVRw" 480
+          head -c 300 youtube.mp4 | grep -a error || true
+          tail -5 log.txt | cut -c1-300

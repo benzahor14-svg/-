@@ -72,6 +72,8 @@ fieldset{border:0;padding:0;margin:24px 0}
 <script>
 const $ = id => document.getElementById(id);
 const form = $('form'), input = $('url'), go = $('go'), status = $('status');
+// The hosted site stops after 5 minutes; a copy on your own computer does not.
+const limit = ['localhost', '127.0.0.1'].includes(location.hostname) ? 7200000 : 320000;
 let timer, frame;
 
 function say(text, bad) { status.textContent = text; status.className = bad ? 'bad' : ''; }
@@ -119,7 +121,7 @@ form.onsubmit = e => {
   clearInterval(timer);
   timer = setInterval(() => {
     if (document.cookie.includes('dl_' + token + '=1')) finish('ההורדה התחילה. הקובץ יופיע בתיקיית ההורדות.');
-    else if (Date.now() - start > 320000) finish('זה לקח יותר מדי זמן. נסו איכות נמוכה יותר.', true);
+    else if (Date.now() - start > limit) finish('זה לקח יותר מדי זמן. נסו איכות נמוכה יותר.', true);
   }, 400);
 };
 </script>
