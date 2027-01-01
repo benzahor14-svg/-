@@ -24,7 +24,7 @@ local function press(b, name)
 end
 local function label(b) local l = {} for _, c in b:GetChildren() do if c.ClassName == "TextLabel" then table.insert(l, c.Text) end end return table.concat(l, " ") end
 -- החלפה מיידית: תפאורה ושיר חדשים נכנסים גם כשאחרים פעילים
-for _, w in { { "תפאורות", "בונבוני", "Tifo", "uncle" }, { "תפאורות", "NO MERCY", "Tifo", "mercy" }, { "תפאורות", "לזכר נדב סלימן ז״ל", "Tifo", "memory" }, { "שירים", "מכבי מכבי", "Chant", "fan5" }, { "שירים", "הקופים הירוקים", "Chant", "fan4" } } do
+for _, w in { { "תפאורות", "בונבוני", "Tifo", "uncle" }, { "תפאורות", "NO MERCY", "Tifo", "mercy" }, { "תפאורות", "לזכר נדב סלימן ז״ל", "Tifo", "memory" }, { "שירים", "מכבי מכבי", "Chant", "fan9" }, { "שירים", "הקופים הירוקים", "Chant", "fan8" } } do
 	Emu.run(2.2, 1 / 10) Emu.click(w[1]) Emu.click(w[2]) Emu.run(0.5, 1 / 10)
 	if S:GetAttribute(w[3]) ~= w[4] then bad += 1 print("NOT SWITCHED", w[2], S:GetAttribute(w[3])) end
 end

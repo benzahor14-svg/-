@@ -472,7 +472,8 @@ task.spawn(function()
 		if State:GetAttribute("Tifo") ~= "" and now() > State:GetAttribute("TifoEnd") then
 			State:SetAttribute("Tifo", "")
 		end
-		if State:GetAttribute("Chant") ~= "" and now() > State:GetAttribute("ChantStart") + Chants.Duration then
+		local song = Chants.ById[State:GetAttribute("Chant")]
+		if song and now() > State:GetAttribute("ChantStart") + song.seconds then
 			State:SetAttribute("Chant", "")
 		end
 	end
@@ -484,8 +485,8 @@ task.spawn(function()
 	while true do
 		task.wait(math.random(14, 22))
 		if State:GetAttribute("Chant") == "" then
-			i = i % #Chants.List + 1
-			startChant(Chants.List[i].id)
+			i = i % #Chants.Auto + 1
+			startChant(Chants.Auto[i].id)
 		end
 	end
 end)
@@ -526,7 +527,7 @@ local function runPhase(ph)
 		State:SetAttribute("Home", 0)
 		State:SetAttribute("Away", 0)
 		State:SetAttribute("Minute", 0)
-		cue(4, function() startChant(Chants.List[1].id) end)
+		cue(4, function() startChant(Chants.Auto[1].id) end)
 		cue(7, auto("name"))
 		cue(44, auto(({ "show", "nidlak", "uncle", "cowa" })[math.random(4)]))
 		cue(72, function() Fx:FireAllClients("whistle") end)

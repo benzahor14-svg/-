@@ -16,11 +16,21 @@ for i, song in Config.FanSongs do
 	local y = RHYTHMS[(i - 1) % #RHYTHMS + 1]
 	table.insert(Chants.List, {
 		id = "fan" .. i, name = song.name, audio = if song.audio ~= 0 then song.audio else nil,
+		seconds = if song.audio ~= 0 and song.seconds then song.seconds else 34, -- אורך ההשמעה
 		bpm = y.bpm, beats = 32, mode = y.mode, drums = y.drums, claps = y.claps, lines = { { 0, song.name } },
 	})
 end
 
-Chants.Duration = 34
+-- מה שהיציע שר לבד: אם יש הקלטות אמיתיות, רק אותן
+Chants.Auto = {}
+for _, c in Chants.List do
+	if c.audio then
+		table.insert(Chants.Auto, c)
+	end
+end
+if #Chants.Auto == 0 then
+	Chants.Auto = Chants.List
+end
 
 Chants.ById = {}
 for _, c in Chants.List do
