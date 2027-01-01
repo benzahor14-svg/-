@@ -163,12 +163,14 @@ game:BindToClose(function()
 end)
 
 ---------------------------------------------------------------- שירים ותפאורות
+local led = false -- האם שחקן בחר את השיר, או שהיציע התחיל לבד
 local function startChant(id: string): boolean
 	if not Chants.ById[id] then
 		return false
 	end
 	State:SetAttribute("ChantStart", now() + 0.6)
 	State:SetAttribute("Chant", id)
+	led = false
 	return true
 end
 
@@ -266,7 +268,7 @@ for _, f in Config.FlagDesigns do
 	flagIds[f.id] = true
 end
 
-local cooldown = { hold = 0.25, wave = 0.15, flare = 6, smoke = 6, confetti = 8, chant = 6, tifo = 4, drum = 0.07, time = 8, teleport = 1.5, horn = 3, clap = 0.25, design = 0.2 }
+local cooldown = { hold = 0.25, wave = 0.15, flare = 3, smoke = 3, confetti = 3, chant = 1, tifo = 1, drum = 0.07, time = 6, teleport = 1, horn = 2, clap = 0.25, cheer = 1, design = 0.2 }
 local globalCd = { tifo = 0, chant = 0, time = 0 }
 
 local function rootPos(player: Player): Vector3?
@@ -339,11 +341,24 @@ function handlers.clap(player)
 		addAtmos(0.4)
 	end
 end
+function handlers.cheer(player)
+	local pos = rootPos(player)
+	if pos then
+		Fx:FireAllClients("cheer", pos)
+		addAtmos(1.5)
+		award(player, 1)
+	end
+end
 function handlers.chant(player, id)
 	if now() < globalCd.chant then
-		wait_(player, "היציע באמצע שיר. נסו שוב בעוד רגע")
-	elseif startChant(id) then
-		globalCd.chant = now() + 14
+		wait_(player, "רגע, השיר מתחלף")
+	elseif led and State:GetAttribute("Chant") == id then -- לחיצה נוספת עוצרת
+		globalCd.chant = now() + 1
+		State:SetAttribute("Chant", "")
+		Fx:FireAllClients("toast", "השיר נעצר", "🎵")
+	elseif startChant(id) then -- שיר חדש מחליף את הקודם
+		globalCd.chant = now() + 2
+		led = true
 		addAtmos(7)
 		award(player, 10)
 		progress(player, "chant", 1)
@@ -351,9 +366,14 @@ function handlers.chant(player, id)
 	end
 end
 function handlers.tifo(player, id)
-	if State:GetAttribute("Tifo") ~= "" or now() < globalCd.tifo then
-		wait_(player, "יש כבר תפאורה ביציע. חכו שתסתיים")
-	elseif startTifo(id) then
+	if now() < globalCd.tifo then
+		wait_(player, "רגע, התפאורה מתחלפת")
+	elseif State:GetAttribute("Tifo") == id then -- לחיצה נוספת מורידה
+		globalCd.tifo = now() + 1
+		State:SetAttribute("Tifo", "")
+		Fx:FireAllClients("toast", "התפאורה יורדת", "🎴")
+	elseif startTifo(id) then -- תפאורה חדשה מחליפה את הקודמת
+		globalCd.tifo = now() + 2
 		award(player, 15)
 		progress(player, "tifo", 1)
 		Fx:FireAllClients("toast", player.DisplayName .. " הפעיל/ה תפאורה: " .. tifoById[id].name, "🎴")
@@ -385,7 +405,7 @@ function handlers.time(player)
 		wait_(player, "רגע, השעה עוד משתנה")
 		return
 	end
-	globalCd.time = now() + 8
+	globalCd.time = now() + 6
 	setNight(not State:GetAttribute("Night"))
 end
 function handlers.teleport(player, id)
@@ -404,7 +424,12 @@ Action.OnServerEvent:Connect(function(player, name, a, b)
 		return
 	end
 	local t = os.clock()
-	if t - (d.last[name] or -100) < (cooldown[name] or 0.2) then
+	local left = (cooldown[name] or 0.2) - (t - (d.last[name] or -100))
+	if left > 0 then
+		if (cooldown[name] or 0) >= 2 and t - (d.told or -100) > 1 then
+			d.told = t
+			wait_(player, "עוד " .. math.ceil(left) .. " שניות ואפשר שוב")
+		end
 		return
 	end
 	d.last[name] = t
@@ -447,7 +472,6 @@ task.spawn(function()
 		State:SetAttribute("Atmos", math.floor(atmos + 0.5))
 		if State:GetAttribute("Tifo") ~= "" and now() > State:GetAttribute("TifoEnd") then
 			State:SetAttribute("Tifo", "")
-			globalCd.tifo = now() + 4
 		end
 		if State:GetAttribute("Chant") ~= "" and now() > State:GetAttribute("ChantStart") + Chants.Duration then
 			State:SetAttribute("Chant", "")

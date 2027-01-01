@@ -35,6 +35,7 @@ local building = 0
 
 Crowd.excite = 0 -- שניות של חגיגה אחרי גול
 Crowd.sad = 0
+Crowd.people = true -- האם יש בוטים ביציע
 Crowd.count = 0
 
 local function key(x: number, z: number): number
@@ -46,6 +47,7 @@ function Crowd.build(quality: string, onProgress)
 	local id = building
 	local q = Crowd.Quality[quality]
 	local people = quality ~= "none"
+	Crowd.people = people
 	local target = if Ctx.Mobile and not people then 6200 else q[1]
 	if folder then
 		folder:Destroy()

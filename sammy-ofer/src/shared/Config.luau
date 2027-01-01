@@ -42,6 +42,7 @@ Config.FanSongs = {
 	{ name = "רואה ירוק אני נדלק", audio = 0 },
 	{ name = "הקופים הירוקים", audio = 0 },
 	{ name = "מכבי מכבי", audio = 0 },
+	{ name = "עד המוות לצידך", audio = 0 },
 }
 
 Config.Ranks = {

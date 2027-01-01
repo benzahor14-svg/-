@@ -219,12 +219,12 @@ function UI.build(cb)
 	end
 	panel("map", "לאן הולכים?", items, 3)
 	panel("cheer", "עידוד ואפקטים", {
-		{ "👏", "מחיאת כף", cb.clap }, { "🙌", "עידוד", function() cb.emote("cheer") end }, { "🕺", "ריקוד", function() cb.emote("dance") end },
+		{ "👏", "מחיאת כף", cb.clap }, { "🙌", "עידוד", function() cb.cheer("cheer") end }, { "🕺", "ריקוד", function() cb.cheer("dance") end },
 		{ "🎉", "קונפטי", function() Ctx.act("confetti") end }, { "💚", "עשן ירוק", function() Ctx.act("smoke", "green") end }, { "🤍", "עשן לבן", function() Ctx.act("smoke", "white") end },
 		{ "📯", "צופר", function() Ctx.act("horn") end }, { "📱", "פנס טלפון", function() cb.hold("phone") end },
 	}, 3)
 	panel("settings", "הגדרות", {
-		{ "🏟️", "בלי אוהדים ממוחשבים", function() cb.quality("none") end }, { "👥", "עם אוהדים ממוחשבים", function() cb.quality(if Ctx.Mobile then "mid" else "high") end }, { "⚽", "כדורגלנים: הצגה/הסתרה", cb.footballers },
+		{ "🏟️", "בלי בוטים", function() cb.quality("none") end }, { "👥", "בוטים ביציע", function() cb.quality(if Ctx.Mobile then "mid" else "high") end }, { "⚽", "כדורגלנים: הצגה/הסתרה", cb.footballers },
 		{ "🔊", "קול פועל/כבוי", cb.mute }, { "📋", "הצגת משימות", function() tasks.Visible = not tasks.Visible end }, { "👁️", "הסתרת הממשק", cb.hideUI },
 	}, 3)
 

@@ -12,7 +12,7 @@ print("crowd ready", os.clock() - t0, "live", Emu.live())
 local S = Emu.game:GetService("ReplicatedStorage").State
 local P = Emu.player
 local function expect(c, msg) if not c then table.insert(Emu.errors, "FAILED: " .. msg) print("FAILED", msg) else print("ok  ", msg) end end
-if not mobile then Emu.click("הגדרות") Emu.click("עם אוהדים ממוחשבים") Emu.run(5, 1 / 10) Emu.click("הגדרות") Emu.click("בלי אוהדים ממוחשבים") Emu.run(5, 1 / 10) end
+if not mobile then Emu.click("הגדרות") Emu.click("בלי בוטים") Emu.run(5, 1 / 10) Emu.click("הגדרות") Emu.click("בוטים ביציע") Emu.run(5, 1 / 10) end
 Emu.click("הגדרות") Emu.click("כדורגלנים: הצגה/הסתרה") Emu.run(1) Emu.click("הגדרות") Emu.click("כדורגלנים: הצגה/הסתרה") Emu.run(1)
 
 Emu.click("דגל") Emu.click("מכבי חיפה וישראל") Emu.run(1)
@@ -68,7 +68,7 @@ for _, t in { "מוזאיקת מכבי חיפה", "רואה ירוק אני נד
 	expect(S:GetAttribute("Tifo") ~= "", "tifo " .. t)
 	Emu.run(8, 1 / 10)
 end
-for _, c in { "רק בחיפה יש מכבי", "רואה ירוק אני נדלק", "הקופים הירוקים", "מכבי מכבי", "ירוק תמיד בלב" } do
+for _, c in { "רק בחיפה יש מכבי", "רואה ירוק אני נדלק", "הקופים הירוקים", "מכבי מכבי", "עד המוות לצידך", "ירוק תמיד בלב" } do
 	Emu.run(15, 1 / 6)
 	Emu.click("שירים") Emu.click(c) Emu.run(3, 1 / 15)
 	expect(Chants.ById[S:GetAttribute("Chant")].name == c, "chant " .. c)

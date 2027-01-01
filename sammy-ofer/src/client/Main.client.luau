@@ -80,7 +80,7 @@ local function stepCamera(dt: number, t: number)
 end
 
 ---------------------------------------------------------------- פעולות מהממשק
-local quality = "none"
+local quality = if Ctx.Mobile then "mid" else "high"
 local ready = false
 local function rebuild(q: string)
 	quality = q
@@ -116,7 +116,10 @@ function actions.clap()
 	emote("clap")
 	Ctx.act("clap")
 end
-actions.emote = emote
+function actions.cheer(name: string)
+	emote(name)
+	Ctx.act("cheer")
+end
 function actions.teleport(id: string)
 	DrumGame.stop()
 	if camMode ~= 1 then
@@ -144,6 +147,7 @@ end
 actions.camera = nextCamera
 function actions.footballers()
 	MatchView.setVisible(not MatchView.visible)
+	UI.toast(if MatchView.visible then "הכדורגלנים על המגרש" else "הכדורגלנים הוסתרו", "⚽")
 end
 function actions.mute()
 	Audio.setMuted(not Audio.muted)
@@ -153,6 +157,8 @@ function actions.quality(q: string)
 	if q ~= quality then
 		UI.toast("היציעים מתעדכנים, זה ייקח כמה שניות", "💺")
 		rebuild(q)
+	else
+		UI.toast(if q == "none" then "אין בוטים ביציע" else "הבוטים כבר ביציע", "👥")
 	end
 end
 function actions.hideUI()
@@ -164,10 +170,22 @@ UI.build(actions)
 DrumGame.build(function()
 	emote("drum")
 end)
-MatchView.build()
-Screens.build()
-Tifo.build()
-Stage.build()
+-- תקלה בחלק אחד לא עוצרת את השאר, כדי שהכפתורים ימשיכו לעבוד
+local broken = {}
+local function safe(name: string, f, ...)
+	if broken[name] then
+		return
+	end
+	local ok, err = pcall(f, ...)
+	if not ok then
+		broken[name] = true
+		warn("SammyOfer " .. name .. ": " .. tostring(err))
+	end
+end
+safe("match", MatchView.build)
+safe("screens", Screens.build)
+safe("tifo", Tifo.build)
+safe("stage", Stage.build)
 
 ---------------------------------------------------------------- אירועים מהשרת
 local fx = {}
@@ -194,6 +212,12 @@ function fx.horn(pos)
 end
 function fx.clap(pos, userId)
 	Audio.at("Clap", pos, if userId == player.UserId then 0.9 else 0.5, 1, 2)
+end
+-- שחקן מעודד, וכל היציע קופץ איתו
+function fx.cheer(pos)
+	Crowd.excite = math.max(Crowd.excite, 3)
+	Audio.at("Clap", pos, 0.9, 1, 2)
+	Audio.play("Surge", 0.4, 1, 3)
 end
 function fx.drum(i)
 	Audio.drum(i)
@@ -290,16 +314,23 @@ RunService.RenderStepped:Connect(function(dt)
 	stepCamera(dt, t)
 	table.clear(parts)
 	table.clear(cfs)
-	Stage.step(dt, t, parts, cfs)
-	Tifo.step(dt, t, parts, cfs)
-	MatchView.step(dt, t, Crowd.excite, parts, cfs)
-	Effects.step(dt, parts, cfs)
+	safe("stage", Stage.step, dt, t, parts, cfs)
+	safe("tifo", Tifo.step, dt, t, parts, cfs)
+	safe("match", MatchView.step, dt, t, Crowd.excite, parts, cfs)
+	safe("effects", Effects.step, dt, parts, cfs)
+	local n = math.min(#parts, #cfs)
+	for i = #parts, n + 1, -1 do
+		parts[i] = nil
+	end
+	for i = #cfs, n + 1, -1 do
+		cfs[i] = nil
+	end
 	workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
 	if ready then
-		Crowd.step(dt)
+		safe("crowd", Crowd.step, dt)
 	end
-	Audio.step(dt, DrumGame.active, Crowd.excite)
-	Screens.step()
+	safe("audio", Audio.step, dt, DrumGame.active, Crowd.excite)
+	safe("screens", Screens.step)
 	DrumGame.step(dt)
 	UI.step()
 end)
