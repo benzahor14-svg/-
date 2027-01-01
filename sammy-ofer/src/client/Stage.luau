@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local CollectionService = game:GetService("CollectionService")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Art = require(Shared.Art)
+local Config = require(Shared.Config)
 local Ctx = require(script.Parent.Ctx)
 local Flag = require(script.Parent.Flag)
 local Crowd = require(script.Parent.Crowd)
@@ -17,6 +18,9 @@ function Stage.build()
 	local m = Instance.new("Model")
 	m.Name = "StageFlags"
 	m.Parent = Ctx.World
+	for _, p in CollectionService:GetTagged("PhotoBanner") do
+		Art.surface(p, Enum.NormalId.Front, "gaBanner", 2.5)
+	end
 	for _, p in CollectionService:GetTagged("FlagPoint") do
 		local f = Flag.new(p:GetAttribute("Design"), p:GetAttribute("Size"), m)
 		-- הבד מתנופף על מישור הפאה הקדמית, כך שהוא נראה מהמגרש
@@ -151,8 +155,12 @@ function Stage.stepHeld(dt: number, t: number, parts, cfs)
 end
 
 function Stage.step(dt: number, t: number, parts, cfs)
+	local tifo = Config.TifoById[Ctx.get("Tifo")]
+	local clear = tifo ~= nil and (tifo.cloth ~= nil or tifo.mid ~= nil or tifo.low ~= nil)
 	for _, f in flags do
-		local on = f.point:GetAttribute("Active")
+		-- כשיריעה או באנר פתוחים, הדגלים שלפניהם יורדים כדי לא להסתיר
+		local hidden = clear and f.cf.X < -170 and math.abs(f.cf.Z) < 72
+		local on = f.point:GetAttribute("Active") and not hidden
 		f.amount += ((if on then 1 else 0) - f.amount) * math.min(1, dt * 2)
 		local hot = if Crowd.excite > 0 then 1 else 0.55 + Ctx.get("Atmos") / 250
 		local fixed = f.point:GetAttribute("Fixed")
@@ -161,6 +169,9 @@ function Stage.step(dt: number, t: number, parts, cfs)
 		end
 		-- דגל שהורד שוכב על המושבים
 		local base = f.cf * CFrame.Angles((1 - f.amount) * -1.35, if fixed then math.pi / 2 else 0, 0)
+		if hidden and f.amount < 0.08 then
+			base = CFrame.new(0, -80, 0)
+		end
 		f.flag:update(base * CFrame.new(-f.flag.w * 0.25, 0, 0), t, hot * f.amount, parts, cfs)
 	end
 	Stage.stepHeld(dt, t, parts, cfs)

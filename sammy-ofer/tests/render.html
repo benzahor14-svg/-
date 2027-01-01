@@ -14,6 +14,8 @@ const B={};for(const p of d.parts){const k=p[0]+'|'+(p[4]=='Neon')+'|'+p[5];(B[k
 for(const k in B){const[sh,n,t]=k.split('|'),L=B[k],o={transparent:+t>0,opacity:1-t};
  const m=new T.InstancedMesh(G[sh]||G.Block,n=='true'?new T.MeshBasicMaterial(o):new T.MeshLambertMaterial(o),L.length);m.frustumCulled=false;
  L.forEach((p,i)=>{m.setMatrixAt(i,M(p[2]).scale(new T.Vector3(...p[1])));m.setColorAt(i,new T.Color(p[3]))});s.add(m)}
+const IM={};{const need=new Map();const w=g=>{if(!g)return;if(g.img)need.set(g.tag+g.img[0],g);g.k.forEach(w)};d.guis.forEach(g=>w(g.g));d.ui.forEach(w);
+ for(const[k,g]of need){const b=new Uint8ClampedArray(await(await fetch('/snap/img'+k+'.rgba')).arrayBuffer());const c=document.createElement('canvas');c.width=g.img[1];c.height=g.img[2];c.getContext('2d').putImageData(new ImageData(b,c.width,c.height),0,0);IM[k]=c}}
 const X=document.createElement('canvas').getContext('2d');
 function text(c,g,x,y,w,h,k){let f=g.ts*k;const font=f=>`bold ${f}px "Liberation Sans"`;const ls=g.text.split('\n');
  if(g.scaled){f=h/ls.length/1.15;c.font=font(f);const m=Math.max(...ls.map(l=>c.measureText(l).width));if(m>w)f*=w/m}
@@ -24,7 +26,7 @@ function draw(c,g,px,py,pw,ph,k){if(!g)return;let x=px,y=py,w=pw,h=ph;const sc=g
  if(g.size){w=g.size[0]*pw+g.size[1]*k0;h=g.size[2]*ph+g.size[3]*k0;x=px+g.pos[0]*pw+g.pos[1]*k0-g.anchor[0]*w;y=py+g.pos[2]*ph+g.pos[3]*k0-g.anchor[1]*h;if(sc){w*=sc.s;h*=sc.s}
   const r=g.k.find(q=>q&&q.c=='UICorner'),st=g.k.find(q=>q&&q.c=='UIStroke');const R=r?Math.min(w/2,h/2,r.r[0]*Math.min(w,h)+r.r[1]*k):0;c.beginPath();c.roundRect(x,y,w,h,R);
   c.globalAlpha=1-g.bt;c.fillStyle=g.bg;c.fill();c.globalAlpha=1;if(st){c.strokeStyle=st.col;c.lineWidth=st.th*k;c.stroke()}
-  if(g.text)text(c,g,x,y,w,h,k)}
+  if(g.img)c.drawImage(IM[g.tag+g.img[0]],x,y,w,h);if(g.text)text(c,g,x,y,w,h,k)}
  c.save();if(g.clip){c.beginPath();c.rect(x,y,w,h);c.clip()}
  const list=g.k.some(q=>q&&q.c=='UIListLayout');let off=0;const ks=g.k.filter(q=>q&&!q.c.startsWith('UI'));if(list)ks.sort((a,b)=>a.order-b.order);else ks.sort((a,b)=>a.z-b.z);
  for(const q of ks){draw(c,q,x,y+off,w,h,k);if(list)off+=q.size[3]*k+6*k}c.restore()}

@@ -185,8 +185,8 @@ local function startTifo(id: string): boolean
 	State:SetAttribute("TifoEnd", now() + t.time)
 	State:SetAttribute("Tifo", id)
 	addAtmos(12)
-	if id == "show" or id == "giant" then
-		Fx:FireAllClients("pyro", if id == "show" then 14 else 7)
+	if t.pyro then
+		Fx:FireAllClients("pyro", t.pyro, t.red)
 	end
 	if id == "show" then
 		task.delay(4, function()
@@ -472,7 +472,10 @@ task.spawn(function()
 	while true do
 		task.wait(math.random(16, 26))
 		if atmos > 55 then
-			Fx:FireAllClients("pyro", math.random(2, 5))
+			local tifo = tifoById[State:GetAttribute("Tifo")]
+			if not (tifo and tifo.quiet) then -- בתפאורת זיכרון אין אבוקות
+				Fx:FireAllClients("pyro", math.random(2, 5))
+			end
 		end
 	end
 end)
@@ -502,16 +505,16 @@ local function runPhase(ph)
 		State:SetAttribute("Minute", 0)
 		cue(4, function() startChant("green") end)
 		cue(7, auto("name"))
-		cue(44, auto("show"))
+		cue(44, auto(({ "show", "nidlak", "uncle", "cowa" })[math.random(4)]))
 		cue(72, function() Fx:FireAllClients("whistle") end)
 	elseif ph.id == "half" then
-		cue(3, auto("drops"))
+		cue(3, auto(if math.random() < 0.5 then "drops" else "big"))
 	elseif ph.id == "first" then
 		sim:startHalf(1)
-		cue(60, auto("wave"))
+		cue(60, auto(if math.random() < 0.5 then "wave" else "crew"))
 	elseif ph.id == "second" then
 		sim:startHalf(2)
-		cue(70, auto("giant"))
+		cue(70, auto(if math.random() < 0.5 then "giant" else "mercy"))
 	else
 		Fx:FireAllClients("whistle", true)
 		local h, a = State:GetAttribute("Home"), State:GetAttribute("Away")

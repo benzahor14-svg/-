@@ -163,7 +163,8 @@ local function typeOk(vt, v)
 	elseif cat == "Class" then
 		return v == nil or (type(v) == "table" and getmetatable(v) == Inst)
 	elseif cat == "DataType" then
-		if n == "ContentId" or n == "Content" then return t == "string" end
+		if n == "Content" then return type(v) == "table" and v._content ~= nil end
+		if n == "ContentId" then return t == "string" end
 		return t == n or v == nil
 	end
 	return true
@@ -327,6 +328,18 @@ function methods.GetService(self, n)
 		return s
 	end)()
 end
+local nImg = 0
+function methods.CreateEditableImage(_, o)
+	if Emu.noImages then error("EditableImage is not available") end
+	assert(typeof(o.Size) == "Vector2" and o.Size.X <= 1024 and o.Size.Y <= 1024, "EditableImage size")
+	local i = create("EditableImage") nImg += 1
+	rawset(i, "_img", { id = nImg, w = o.Size.X, h = o.Size.Y })
+	return i
+end
+function methods.WritePixelsBuffer(self, pos, size, b)
+	assert(size.X == self._img.w and size.Y == self._img.h and buffer.len(b) == size.X * size.Y * 4, "pixel buffer size")
+	self._img.data = buffer.tostring(b)
+end
 function methods.BindToClose() end
 function methods.GetServerTimeNow() return Emu.time + 5e5 end
 function methods.BulkMoveTo(_, p, c, mode)
@@ -391,7 +404,7 @@ local Random = { new = function(seed)
 	}
 end }
 local TweenInfo = { new = function(t) return { Time = t } end }
-local env = { task = task, Instance = { new = create }, Random = Random, TweenInfo = TweenInfo,
+local env = { Content = { fromObject = function(o) assert(o._img.data) return { _content = o._img } end }, task = task, Instance = { new = create }, Random = Random, TweenInfo = TweenInfo,
 	os = setmetatable({ clock = function() return Emu.time end }, { __index = os }) }
 for _, n in { "Vector3", "Vector2", "CFrame", "Color3", "UDim", "UDim2", "Enum", "Font", "NumberRange", "NumberSequence", "NumberSequenceKeypoint", "ColorSequence", "ColorSequenceKeypoint" } do
 	env[n] = rb[n]
@@ -532,6 +545,12 @@ local function gui(i)
 		o.z = p.ZIndex or 1
 		o.order = p.LayoutOrder or 0
 		o.clip = p.ClipsDescendants or false
+		if p.ImageContent then
+			local c = p.ImageContent._content
+			o.img = { c.id, c.w, c.h }
+			if not Emu.saved[c.id] then Emu.saved[c.id] = true fs.writeFile(Emu.imgDir .. "/img" .. Emu.imgTag .. c.id .. ".rgba", c.data) end
+			o.tag = Emu.imgTag
+		end
 		if p.Text then
 			o.text, o.tc, o.ts, o.scaled = p.Text, hex(p.TextColor3 or rb.Color3.new()), p.TextSize or 14, p.TextScaled or false
 			o.ax = if p.TextXAlignment then p.TextXAlignment.Name else "Center"
@@ -546,7 +565,10 @@ local function gui(i)
 	for _, c in i._kids do table.insert(o.k, gui(c)) end
 	return o
 end
+Emu.saved = {}
 function Emu.snapshot(path, cam, fov, withUI)
+	Emu.imgDir, Emu.imgTag = path:match("^(.*)/([^/]+)%.json$")
+	Emu.saved = {}
 	local parts, guis, em, lights = {}, {}, {}, {}
 	for _, d in Emu.workspace:GetDescendants() do
 		if isA(d._class, "BasePart") and d._class ~= "Terrain" then

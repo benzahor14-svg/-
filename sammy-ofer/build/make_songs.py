@@ -17,6 +17,9 @@ SONGS={
  "?oR:1:60 ?al:.5:60 ha:.5:60 kaR:1:62 mel:1:64 ha:.5:64 jam:1:62 SaR:.5:60 la:1:62 nu:1:59","tiS:.5:57 ?im:1:59 da:.5:59 kot:1:60 ha:.5:60 lev:1.5:62 Se:1:60 la:1:59 nu:1:57",
  "gam:1:60 ba:.5:60 ge:1:64 Sem:1.5:64 gam:1:65 ba:.5:64 Ru:1:62 aX:1.5:60","ja:.5:57 Rok:.5:57 la:.5:60 van:1.5:62 ze:1:60 kol:1:59 ha:.5:59 ko:1:57 aX:1.5:57"]),
 "yalla":(120,"B.B.ttt.B.B.ttt.","....xxx.....xxx.",["ja:.5:60 la:1.5:64 je:.5:62 Ru:.5:62 kim:2:60 ja:.5:60 la:2.5:57","?od:.5:57 gol:1:60 ?e:.5:60 Xad:1.5:62 ve:.5:62 ?od:1:64 ?e:.5:62 Xad:2.5:57"]),
+"nidlak":(126,"B.BtB.tt","..x...x.",["Ro:.5:57 ?e:1:60 ja:.5:60 Rok:2:64 ?a:.5:62 ni:.5:60 nid:1:62 lak:2:57","ha:.5:57 lev:1:60 do:.5:60 fek:2:62 Xa:.5:60 zak:1:62 Xa:.5:62 zak:2:64",
+ "Ro:.5:57 ?e:1:60 ja:.5:60 Rok:2:65 ?a:.5:64 ni:.5:62 nid:1:64 lak:2:60","ma:.5:60 ka:.5:60 bi:1:62 Xej:1:64 fa:1:62 ?ad:1:60 ha:.5:59 sof:2.5:57"]),
+"ole":(108,"B...B.t.B...B.tt","..x...x...x.x.x.",["?o:.5:60 le:1.5:64 ?o:.5:62 le:1.5:65 ?o:.5:64 le:1:62 Xej:1:60 fa:1.5:62","?o:.5:60 le:1.5:64 ?o:.5:62 le:1.5:60 ja:.5:59 Rok:1:60 ?o:.5:59 le:2:57"]),
 }
 def say(s):
     w=subprocess.run(["espeak-ng","-v","he","-s","120","-p","40","--stdout","[["+s[0]+"'"+s[1:]+"]]" if s[0] not in "aeiou" else "[['"+s+"]]"],capture_output=True).stdout

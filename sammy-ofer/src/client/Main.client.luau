@@ -174,8 +174,8 @@ local fx = {}
 function fx.toast(text, icon)
 	UI.toast(text, icon)
 end
-function fx.pyro(n)
-	Effects.pyro(n)
+function fx.pyro(n, red)
+	Effects.pyro(n, red)
 end
 function fx.smoke(pos, color)
 	Effects.smoke(pos, if color == "white" then Effects.White else Effects.Green, 12)

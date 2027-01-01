@@ -3,6 +3,8 @@
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Geo = require(Shared.Geo)
 local Bitmaps = require(Shared.Bitmaps)
+local Config = require(Shared.Config)
+local PhotoCards = require(Shared.PhotoCards)
 local Chants = require(Shared.Chants)
 local Ctx = require(script.Parent.Ctx)
 local Rig = require(script.Parent.Rig)
@@ -184,12 +186,17 @@ function Crowd.build(quality: string, onProgress)
 end
 
 ---------------------------------------------------------------- כוריאוגרפיות
-local function bitmap(map, fx: number, fy: number): boolean
+local function digit(map, fx: number, fy: number): number
 	local h, w = #map, #map[1]
 	local row = map[math.clamp(math.floor(fy * h) + 1, 1, h)]
 	local col = math.clamp(math.floor(fx * w) + 1, 1, w)
-	return string.byte(row, col) == 49
+	return string.byte(row, col) - 48
 end
+local function bitmap(map, fx: number, fy: number): boolean
+	return digit(map, fx, fy) == 1
+end
+-- הספרות במפות הצבעוניות
+local COLORS = { [0] = CARD_W, CARD_G, RGB(18, 26, 22), RGB(240, 110, 30), RGB(120, 214, 60) }
 
 local function pixel(id: string, fan): Color3?
 	local sec = fan.sec
@@ -223,10 +230,27 @@ local function pixel(id: string, fan): Color3?
 		return if math.floor(fan.ring * 96) % 2 == 0 then CARD_G else CARD_W
 	elseif id == "wave" then
 		return if fan.row % 4 < 2 then CARD_G else CARD_W
-	elseif id == "giant" then
-		if lower and sec.id == "W" and math.abs(fan.u) < 57 then
-			return nil
+	elseif id == "white" then
+		return if fan.r < 0.12 then CARD_G else CARD_W
+	elseif id == "dark" then
+		return if fan.r < 0.16 then CARD_W elseif fan.r < 0.5 then CARD_G else COLORS[2]
+	elseif id == "mix" then
+		return if fan.r < 0.55 then CARD_G else CARD_W
+	elseif id == "big" or id == "crew" then
+		-- ציור אחד שעולה על שתי הקומות של היציע
+		local map = PhotoCards[id]
+		if sec.id == "W" or sec.id == "E" or (id == "big" and not sec.corner) then
+			local row = if lower then fan.row else 18 + fan.row
+			return COLORS[digit(map, fan.u / sec.len + 0.5, 1 - (row + 0.5) / 32)]
 		end
+		return if fan.row % 6 < 3 then CARD_G else CARD_W
+	elseif id == "cowa" then
+		if lower and not sec.corner and sec.id ~= "E" then
+			-- הפנים באמצע היציע, באותו יחס גם ביציעים הארוכים
+			return COLORS[digit(PhotoCards.cowa, math.clamp(fan.u / 168 + 0.5, 0, 0.999), 1 - (fan.row + 0.5) / 18)]
+		end
+		return if fan.r < 0.25 then COLORS[4] elseif fan.r < 0.8 then CARD_G else COLORS[2]
+	elseif id == "giant" then
 		return if sec.id == "W" or sec.id == "NW" or sec.id == "SW" then CARD_G else nil
 	end
 	return nil
@@ -241,8 +265,13 @@ function Crowd.applyTifo()
 		return
 	end
 	tifoStart, tifoEnd = Ctx.get("TifoStart"), Ctx.get("TifoEnd")
+	local conf = Config.TifoById[id]
+	local rows = if conf and conf.cloth then conf.rows or 16 else 0
 	for _, fan in fans do
-		fan.card = pixel(id, fan)
+		fan.card = pixel(conf and conf.cards or id, fan)
+		if fan.tier == "Lower" and fan.sec.id == "W" and math.abs(fan.u) < 57 and fan.row < rows + 1 then
+			fan.card = nil -- מתחת ליריעה
+		end
 		fan.delay = (fan.ring * 8 % 1) * 1.6 + fan.r * 0.7 + (if fan.tier == "Upper" then 0.5 else 0)
 	end
 end
@@ -433,7 +462,8 @@ function Crowd.step(dt: number)
 		mode = "idle"
 	end
 	energy = 0.35 + Ctx.get("Atmos") / 140
-	covered = Ctx.get("Tifo") == "giant" or Ctx.get("Tifo") == "show"
+	local conf = Config.TifoById[Ctx.get("Tifo")]
+	covered = conf ~= nil and conf.cloth ~= nil
 	waveFront = -1
 	if Ctx.get("Tifo") == "wave" and clock > Ctx.get("TifoStart") then
 		waveFront = ((clock - Ctx.get("TifoStart")) * 0.1) % 1

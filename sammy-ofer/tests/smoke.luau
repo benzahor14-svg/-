@@ -15,7 +15,7 @@ local function expect(c, msg) if not c then table.insert(Emu.errors, "FAILED: " 
 if not mobile then Emu.click("הגדרות") Emu.click("עם אוהדים ממוחשבים") Emu.run(5, 1 / 10) Emu.click("הגדרות") Emu.click("בלי אוהדים ממוחשבים") Emu.run(5, 1 / 10) end
 Emu.click("הגדרות") Emu.click("כדורגלנים: הצגה/הסתרה") Emu.run(1) Emu.click("הגדרות") Emu.click("כדורגלנים: הצגה/הסתרה") Emu.run(1)
 
-Emu.click("דגל") Emu.click("חיפה של הכרמל") Emu.run(1)
+Emu.click("דגל") Emu.click("מכבי חיפה וישראל") Emu.run(1)
 expect(P:GetAttribute("Held") == "flag" and P:GetAttribute("Waving") == true, "player holds and waves a flag")
 Emu.click("לעצור") Emu.run(0.5)
 expect(P:GetAttribute("Waving") == false, "wave toggle stops")
@@ -61,14 +61,14 @@ end
 expect((P:GetAttribute("Task_drum") or 0) > drumsBefore + 8, "drum hits scored: " .. tostring(P:GetAttribute("Task_drum")))
 Emu.click("סיום") expect(Emu.action == nil, "drum game closed")
 -- כל התפאורות והשירים
-for _, t in { "מוזאיקת מכבי חיפה", "השחקן ה-12", "פסים ירוק-לבן", "יריעת הקוף הענקית", "דגלי ענק נפתחים", "הגל", "המופע הגדול" } do
+for _, t in { "מוזאיקת מכבי חיפה", "רואה ירוק אני נדלק", "קוואבנגה", "NO MERCY", "בונבוני", "חמשת הפנים", "חיפה על כל היציע", "לזכר נדב סלימן ז״ל", "השחקן ה-12", "פסים ירוק-לבן", "יריעת הקוף הענקית", "דגלי ענק נפתחים", "הגל", "המופע הגדול" } do
 	for _ = 1, 80 do if S:GetAttribute("Tifo") == "" then break end Emu.run(1, 1 / 6) end
 	Emu.run(5, 1 / 6)
 	Emu.click("תפאורות") Emu.click(t) Emu.run(1, 1 / 10)
 	expect(S:GetAttribute("Tifo") ~= "", "tifo " .. t)
 	Emu.run(8, 1 / 10)
 end
-for _, c in { "קופים ביציע", "מכבי! חיפה!", "אור על הכרמל", "יאללה ירוקים", "ירוק עולה" } do
+for _, c in { "קופים ביציע", "מכבי! חיפה!", "אור על הכרמל", "יאללה ירוקים", "רואה ירוק אני נדלק", "אולה חיפה", "ירוק עולה" } do
 	Emu.run(15, 1 / 6)
 	Emu.click("שירים") Emu.click(c) Emu.run(3, 1 / 15)
 	expect(Chants.ById[S:GetAttribute("Chant")].name == c, "chant " .. c)

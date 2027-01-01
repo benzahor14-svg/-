@@ -202,17 +202,17 @@ function UI.build(cb)
 		table.insert(items, { "🚩", f.name, function() cb.flag(f.id) end })
 	end
 	table.insert(items, { "✋", "להניח את הדגל", function() cb.hold("") end })
-	panel("flag", "איזה דגל מניפים?", items, 3)
+	panel("flag", "איזה דגל מניפים?", items, 4)
 	items = {}
 	for _, c in Chants.List do
 		table.insert(items, { "🎵", c.name, function() Ctx.act("chant", c.id) end })
 	end
-	panel("chant", "בחרו שיר, והיציע יצטרף", items, 3)
+	panel("chant", "בחרו שיר, והיציע יצטרף", items, if #items > 9 then 5 else 3)
 	items = {}
 	for _, t in Config.Tifos do
 		table.insert(items, { t.icon, t.name, function() Ctx.act("tifo", t.id) end })
 	end
-	panel("tifo", "תפאורות וכוריאוגרפיות", items, 3)
+	panel("tifo", "תפאורות וכוריאוגרפיות", items, 5)
 	items = {}
 	for _, p in Config.Places do
 		table.insert(items, { p.icon, p.name, function() cb.teleport(p.id) end })

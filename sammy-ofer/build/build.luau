@@ -17,7 +17,7 @@ function loadShared(name)
 	local src = fs.readFile("src/shared/" .. name .. ".luau")
 	return luau.load(luau.compile(src), {
 		debugName = name, injectGlobals = true,
-		environment = { script = { Parent = { FlagArt = "FlagArt" } }, require = loadShared, Instance = Instance, Vector3 = Vector3, CFrame = CFrame, Color3 = Color3, Enum = Enum,
+		environment = { script = { Parent = { PhotoIndex = "PhotoIndex" } }, require = loadShared, Instance = Instance, Vector3 = Vector3, CFrame = CFrame, Color3 = Color3, Enum = Enum,
 			Vector2 = Vector2, UDim2 = UDim2, UDim = UDim, Font = Font },
 	})()
 end
@@ -479,9 +479,8 @@ local apes = model("GreenApes", Map)
 -- באנר גדר קדמי
 local fence = ghost(apes, V(60, 5, 0.25), Geo.at(W, 0, -0.9, 3.4), RGB(10, 16, 12), M.Fabric, { Name = "FenceBanner" })
 Art.surface(fence, Enum.NormalId.Front, "fence", 2, 0, 0, 600, 100).CanvasSize = Vector2.new(1200, 200)
-for _, u in { -56, 56 } do
-	local b = ghost(apes, V(38, 5, 0.25), Geo.at(W, u, -0.9, 3.4), WHITE, M.Fabric, { Name = "SideBanner" })
-	label(b, Enum.NormalId.Front, if u < 0 then "חיפה בלב, ירוק בנשמה" else "הקוף לא עוצר לרגע", DGREEN, WHITE, Vector2.new(760, 100))
+for _, u in { -52, 52 } do -- באנר GA המצולם, הלקוח מלביש עליו את התמונה
+	ghost(apes, V(26, 5.4, 0.15), Geo.at(W, u, -0.9, 3.5), RGB(10, 16, 12), M.Fabric, { Name = "PhotoBanner" }):AddTag("PhotoBanner")
 end
 -- במת הקאפו והתופים
 part(apes, V(40, 0.6, 9), Geo.at(W, 0, -7, 2.7), RGB(44, 48, 46), M.DiamondPlate, { Name = "Stage" })
@@ -535,7 +534,7 @@ local function flagPoint(sec, u, d, y, design, size, active)
 	p:AddTag("FlagPoint")
 	return p
 end
-local designs = { "roar", "apes", "club", "stripes", "roar", "heart", "apes", "club" }
+local designs = { "gold", "star", "israel", "club", "roar", "apes", "bite", "ape2" }
 for i = 1, 8 do
 	local b = ({ -67, -50, -33.6, -16.8, 16.8, 33.6, 50, 67 })[i]
 	local row = ({ 2, 6, 1, 8, 9, 1, 5, 3 })[i]
@@ -544,8 +543,10 @@ for i = 1, 8 do
 	new("ProximityPrompt", { Name = "WavePrompt", ActionText = "להניף / להוריד", ObjectText = "דגל ענק", MaxActivationDistance = 10, RequiresLineOfSight = false }, p)
 end
 flagPoint(Geo.ById.N, 70, 20, 13, "club", 9, true)
-flagPoint(Geo.ById.N, -70, 20, 13, "stripes", 9, true)
-flagPoint(Geo.ById.S, 70, 20, 13, "stripes", 9, true)
+flagPoint(Geo.ById.N, -70, 20, 13, "israel", 9, true)
+flagPoint(Geo.ById.S, 70, 20, 13, "greek", 9, true)
+flagPoint(Geo.ById.S, -70, 20, 13, "roar", 9, true)
+flagPoint(Geo.ById.S, 70, 20, 13, "star", 9, true)
 flagPoint(Geo.ById.S, -70, 20, 13, "club", 9, true)
 
 ---------------------------------------------------------------- סביבה חיצונית
@@ -692,6 +693,7 @@ local function addScripts(dir, parent, default)
 	end
 end
 addScripts("src/shared", new("Folder", { Name = "Shared" }, RS), "ModuleScript")
+addScripts("src/pictures", new("Folder", { Name = "Pictures" }, RS.Shared), "ModuleScript")
 addScripts("src/server", new("Folder", { Name = "Game" }, game:GetService("ServerScriptService")), "ModuleScript")
 local SP = game:GetService("StarterPlayer")
 local sps = SP:FindFirstChildOfClass("StarterPlayerScripts") or new("StarterPlayerScripts", { Name = "StarterPlayerScripts" }, SP)

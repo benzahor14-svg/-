@@ -1,4 +1,4 @@
--- ציורים וקטוריים מקוריים לדגלים, לבאנרים וליריעות. הכול נבנה מצורות, בלי תמונות חיצוניות.
+-- הציורים שעל הבד: צילומי הדגלים והתפאורות, ושלטי טקסט פשוטים. הכול בתוך הקובץ, בלי העלאות.
 local Art = {}
 Art.Font = Font.new("rbxasset://fonts/families/Arimo.json", Enum.FontWeight.Bold)
 
@@ -11,18 +11,7 @@ local GOLD = Color3.fromRGB(240, 200, 80)
 Art.Colors = { Green = GREEN, Dark = DARK, Light = LIGHT, White = WHITE, Black = BLACK, Gold = GOLD }
 
 -- צורות: {"r",x,y,w,h,color,radius?} מלבן, {"t",x,y,w,h,text,color} טקסט. הגובה תמיד 100 יחידות
--- הציורים עצמם נמצאים ב-FlagArt
-local FlagArt = require(script.Parent.FlagArt)
-local palette = {}
-for i, c in FlagArt.colors do
-	palette[i] = Color3.fromRGB(c[1], c[2], c[3])
-end
-local function picture(id, o)
-	for item in string.gmatch(FlagArt[id], "[^;]+") do
-		local n = string.split(item, ",")
-		table.insert(o, { "r", tonumber(n[1]), tonumber(n[2]), tonumber(n[3]), tonumber(n[4]), palette[tonumber(n[5]) :: number] })
-	end
-end
+-- הדגלים והתפאורות הם הצילומים עצמם: ראו Art.photo
 local function T(o, x, y, w, h, text, color)
 	table.insert(o, { "t", x, y, w, h, text, color })
 end
@@ -31,65 +20,6 @@ local function R(o, x, y, w, h, color, rad)
 end
 
 Art.Designs = {
-	roar = { w = 140, bg = BLACK, draw = function(o)
-		picture("roar", o)
-		T(o, 98, 8, 40, 20, "GREEN", WHITE)
-		T(o, 102, 28, 36, 24, "APES", LIGHT)
-		R(o, 104, 54, 33, 1.6, WHITE)
-		T(o, 102, 57, 36, 14, "ON TOUR", WHITE)
-		T(o, 102, 73, 36, 20, "חיפה", LIGHT)
-	end },
-	apes = { w = 140, bg = WHITE, draw = function(o)
-		R(o, 0, 0, 140, 5, GREEN)
-		R(o, 0, 95, 140, 5, GREEN)
-		R(o, 0, 0, 5, 100, GREEN)
-		R(o, 135, 0, 5, 100, GREEN)
-		picture("apes", o)
-		R(o, 12, 69, 116, 22, GREEN, 4)
-		T(o, 15, 69, 110, 21, "הקופים הירוקים", WHITE)
-		T(o, 9, 26, 30, 16, "GREEN", GREEN)
-		T(o, 101, 26, 30, 16, "APES", GREEN)
-	end },
-	club = { w = 140, bg = GREEN, draw = function(o)
-		R(o, 4, 4, 132, 1.5, WHITE)
-		R(o, 4, 94.5, 132, 1.5, WHITE)
-		picture("club", o)
-		T(o, 48, 20, 44, 20, "חיפה", WHITE)
-		T(o, 52, 39, 36, 16, "1913", LIGHT)
-		T(o, 12, 70, 116, 24, "מכבי חיפה", WHITE)
-	end },
-	stripes = { w = 140, bg = WHITE, draw = function(o)
-		for i = 0, 4 do
-			R(o, 0, i * 20, 140, 10, GREEN)
-		end
-		R(o, 22, 29, 96, 42, WHITE, 4)
-		R(o, 24, 31, 92, 38, DARK, 3)
-		T(o, 27, 33, 86, 33, "ירוק בנשמה", WHITE)
-	end },
-	heart = { w = 140, bg = Color3.fromRGB(150, 214, 178), draw = function(o)
-		picture("heart", o)
-		T(o, 14, 78, 112, 20, "חיפה של הכרמל", WHITE)
-	end },
-	-- יריעה ענקית ביציע
-	giant = { w = 190, bg = WHITE, draw = function(o)
-		R(o, 2, 2, 186, 2.5, GREEN)
-		R(o, 2, 95.5, 186, 2.5, GREEN)
-		R(o, 2, 2, 2.5, 96, GREEN)
-		R(o, 185.5, 2, 2.5, 96, GREEN)
-		picture("giant", o)
-		T(o, 7, 10, 38, 34, "GREEN", GREEN)
-		T(o, 7, 44, 38, 34, "APES", GREEN)
-		T(o, 145, 10, 38, 30, "הקופים", GREEN)
-		T(o, 145, 40, 38, 30, "הירוקים", GREEN)
-		T(o, 145, 74, 38, 15, "חיפה שלנו", DARK)
-		T(o, 7, 78, 38, 13, "ON TOUR", DARK)
-	end },
-	-- סמל עיגול האמצע
-	badge = { w = 140, bg = WHITE, draw = function(o)
-		picture("badge", o)
-		T(o, 2, 36, 24, 28, "19", GREEN)
-		T(o, 114, 36, 24, 28, "13", GREEN)
-	end },
 	scarf = { w = 700, bg = GREEN, draw = function(o)
 		for _, x in { 0, 50, 620, 670 } do
 			R(o, x, 0, 28, 100, WHITE)
@@ -101,9 +31,8 @@ Art.Designs = {
 	dropA = { w = 40, bg = GREEN, draw = function(o)
 		R(o, 1.5, 0, 1.5, 100, WHITE)
 		R(o, 37, 0, 1.5, 100, WHITE)
-		picture("dropA", o)
 		for i, ch in { "ח", "י", "פ", "ה" } do
-			T(o, 8, 28 + i * 13, 24, 15, ch, WHITE)
+			T(o, 6, -8 + i * 20, 28, 22, ch, WHITE)
 		end
 	end },
 	dropB = { w = 40, bg = WHITE, draw = function(o)
@@ -116,17 +45,74 @@ Art.Designs = {
 		T(o, 9, 80, 22, 11, "1913", WHITE)
 	end },
 	fence = { w = 600, bg = BLACK, draw = function(o)
-		picture("fence", o)
-		T(o, 110, 4, 380, 60, "GREEN APES", WHITE)
-		T(o, 110, 62, 380, 34, "הקופים הירוקים • חיפה", LIGHT)
+		T(o, 60, 8, 480, 84, "GREEN APES", WHITE)
 	end },
 }
+
+-- צילומים של דגלים ותפאורות אמיתיים
+for id, p in require(script.Parent.PhotoIndex) do
+	Art.Designs[id] = { w = p.w, bg = p.bg, photo = true }
+end
+local function hexColors(s: string)
+	local out = {}
+	for i = 1, #s, 6 do
+		table.insert(out, { tonumber(string.sub(s, i, i + 1), 16), tonumber(string.sub(s, i + 2, i + 3), 16), tonumber(string.sub(s, i + 4, i + 5), 16) })
+	end
+	return out
+end
+local photos = {}
+-- יוצר פעם אחת תמונה בזיכרון מתוך הפיקסלים שבקובץ. אם Roblox לא מאפשר, מוחזר nil והציור נעשה במלבנים
+local function photo(id: string): any
+	local p = photos[id]
+	if p then
+		return p
+	end
+	p = require(script.Parent.Pictures:FindFirstChild(id))
+	photos[id] = p
+	local ok, content = pcall(function()
+		local img = game:GetService("AssetService"):CreateEditableImage({ Size = Vector2.new(p.w, p.h) })
+		local buf = buffer.create(p.w * p.h * 4)
+		local colors = {}
+		for i, c in hexColors(p.palette) do
+			colors[i - 1] = c[1] + c[2] * 256 + c[3] * 65536 + 255 * 16777216
+		end
+		for i = 1, #p.pixels do
+			buffer.writeu32(buf, (i - 1) * 4, colors[string.byte(p.pixels, i) - 35])
+		end
+		img:WritePixelsBuffer(Vector2.zero, Vector2.new(p.w, p.h), buf)
+		return Content.fromObject(img)
+	end)
+	p.content = if ok then content else nil
+	p.pixels = nil
+	return p
+end
+
+local DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+local digit = {}
+for i = 1, #DIGITS do
+	digit[string.byte(DIGITS, i)] = i - 1
+end
+local function photoRects(id: string)
+	local p = photo(id)
+	local k = 100 / p.rows
+	local colors, o, d = hexColors(p.colors), {}, p.rects
+	for i = 1, #d, 9 do
+		local a, b, c, e, f, g, h, j, n = string.byte(d, i, i + 8)
+		local col = colors[digit[n] + 1]
+		table.insert(o, { "r", (digit[a] * 64 + digit[b]) * k, (digit[c] * 64 + digit[e]) * k, (digit[f] * 64 + digit[g]) * k, (digit[h] * 64 + digit[j]) * k, Color3.fromRGB(col[1], col[2], col[3]) })
+	end
+	return o
+end
 
 local cache = {}
 function Art.shapes(id: string)
 	if not cache[id] then
 		local o = {}
-		Art.Designs[id].draw(o)
+		if Art.Designs[id].photo then
+			o = photoRects(id)
+		else
+			Art.Designs[id].draw(o)
+		end
 		cache[id] = o
 	end
 	return cache[id]
@@ -142,6 +128,18 @@ function Art.paint(gui: Instance, id: string, px: number, x0: number, y0: number
 	bg.BackgroundColor3 = design.bg
 	bg.ClipsDescendants = true
 	bg.Parent = gui
+	local content = design.photo and photo(id).content
+	if content then
+		local img = Instance.new("ImageLabel")
+		img.Name = "Photo"
+		img.BackgroundTransparency = 1
+		img.BorderSizePixel = 0
+		img.Position = UDim2.fromOffset(math.floor(-x0 * px + 0.5), math.floor(-y0 * px + 0.5))
+		img.Size = UDim2.fromOffset(math.floor(design.w * px + 0.5), math.floor(100 * px + 0.5))
+		img.ImageContent = content
+		img.Parent = bg
+		return bg
+	end
 	for z, s in Art.shapes(id) do
 		local kind = s[1]
 		local sx, sy, sw, sh
@@ -172,8 +170,11 @@ function Art.paint(gui: Instance, id: string, px: number, x0: number, y0: number
 			end
 		end
 		g.BorderSizePixel = 0
-		g.Position = UDim2.fromOffset((sx - x0) * px, (sy - y0) * px)
-		g.Size = UDim2.fromOffset(sw * px, sh * px)
+		-- מעגלים לפיקסלים שלמים, כדי שלא יישארו חריצים בין המלבנים
+		local ax, ay = math.floor((sx - x0) * px + 0.3), math.floor((sy - y0) * px + 0.3)
+		local bx, by = math.floor((sx + sw - x0) * px + 0.7), math.floor((sy + sh - y0) * px + 0.7)
+		g.Position = UDim2.fromOffset(ax, ay)
+		g.Size = UDim2.fromOffset(math.max(1, bx - ax), math.max(1, by - ay))
 		g.ZIndex = z + 1
 		g.Parent = bg
 	end

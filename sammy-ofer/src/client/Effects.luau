@@ -110,7 +110,8 @@ function Effects.flareAt(pos: Vector3, dur: number, color: Color3?)
 end
 
 -- n אבוקות ביציע הקופים
-function Effects.pyro(n: number)
+local RED = Color3.fromRGB(255, 70, 50)
+function Effects.pyro(n: number, red: boolean?)
 	local W = Geo.ById.W
 	if Ctx.Mobile then
 		n = math.ceil(n * 0.6)
@@ -119,7 +120,7 @@ function Effects.pyro(n: number)
 		task.delay(i * 0.25 + math.random() * 0.4, function()
 			local row = math.random(2, 15)
 			local cf = Geo.at(W, math.random(-74, 74), 4 + row * 3 + 1.5, 3 + row * 1.5 + 2.6)
-			Effects.flareAt(cf.Position, math.random(14, 20), if i % 4 == 0 then WHITE else GREEN)
+			Effects.flareAt(cf.Position, math.random(14, 20), if red and i % 3 ~= 0 then RED elseif i % 4 == 0 then WHITE else GREEN)
 		end)
 	end
 end

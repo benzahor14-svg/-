@@ -104,14 +104,15 @@ function Audio.onChant()
 	end
 	lastStep = -1
 	local id = Ctx.get("Chant")
-	local asset = Config.ChantAudio[id]
+	local fan = Chants.ById[id] and Chants.ById[id].audio
+	local asset = fan or Config.ChantAudio[id]
 	local own = asset ~= nil and asset ~= 0
 	local lib = Config.ChantLibrary[id]
 	if own or lib then
 		local s = Instance.new("Sound")
 		s.Name = "Chant"
 		s.SoundId = "rbxassetid://" .. (if own then asset else lib[1])
-		s.Looped = own
+		s.Looped = own -- הקלטה קצרה חוזרת על עצמה
 		s.Volume = if own then 1.2 else 1
 		s.SoundGroup = group
 		s.Parent = SoundService
@@ -122,7 +123,7 @@ function Audio.onChant()
 				local chant = Chants.ById[id]
 				s:Play()
 				local passed = math.max(0, Ctx.now() - start)
-				s.TimePosition = if own then passed % (chant.beats * 60 / chant.bpm) else lib[2] + passed
+				s.TimePosition = if fan then passed elseif own then passed % (chant.beats * 60 / chant.bpm) else lib[2] + passed
 			end
 		end)
 	end

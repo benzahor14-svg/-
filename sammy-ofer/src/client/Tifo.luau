@@ -2,6 +2,7 @@
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Geo = require(Shared.Geo)
 local Art = require(Shared.Art)
+local Config = require(Shared.Config)
 local Ctx = require(script.Parent.Ctx)
 
 local Tifo = {}
@@ -11,19 +12,51 @@ local SLOPE = math.rad(63.435)
 
 ---------------------------------------------------------------- היריעה הענקית
 local ROWS = 16
-local giant = { strips = {}, open = 0 }
+local giant: any = { strips = {}, open = 0, rows = ROWS }
 local function buildGiant()
 	local m = Instance.new("Model")
 	m.Name = "GiantTifo"
-	local h = 100 / ROWS
 	for k = 0, ROWS - 1 do -- k=0 בתחתית היציע
-		local s = Ctx.part(Vector3.new(112, 3.5, 0.06), HIDE, Art.Colors.White, Enum.Material.Fabric, m)
-		Art.surface(s, Enum.NormalId.Front, "giant", 7, 0, (ROWS - 1 - k) * h, 190, h)
-		giant.strips[k] = s
+		giant.strips[k] = Ctx.part(Vector3.new(112, 3.5, 0.06), HIDE, Art.Colors.White, Enum.Material.Fabric, m)
 	end
 	giant.roll = Ctx.part(Vector3.new(113, 1.8, 1.8), HIDE, Art.Colors.White, Enum.Material.Fabric, m)
 	giant.roll.Shape = Enum.PartType.Cylinder
 	m.Parent = Ctx.World
+end
+local function wipe(part)
+	local old = part:FindFirstChildOfClass("SurfaceGui")
+	if old then
+		old:Destroy()
+	end
+end
+-- הציור נפרס על הבד רק כשהשורה נפתחת, כך שרק תפאורה אחת נמצאת בזיכרון
+local function paintStrip(k: number)
+	local art, h = Art.Designs[giant.design], 100 / giant.rows
+	wipe(giant.strips[k])
+	giant.strips[k].Color = art.bg
+	Art.surface(giant.strips[k], Enum.NormalId.Front, giant.design, (if Ctx.Mobile then 950 else 1330) / art.w, 0, (giant.rows - 1 - k) * h, art.w, h)
+end
+
+---------------------------------------------------------------- באנרים לרוחב היציע
+local PIECES = 10
+local banners: any = { low = { width = 126, height = 9, d = 3.1, y = 8.6 }, mid = { width = 166, height = 8, d = 50.6, y = 36.5 } }
+local function buildBanners()
+	local m = Instance.new("Model")
+	m.Name = "Banners"
+	for _, b in banners do
+		b.open, b.strips = 0, {}
+		for i = 1, PIECES do
+			b.strips[i] = Ctx.part(Vector3.new(b.width / PIECES + 0.05, b.height, 0.08), HIDE, Art.Colors.White, Enum.Material.Fabric, m)
+		end
+	end
+	m.Parent = Ctx.World
+end
+local function paintBanner(b, i: number)
+	local art = Art.Designs[b.design]
+	local w = art.w / PIECES
+	wipe(b.strips[i])
+	b.strips[i].Color = art.bg
+	Art.surface(b.strips[i], Enum.NormalId.Front, b.design, 1.25, (i - 1) * w, 0, w, 100)
 end
 
 ---------------------------------------------------------------- דגלי ענק נפתחים
@@ -59,8 +92,8 @@ local function buildCircle()
 		d.Shape = Enum.PartType.Cylinder
 		circle.discs[i] = d
 	end
-	local art = Ctx.part(Vector3.new(36, 25.7, 0.05), HIDE, Art.Colors.White, Enum.Material.Fabric, m)
-	Art.surface(art, Enum.NormalId.Front, "badge", 5)
+	local art = Ctx.part(Vector3.new(30, 27.3, 0.05), HIDE, Art.Colors.White, Enum.Material.Fabric, m)
+	Art.surface(art, Enum.NormalId.Front, "emblem", 5)
 	circle.art = art
 	m.Parent = Ctx.World
 	circle.model = m
@@ -68,6 +101,7 @@ end
 
 function Tifo.build()
 	buildGiant()
+	buildBanners()
 	buildDrops()
 	buildCircle()
 end
@@ -81,11 +115,21 @@ function Tifo.step(dt: number, t: number, parts, cfs)
 	local live = id ~= "" and Ctx.now() > Ctx.get("TifoStart")
 	local W = Geo.ById.W
 
+	local conf = if live then Config.TifoById[id] else nil
 	local was = giant.open
-	giant.open = approach(giant.open, if live and (id == "giant" or id == "show") then ROWS else 0, dt * 3.4)
+	local cloth = conf and conf.cloth
+	if cloth and giant.open == 0 then
+		giant.design, giant.rows = cloth, conf.rows or ROWS
+	end
+	giant.open = approach(giant.open, if cloth and cloth == giant.design then giant.rows else 0, dt * (if cloth then 3.4 else 6))
 	if giant.open > 0 or was > 0 then
 		for k = 0, ROWS - 1 do
 			local s = giant.strips[k]
+			if giant.open > k and not (was > k) then
+				paintStrip(k)
+			elseif was > k and not (giant.open > k) then
+				wipe(s)
+			end
 			table.insert(parts, s)
 			if giant.open > k then
 				local wave = math.sin(t * 2.1 - k * 0.55) * 0.45 + math.sin(t * 3.3 + k * 0.9) * 0.2
@@ -96,10 +140,36 @@ function Tifo.step(dt: number, t: number, parts, cfs)
 			end
 		end
 		table.insert(parts, giant.roll)
-		if giant.open > 0 and giant.open < ROWS then
+		if giant.open > 0 and giant.open < giant.rows then
 			table.insert(cfs, Geo.at(W, 0, 7 + giant.open * 3, 10.4 + giant.open * 1.5))
 		else
 			table.insert(cfs, HIDE)
+		end
+	end
+
+	for name, b in banners do
+		local want = conf and conf[name]
+		was = b.open
+		if want and b.open == 0 then
+			b.design = want
+		end
+		b.open = approach(b.open, if want and want == b.design then PIECES else 0, dt * 6)
+		if b.open > 0 or was > 0 then
+			local w = b.width / PIECES
+			for i, s in b.strips do
+				if b.open > i - 1 and not (was > i - 1) then
+					paintBanner(b, i)
+				elseif was > i - 1 and not (b.open > i - 1) then
+					wipe(s)
+				end
+				table.insert(parts, s)
+				if b.open > i - 1 then
+					local sway = math.sin(t * 1.8 + i * 0.7) * 0.05
+					table.insert(cfs, Geo.at(W, (i - (PIECES + 1) / 2) * w, b.d, b.y) * CFrame.Angles(sway, 0, 0))
+				else
+					table.insert(cfs, HIDE)
+				end
+			end
 		end
 	end
 

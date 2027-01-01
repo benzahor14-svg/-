@@ -4,7 +4,11 @@
 
 **מקשים:** F הנפה, G אבוקה, C מחיאת כף, V מצלמה, Shift ריצה, רווח תיפוף. הכול זמין גם בכפתורים.
 
-**השירים בעברית:** מעלים ל-Roblox את חמשת הקבצים מתיקיית `audio` ומדביקים כל מספר ב-`ReplicatedStorage/Shared/Config`, תחת `ChantAudio`.
+**הקלטות אמיתיות של אוהדים:** מעלים ל-Roblox הקלטה שיש לכם רשות להשתמש בה, ומדביקים את המספר ב-`ReplicatedStorage/Shared/Config`, תחת `FanSongs`. השיר מופיע מיד בתפריט השירים.
+
+**השירים בעברית:** מעלים את שבעת הקבצים מתיקיית `audio` ומדביקים כל מספר באותו קובץ, תחת `ChantAudio`.
+
+**דגלים ותפאורות:** הצילומים נמצאים ב-`images/source`, ו-`python3 build/make_photos.py` גוזר אותם לתוך `src/pictures`. המשחק מציג אותם עם EditableImage, בלי העלאה. במשחק מפורסם צריך להפעיל ב-Game Settings את Allow Mesh / Image APIs, ואחרת מוצגת גרסת פיקסלים.
 
 ## בנייה ובדיקות
 - `lune run build/build.luau` בונה את הקובץ מתוך `src`
