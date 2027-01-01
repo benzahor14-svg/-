@@ -4,18 +4,25 @@ import os
 import re
 import shutil
 import socket
+import subprocess
+import sys
 import tempfile
+import threading
+import uuid
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
 import imageio_ffmpeg
-from fastapi import FastAPI
+from fastapi import Body, FastAPI
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadError
 
 MAX_BYTES = int(os.environ.get("MAX_MB", "220")) * 1024 * 1024
 PAGE = Path(__file__).parent / "index.html"
+# Set by local.py: files are saved straight into the Downloads folder.
+LOCAL = os.environ.get("LOCAL") == "1"
+SAVE_TO = Path(os.environ.get("SAVE_TO") or Path.home() / "Downloads")
 HEIGHTS = {"1080": 1080, "720": 720, "480": 480}
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -61,7 +68,20 @@ def explain(error: Exception) -> str:
     return "ההורדה נכשלה. בדקו את הקישור ונסו שוב."
 
 
-def fetch(url: str, quality: str, folder: str) -> Path:
+def fetch(url: str, quality: str, folder: str, hook=None) -> Path:
+    """Try the fast parallel download first, then the plain one."""
+    try:
+        return fetch_once(url, quality, folder, hook, fast=True)
+    except DownloadError as error:
+        if "not a bot" in str(error).lower() or "unsupported url" in str(error).lower():
+            raise
+        print("fast download failed, retrying:", error, flush=True)
+    for leftover in Path(folder).iterdir():
+        leftover.unlink()
+    return fetch_once(url, quality, folder, hook, fast=False)
+
+
+def fetch_once(url: str, quality: str, folder: str, hook, fast: bool) -> Path:
     options = {
         "outtmpl": os.path.join(folder, "%(title).80B.%(ext)s"),
         "noplaylist": True,
@@ -77,6 +97,12 @@ def fetch(url: str, quality: str, folder: str) -> Path:
             "live" if info.get("is_live") else None
         ),
     }
+    if hook:
+        options["progress_hooks"] = [hook]
+    if fast:
+        # "dashy" splits YouTube files into pieces that can download side by side.
+        options["concurrent_fragment_downloads"] = 8
+        options["extractor_args"] = {"youtube": {"formats": ["dashy"]}}
     try:
         import deno  # YouTube needs a JavaScript runtime
 
@@ -139,6 +165,63 @@ def download(url: str = "", quality: str = "1080", token: str = ""):
     if re.fullmatch(r"[a-z0-9]{1,32}", token):
         response.set_cookie(f"dl_{token}", "1", max_age=120, path="/", samesite="lax")
     return response
+
+
+jobs: dict[str, dict] = {}
+
+
+def run_job(job: dict, url: str, quality: str) -> None:
+    def hook(event):
+        total = event.get("total_bytes") or event.get("total_bytes_estimate")
+        done = event.get("downloaded_bytes") or 0
+        video = (event.get("info_dict") or {}).get("vcodec") != "none"
+        job.update(
+            part="video" if video else "audio",
+            percent=min(100, round(done * 100 / total)) if total else None,
+            speed=event.get("speed"),
+            state="finishing" if event["status"] == "finished" else "downloading",
+        )
+
+    folder = tempfile.mkdtemp(prefix="video-")
+    try:
+        path = fetch(check_url(url), quality, folder, hook)
+        SAVE_TO.mkdir(parents=True, exist_ok=True)
+        target, number = SAVE_TO / path.name, 1
+        while target.exists():
+            number += 1
+            target = SAVE_TO / f"{path.stem} ({number}){path.suffix}"
+        shutil.move(path, target)
+        job.update(state="done", file=target.name)
+    except UserError as error:
+        job.update(state="error", error=str(error))
+    except Exception as error:
+        print("download failed:", type(error).__name__, error, flush=True)
+        detail = re.sub(r"\x1b\[[0-9;]*m", "", str(error))[:240]
+        job.update(state="error", error=explain(error), detail=detail)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+if LOCAL:
+    # JSON bodies keep other websites from starting downloads here.
+    @app.post("/api/jobs")
+    def start_job(url: str = Body(), quality: str = Body()):
+        job_id = uuid.uuid4().hex
+        jobs[job_id] = {"state": "starting"}
+        threading.Thread(target=run_job, args=(jobs[job_id], url, quality), daemon=True).start()
+        return {"id": job_id}
+
+    @app.get("/api/jobs/{job_id}")
+    def read_job(job_id: str):
+        return jobs.get(job_id) or JSONResponse({"error": "not found"}, status_code=404)
+
+    @app.post("/api/open-folder")
+    def open_folder(confirm: bool = Body(embed=True)):
+        if sys.platform == "win32":
+            os.startfile(SAVE_TO)
+        else:
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(SAVE_TO)])
+        return {"ok": True}
 
 
 @app.get("/")

@@ -4,6 +4,7 @@ import socket
 import threading
 import webbrowser
 
+os.environ["LOCAL"] = "1"
 os.environ.setdefault("MAX_MB", "4000")
 
 import uvicorn

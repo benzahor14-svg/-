@@ -18,6 +18,7 @@ jobs:
     env:
       NO_BROWSER: "1"
       PORT: "8000"
+      SAVE_TO: saved
     steps:
       - uses: actions/checkout@v4
       - name: Start it and download a video
@@ -32,6 +33,10 @@ jobs:
           get audio.mp3 "$sample" mp3
           test "$(wc -c < video.mp4)" -gt 5000000
           test "$(wc -c < audio.mp3)" -gt 1000000
+          id=$(curl -s localhost:8000/api/jobs -H 'Content-Type: application/json' -d "{\"url\":\"$sample\",\"quality\":\"720\"}" | tr -d '{}":' | sed s/id//)
+          for i in $(seq 40); do curl -s "localhost:8000/api/jobs/$id" > job.json; grep -Eq 'done|error' job.json && break; sleep 1; done
+          cat job.json; ls -l saved
+          test "$(wc -c < saved/big_buck_bunny.mp4)" -gt 5000000
           # Informational: YouTube often blocks data centres.
           get youtube.mp4 "https://www.youtube.com/watch?v=jNQXAC9IVRw" 480
           head -c 300 youtube.mp4 | grep -a error || true

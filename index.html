@@ -35,7 +35,12 @@ fieldset{border:0;padding:0;margin:24px 0}
 #go:disabled{background:var(--soft);cursor:progress}
 .tray{height:4px;border-radius:2px;margin-top:20px;background:transparent;overflow:hidden}
 .busy .tray{background:var(--deeper)}
-.busy .tray::after{content:"";display:block;height:100%;width:35%;background:var(--sun);animation:run 1.5s ease-in-out infinite alternate}
+#bar{height:100%;width:0;background:var(--sun);transition:width .3s}
+.tray{height:8px}
+#folder{background:#1f534c;color:var(--pale);padding:12px 18px}
+#status{overflow-wrap:anywhere}
+#status small{display:block;text-align:left;font-size:14px;margin-top:8px}
+.busy:not(.local) .tray::after{content:"";display:block;height:100%;width:35%;background:var(--sun);animation:run 1.5s ease-in-out infinite alternate}
 @keyframes run{to{transform:translateX(-186%)}}
 #status{min-height:56px;margin:12px 0 0}
 #status.bad{color:var(--bad)}
@@ -64,16 +69,17 @@ fieldset{border:0;padding:0;margin:24px 0}
       </div>
     </fieldset>
     <button id="go">הורדה</button>
-    <div class="tray"></div>
+    <div class="tray"><div id="bar"></div></div>
     <p id="status" role="status"></p>
+    <button id="folder" type="button" hidden>פתיחת תיקיית ההורדות</button>
   </form>
   <p class="note">הורידו רק סרטונים שלכם או כאלה שמותר לכם לשמור.</p>
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const form = $('form'), input = $('url'), go = $('go'), status = $('status');
-// The hosted site stops after 5 minutes; a copy on your own computer does not.
-const limit = ['localhost', '127.0.0.1'].includes(location.hostname) ? 7200000 : 320000;
+const form = $('form'), input = $('url'), go = $('go'), status = $('status'), bar = $('bar');
+// A copy on your own computer saves straight to the Downloads folder.
+const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 let timer, frame;
 
 function say(text, bad) { status.textContent = text; status.className = bad ? 'bad' : ''; }
@@ -91,6 +97,39 @@ $('paste').onclick = async () => {
   input.focus();
 };
 
+// 720p is much faster and looks good on a laptop, so it is the local default.
+if (local) form.q.value = '720';
+
+const post = (path, body) => fetch(path, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+async function runLocal(url, quality, start) {
+  say('מחפש את הסרטון…');
+  try {
+    const { id } = await (await post('/api/jobs', { url, quality })).json();
+    while (true) {
+      await new Promise(r => setTimeout(r, 400));
+      const job = await (await fetch('/api/jobs/' + id)).json();
+      if (job.state === 'downloading') {
+        const what = job.part === 'audio' ? 'שמע' : 'וידאו';
+        const speed = job.speed ? ` · ${(job.speed / 1048576).toFixed(1)} מגה בשנייה` : '';
+        bar.style.width = (job.percent || 0) + '%';
+        say(`מוריד ${what}: ${job.percent ?? 0}%${speed}`);
+      } else if (job.state === 'finishing') say('מחבר את הקובץ…');
+      else if (job.state === 'done') {
+        finish(`מוכן תוך ${Math.round((Date.now() - start) / 1000)} שניות. נשמר בתיקיית ההורדות: ${job.file}`);
+        $('folder').hidden = false;
+        return;
+      } else if (job.state === 'error' || !job.state) {
+        finish(job.error, true);
+        if (job.detail) { const d = document.createElement('small'); d.dir = 'ltr'; d.textContent = job.detail; status.append(d); }
+        return;
+      }
+    }
+  } catch { finish('אין קשר לתוכנה. ודאו שהחלון השחור פתוח, והפעילו אותה מחדש אם צריך.', true); }
+}
+$('folder').onclick = () => post('/api/open-folder', { confirm: true });
+
 form.onsubmit = e => {
   e.preventDefault();
   // Share buttons often copy text around the link, so pick the link out.
@@ -99,9 +138,12 @@ form.onsubmit = e => {
   const token = Math.random().toString(36).slice(2, 12) || 'a';
   const query = new URLSearchParams({ url, quality: form.q.value, token });
   const start = Date.now();
-  form.classList.add('busy');
+  form.classList.add('busy'); form.classList.toggle('local', local);
+  bar.style.width = 0; $('folder').hidden = true;
   go.disabled = true; go.textContent = 'מכין את הקובץ…';
   say('מביא את הסרטון. סרטון ארוך יכול לקחת כמה דקות, השאירו את הדף פתוח.');
+
+  if (local) { runLocal(url, form.q.value, start); return; }
 
   // A hidden frame lets the browser save big files directly to disk.
   // The server sets a cookie when the file starts; an error loads in the frame as JSON.
@@ -121,7 +163,7 @@ form.onsubmit = e => {
   clearInterval(timer);
   timer = setInterval(() => {
     if (document.cookie.includes('dl_' + token + '=1')) finish('ההורדה התחילה. הקובץ יופיע בתיקיית ההורדות.');
-    else if (Date.now() - start > limit) finish('זה לקח יותר מדי זמן. נסו איכות נמוכה יותר.', true);
+    else if (Date.now() - start > 320000) finish('זה לקח יותר מדי זמן. נסו איכות נמוכה יותר.', true);
   }, 400);
 };
 </script>
