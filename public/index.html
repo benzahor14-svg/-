@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מוריד סרטונים</title>
+<meta name="description" content="מדביקים קישור לסרטון ומקבלים קובץ.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23123c37'/><path d='M16 6v13m-6-6 6 6 6-6M8 25h16' stroke='%23ffc94a' stroke-width='3.5' fill='none'/></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Karantina:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--deep:#123c37;--deeper:#0c2c28;--line:#4c8279;--pale:#dcefe9;--soft:#a9cec5;--sun:#ffc94a;--bad:#ffb3a0}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:32px 20px;background:var(--deep);color:var(--pale);font:400 18px/1.55 Assistant,Arial,sans-serif}
+main{width:100%;max-width:640px}
+h1{font:700 clamp(68px,17vw,128px)/.82 Karantina,Impact,Arial,sans-serif;margin:0 0 20px;color:var(--sun);text-wrap:balance}
+.lead{margin:0 0 32px;font-size:20px;max-width:34ch}
+label,legend{font-weight:600;display:block;margin-bottom:8px;padding:0}
+.field{display:flex;gap:8px;background:var(--deeper);border:2px solid var(--line);border-radius:12px;padding:6px}
+.field:focus-within{border-color:var(--sun)}
+input[type=text]{flex:1;min-width:0;background:none;border:0;outline:0;color:#fff;font:400 18px Assistant,Arial,sans-serif;padding:10px 12px;direction:ltr;text-align:left}
+input::placeholder{color:#86ada4}
+button{font:700 18px Assistant,Arial,sans-serif;cursor:pointer;border:0;border-radius:8px}
+#paste{background:#1f534c;color:var(--pale);padding:0 18px;min-height:46px}
+#paste:hover{background:#2a665d}
+fieldset{border:0;padding:0;margin:24px 0}
+.opts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.opts label{margin:0;position:relative;cursor:pointer}
+.opts input{position:absolute;opacity:0;inset:0}
+.opts span{display:block;text-align:center;padding:10px 4px;border:2px solid var(--line);border-radius:8px}
+.opts input:checked+span{background:var(--pale);border-color:var(--pale);color:var(--deep)}
+.opts input:focus-visible+span,button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+#go{width:100%;min-height:62px;background:var(--sun);color:var(--deeper);font-size:22px}
+#go:hover{background:#ffd877}
+#go:disabled{background:var(--soft);cursor:progress}
+.tray{height:4px;border-radius:2px;margin-top:20px;background:transparent;overflow:hidden}
+.busy .tray{background:var(--deeper)}
+.busy .tray::after{content:"";display:block;height:100%;width:35%;background:var(--sun);animation:run 1.5s ease-in-out infinite alternate}
+@keyframes run{to{transform:translateX(-186%)}}
+#status{min-height:56px;margin:12px 0 0}
+#status.bad{color:var(--bad)}
+.note{font-size:15px;color:var(--soft);margin:12px 0 0}
+@media(max-width:420px){.opts{grid-template-columns:1fr 1fr}}
+@media(prefers-reduced-motion:reduce){.busy .tray::after{animation:none;width:100%}}
+</style>
+</head>
+<body>
+<main>
+  <h1>מדביקים. מורידים.</h1>
+  <p class="lead">שימו כאן קישור לסרטון, והקובץ יישמר אצלכם במכשיר.</p>
+  <form id="form" novalidate>
+    <label for="url">קישור לסרטון</label>
+    <div class="field">
+      <input id="url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://" aria-describedby="status">
+      <button id="paste" type="button">הדבקה</button>
+    </div>
+    <fieldset>
+      <legend>איכות</legend>
+      <div class="opts">
+        <label><input type="radio" name="q" value="1080" checked><span>1080p</span></label>
+        <label><input type="radio" name="q" value="720"><span>720p</span></label>
+        <label><input type="radio" name="q" value="480"><span>480p</span></label>
+        <label><input type="radio" name="q" value="mp3"><span>רק שמע</span></label>
+      </div>
+    </fieldset>
+    <button id="go">הורדה</button>
+    <div class="tray"></div>
+    <p id="status" role="status"></p>
+  </form>
+  <p class="note">הורידו רק סרטונים שלכם או כאלה שמותר לכם לשמור.</p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const form = $('form'), input = $('url'), go = $('go'), status = $('status');
+let timer, frame;
+
+function say(text, bad) { status.textContent = text; status.className = bad ? 'bad' : ''; }
+function finish(text, bad) {
+  clearInterval(timer);
+  form.classList.remove('busy');
+  go.disabled = false; go.textContent = 'הורדה';
+  say(text, bad);
+}
+
+if (!navigator.clipboard?.readText) $('paste').hidden = true;
+$('paste').onclick = async () => {
+  try { input.value = (await navigator.clipboard.readText()).trim(); say(''); }
+  catch { say('הדפדפן לא מרשה הדבקה מהכפתור. הדביקו ישירות בשדה.', true); }
+  input.focus();
+};
+
+form.onsubmit = e => {
+  e.preventDefault();
+  // Share buttons often copy text around the link, so pick the link out.
+  const url = (input.value.match(/https?:\/\/\S+/) || [input.value.trim()])[0];
+  if (!url) { say('הדביקו קודם קישור לסרטון.', true); input.focus(); return; }
+  const token = Math.random().toString(36).slice(2, 12) || 'a';
+  const query = new URLSearchParams({ url, quality: form.q.value, token });
+  const start = Date.now();
+  form.classList.add('busy');
+  go.disabled = true; go.textContent = 'מכין את הקובץ…';
+  say('מביא את הסרטון. סרטון ארוך יכול לקחת כמה דקות, השאירו את הדף פתוח.');
+
+  // A hidden frame lets the browser save big files directly to disk.
+  // The server sets a cookie when the file starts; an error loads in the frame as JSON.
+  frame?.remove();
+  frame = document.createElement('iframe');
+  frame.hidden = true;
+  frame.onload = () => {
+    let text = '';
+    try { text = frame.contentDocument.body.textContent; } catch {}
+    if (!text && frame.contentWindow?.location.href === 'about:blank') return;
+    let message = 'השרת לא הצליח להכין את הקובץ. נסו איכות נמוכה יותר או סרטון קצר יותר.';
+    try { message = JSON.parse(text).error || message; } catch {}
+    finish(message, true);
+  };
+  frame.src = '/api/download?' + query;
+  document.body.append(frame);
+  clearInterval(timer);
+  timer = setInterval(() => {
+    if (document.cookie.includes('dl_' + token + '=1')) finish('ההורדה התחילה. הקובץ יופיע בתיקיית ההורדות.');
+    else if (Date.now() - start > 320000) finish('זה לקח יותר מדי זמן. נסו איכות נמוכה יותר.', true);
+  }, 400);
+};
+</script>
+</body>
+</html>
