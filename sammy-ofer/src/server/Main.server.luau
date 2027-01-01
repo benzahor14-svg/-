@@ -46,9 +46,8 @@ local function addAtmos(n: number)
 	atmos = math.clamp(atmos + n, 0, 100)
 end
 
+-- סגנון התאורה נקבע בקובץ המקום: סקריפט במשחק לא רשאי לשנות אותו
 task.spawn(World.build)
-Lighting.LightingStyle = Enum.LightingStyle.Realistic
-Lighting.PrioritizeLightingQuality = true
 
 ---------------------------------------------------------------- נקודות, משימות ושמירה
 local store = nil

@@ -665,9 +665,9 @@ Lighting.EnvironmentDiffuseScale = 0.6
 Lighting.EnvironmentSpecularScale = 0.8
 Lighting.ExposureCompensation = 0.1
 Lighting.GlobalShadows = true
-for _, kv in { { "Technology", Enum.Technology.Future } } do
+for _, kv in { { "Technology", "Technology", "Future" }, { "LightingStyle", "LightingStyle", "Realistic" }, { "PrioritizeLightingQuality" } } do
 	local ok, e = pcall(function()
-		Lighting[kv[1]] = kv[2]
+		Lighting[kv[1]] = if kv[2] then Enum[kv[2]][kv[3]] else true
 	end)
 	if not ok then print("note", kv[1], e) end
 end

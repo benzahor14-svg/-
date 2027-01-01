@@ -34,6 +34,19 @@ local function member(class, name)
 	end
 	return r
 end
+-- הרשאות: מה שרק תוספים של Studio או Roblox עצמה רשאים לגעת בו זורק שגיאה, כמו במשחק אמיתי
+local LOCKED = { PluginOrOpenCloud = true, InternalTest = true, Assistant = true }
+local function guard(class, mem, how)
+	local sec = mem.Security
+	if type(sec) == "table" then sec = sec[how] end
+	local caps = mem.Capabilities
+	if type(caps) == "table" and (caps.Read or caps.Write) then caps = caps[how] end
+	local why = if type(sec) == "string" and sec ~= "None" then sec else nil
+	for _, c in if type(caps) == "table" then caps else {} do
+		if LOCKED[c] then why = c end
+	end
+	if why then error(string.format("The current thread cannot %s '%s.%s' (lacking capability %s)", how:lower(), class, mem.Name, why), 3) end
+end
 local function isA(class, name)
 	while CLASS[class] do
 		if class == name then
@@ -180,10 +193,13 @@ Inst.__index = function(self, k)
 	local m = methods[k]
 	if m then
 		assert(member(self._class, k), k .. " is not a member of " .. self._class)
+		guard(self._class, member(self._class, k), "Read")
 		return m
 	end
 	if k == "Parent" then return self._parent end
 	if k == "ClassName" then return self._class end
+	local known = member(self._class, k)
+	if known then guard(self._class, known, "Read") end
 	local p = self._p
 	if k == "Position" and isA(self._class, "BasePart") then return (p.CFrame or rb.CFrame.new()).Position end
 	local v = p[k]
@@ -236,7 +252,7 @@ Inst.__newindex = function(self, k, v)
 		error("cannot set " .. tostring(k) .. " on " .. self._class)
 	end
 	if mem.Tags and table.find(mem.Tags, "ReadOnly") then error(k .. " is read only") end
-	if type(mem.Security) == "table" and mem.Security.Write ~= "None" then error(k .. " cannot be written from scripts: " .. mem.Security.Write) end
+	guard(self._class, mem, "Write")
 	if not typeOk(mem.ValueType, v) then
 		error(string.format("%s.%s expects %s, got %s (%s)", self._class, k, mem.ValueType.Name, typeof(v), tostring(v)))
 	end
