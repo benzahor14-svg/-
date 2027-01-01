@@ -1,0 +1,40 @@
+<!doctype html><meta charset=utf8><style>body{margin:0;background:#000;overflow:hidden}#ui{position:absolute;inset:0;font-family:"Liberation Sans","FreeSans";font-weight:bold}</style><div id=ui></div>
+<script type=importmap>{"imports":{"three":"/three/build/three.module.js"}}</script>
+<script type=module>
+import * as T from 'three';
+const d=await (await fetch('/snap/'+location.hash.slice(1)+'.json')).json(),[W,H]=d.vp,night=d.clock>18||d.clock<6;
+const fx=g=>{if(!g)return;if(!Array.isArray(g.k))g.k=[];g.k.forEach(fx)};d.guis=[].concat(d.guis);for(const k of ['ui','emitters'])if(!Array.isArray(d[k]))d[k]=[];d.guis.forEach(g=>fx(g.g));d.ui.forEach(fx);
+const s=new T.Scene();s.background=new T.Color(night?'#0a1020':'#8fc0ea');
+const cam=new T.PerspectiveCamera(d.fov,W/H,.3,4000);cam.position.set(...d.eye);cam.lookAt(...d.at);
+s.add(new T.HemisphereLight('#ffffff',night?'#56645c':'#8a9080',night?1.5:2));
+const sun=new T.DirectionalLight('#fff',night?1.3:2.4);sun.position.set(60,200,-90);s.add(sun);
+const M=cf=>new T.Matrix4().set(cf[3],cf[4],cf[5],cf[0],cf[6],cf[7],cf[8],cf[1],cf[9],cf[10],cf[11],cf[2],0,0,0,1);
+const G={Block:new T.BoxGeometry(1,1,1),Ball:new T.SphereGeometry(.5,14,10),Cylinder:new T.CylinderGeometry(.5,.5,1,24).rotateZ(Math.PI/2)};
+const B={};for(const p of d.parts){const k=p[0]+'|'+(p[4]=='Neon')+'|'+p[5];(B[k]??=[]).push(p)}
+for(const k in B){const[sh,n,t]=k.split('|'),L=B[k],o={transparent:+t>0,opacity:1-t};
+ const m=new T.InstancedMesh(G[sh]||G.Block,n=='true'?new T.MeshBasicMaterial(o):new T.MeshLambertMaterial(o),L.length);m.frustumCulled=false;
+ L.forEach((p,i)=>{m.setMatrixAt(i,M(p[2]).scale(new T.Vector3(...p[1])));m.setColorAt(i,new T.Color(p[3]))});s.add(m)}
+const X=document.createElement('canvas').getContext('2d');
+function text(c,g,x,y,w,h,k){let f=g.ts*k;const font=f=>`bold ${f}px "Liberation Sans"`;const ls=g.text.split('\n');
+ if(g.scaled){f=h/ls.length/1.15;c.font=font(f);const m=Math.max(...ls.map(l=>c.measureText(l).width));if(m>w)f*=w/m}
+ c.font=font(f);c.fillStyle=g.tc;c.textBaseline='middle';c.globalAlpha=1-g.tt;c.direction=/[א-ת]/.test(g.text)?'rtl':'ltr';c.textAlign=g.ax=='Center'?'center':g.ax.toLowerCase();
+ let out=ls;if(g.wrap&&!g.scaled){out=[];for(const l of ls){let q='';for(const a of l.split(' ')){if(c.measureText(q+' '+a).width>w&&q){out.push(q);q=a}else q=q?q+' '+a:a}out.push(q)}}
+ out.forEach((l,i)=>{const yy=y+h/2+(i-(out.length-1)/2)*f*1.12,xx=g.ax=='Center'?x+w/2:g.ax=='Right'?x+w:x;if(g.sc){c.strokeStyle=g.sc;c.lineWidth=3*k;c.strokeText(l,xx,yy)}c.fillText(l,xx,yy)});c.globalAlpha=1}
+function draw(c,g,px,py,pw,ph,k){if(!g)return;let x=px,y=py,w=pw,h=ph;const sc=g.k.find(q=>q&&q.c=='UIScale');if(sc)k*=sc.s;const k0=sc?k/sc.s:k;
+ if(g.size){w=g.size[0]*pw+g.size[1]*k0;h=g.size[2]*ph+g.size[3]*k0;x=px+g.pos[0]*pw+g.pos[1]*k0-g.anchor[0]*w;y=py+g.pos[2]*ph+g.pos[3]*k0-g.anchor[1]*h;if(sc){w*=sc.s;h*=sc.s}
+  const r=g.k.find(q=>q&&q.c=='UICorner'),st=g.k.find(q=>q&&q.c=='UIStroke');const R=r?Math.min(w/2,h/2,r.r[0]*Math.min(w,h)+r.r[1]*k):0;c.beginPath();c.roundRect(x,y,w,h,R);
+  c.globalAlpha=1-g.bt;c.fillStyle=g.bg;c.fill();c.globalAlpha=1;if(st){c.strokeStyle=st.col;c.lineWidth=st.th*k;c.stroke()}
+  if(g.text)text(c,g,x,y,w,h,k)}
+ c.save();if(g.clip){c.beginPath();c.rect(x,y,w,h);c.clip()}
+ const list=g.k.some(q=>q&&q.c=='UIListLayout');let off=0;const ks=g.k.filter(q=>q&&!q.c.startsWith('UI'));if(list)ks.sort((a,b)=>a.order-b.order);else ks.sort((a,b)=>a.z-b.z);
+ for(const q of ks){draw(c,q,x,y+off,w,h,k);if(list)off+=q.size[3]*k+6*k}c.restore()}
+for(const g of d.guis){const[cw,ch]=g.canvas,a=document.createElement('canvas');a.width=Math.min(cw,2048);a.height=Math.min(ch,1024);const c=a.getContext('2d');c.scale(a.width/cw,a.height/ch);for(const q of g.g.k)draw(c,q,0,0,cw,ch,1);
+ const t=new T.CanvasTexture(a);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;const m=new T.Mesh(new T.PlaneGeometry(g.size[0],g.size[1]),new T.MeshBasicMaterial({map:t,transparent:true}));
+ const L=new T.Matrix4();if(g.face=='Front')L.makeRotationY(Math.PI).setPosition(0,0,-g.size[2]/2-.03);else L.setPosition(0,0,g.size[2]/2+.03);
+ m.matrixAutoUpdate=false;m.matrix.copy(M(g.cf).multiply(L));s.add(m)}
+const sc=document.createElement('canvas');sc.width=sc.height=64;const q=sc.getContext('2d'),gr=q.createRadialGradient(32,32,2,32,32,32);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(1,'rgba(255,255,255,0)');q.fillStyle=gr;q.fillRect(0,0,64,64);const tx=new T.CanvasTexture(sc);
+for(const e of d.emitters)for(let i=0;i<(e[0]=='Smoke'?16:3);i++){const z=e[0]=='Smoke'?4+i*1.1:3,p=new T.Sprite(new T.SpriteMaterial({map:tx,color:e[2],transparent:true,opacity:e[0]=='Smoke'?.22:.9,depthWrite:false}));p.position.set(e[1][0]+Math.sin(i*9)*i*.35,e[1][1]+(e[0]=='Smoke'?i*1.5:.5),e[1][2]+Math.cos(i*7)*i*.35);p.scale.set(z,z,1);s.add(p)}
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);document.body.prepend(r.domElement);r.render(s,cam);
+if(d.ui.length){const a=document.createElement('canvas');a.width=W;a.height=H;a.style='position:absolute;left:0;top:0';const c=a.getContext('2d');for(const g of d.ui)for(const k of g.k.filter(Boolean))draw(c,k,0,0,W,H,1);document.body.append(a)}
+document.title='done';
+</script>
