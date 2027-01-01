@@ -8,7 +8,8 @@ local Ctx = require(script.Parent.Ctx)
 local Rig = require(script.Parent.Rig)
 
 local Crowd = {}
-Crowd.Quality = { low = { 3600, 24, 40 }, mid = { 6200, 50, 90 }, high = { 11500, 120, 220 } }
+-- none: בלי אנשים. רק שלטי התפאורה מונחים על המושבים ומתרוממים בכוריאוגרפיה
+Crowd.Quality = { none = { 9500, 0, 0 }, low = { 3600, 24, 40 }, mid = { 6200, 50, 90 }, high = { 11500, 120, 220 } }
 
 local RGB = Color3.fromRGB
 local HOME = { RGB(0, 132, 68), RGB(0, 112, 56), RGB(18, 156, 86), RGB(0, 94, 50), RGB(34, 170, 96), RGB(236, 242, 236), RGB(236, 242, 236), RGB(20, 26, 22), RGB(44, 56, 50), RGB(0, 132, 68) }
@@ -42,6 +43,8 @@ function Crowd.build(quality: string, onProgress)
 	building += 1
 	local id = building
 	local q = Crowd.Quality[quality]
+	local people = quality ~= "none"
+	local target = if Ctx.Mobile and not people then 6200 else q[1]
 	if folder then
 		folder:Destroy()
 	end
@@ -67,7 +70,7 @@ function Crowd.build(quality: string, onProgress)
 			nFull += 1
 		end
 	end
-	local chance = math.clamp((q[1] - nFull) / math.max(1, #seats - nFull), 0, 0.94)
+	local chance = math.clamp((target - nFull) / math.max(1, #seats - nFull), 0, 0.94)
 	local rng = Random.new(12)
 	local byChunk = {}
 	local made = 0
@@ -89,6 +92,12 @@ function Crowd.build(quality: string, onProgress)
 		fan.bodyCF = cf * CFrame.new(0, 1.85 * h, 0)
 		fan.headCF = cf * CFrame.new(0, 4.25 * h, 0)
 		fan.cardCF = cf * CFrame.new(0, 5.1, -0.7) * CFrame.Angles(math.rad(14), 0, 0)
+		if not people then
+			fan.empty = true
+			fan.away = false
+			fan.headCF = cf * CFrame.new(0, 1, 0)
+			fan.cardCF = cf * CFrame.new(0, 2.6, 0) * CFrame.Angles(math.rad(20), 0, 0)
+		end
 		local body = Instance.new("Part")
 		body.Anchored = true
 		body.CanCollide = false
@@ -109,9 +118,16 @@ function Crowd.build(quality: string, onProgress)
 		head.Size = HEAD_SIZE
 		head.Color = fan.skin
 		head.CFrame = fan.headCF
-		body.Parent = f
+		if people then
+			body.Parent = f
+			fan.body = body
+		else
+			body:Destroy()
+			head.Size = Vector3.new(2.58, 2.5, 0.12)
+			head.Transparency = 1
+		end
 		head.Parent = f
-		fan.body, fan.head = body, head
+		fan.head = head
 		table.insert(fans, fan)
 
 		local ck = s.sec.id .. s.tier .. math.floor((if s.sec.corner then s.u * 2.5 else (s.u + 140) / 35))
@@ -205,6 +221,8 @@ local function pixel(id: string, fan): Color3?
 		return if fan.row > 9 or fan.row < 3 then CARD_G else CARD_W
 	elseif id == "stripes" then
 		return if math.floor(fan.ring * 96) % 2 == 0 then CARD_G else CARD_W
+	elseif id == "wave" then
+		return if fan.row % 4 < 2 then CARD_G else CARD_W
 	elseif id == "giant" then
 		if lower and sec.id == "W" and math.abs(fan.u) < 57 then
 			return nil
@@ -232,6 +250,13 @@ end
 local function setLook(fan, want)
 	fan.shown = want
 	local head = fan.head
+	if fan.empty then
+		head.Transparency = if want then 0 else 1
+		if want then
+			head.Color = want
+		end
+		return
+	end
 	if want == nil then
 		head.Size = HEAD_SIZE
 		head.Color = fan.skin
@@ -249,7 +274,20 @@ end
 local mode, beat, energy, t, waveFront, clock = "idle", 0, 0.3, 0, -1, 0
 
 local covered = false
+-- תוספת הגובה של הגל
+local function wave(fan): number
+	if waveFront >= 0 then
+		local diff = (fan.ring - waveFront + 0.5) % 1 - 0.5
+		if math.abs(diff) < 0.07 then
+			return 2.4 * math.cos(diff / 0.07 * math.pi / 2)
+		end
+	end
+	return 0
+end
 local function bounce(fan): number
+	if fan.empty then
+		return wave(fan)
+	end
 	if fan.away then
 		return math.max(0, math.sin(t * 1.1 + fan.ph)) * 0.1
 	end
@@ -268,13 +306,7 @@ local function bounce(fan): number
 	else
 		dy = math.max(0, math.sin(t * (1 + fan.r) + fan.ph)) * 0.16
 	end
-	if waveFront >= 0 then
-		local diff = (fan.ring - waveFront + 0.5) % 1 - 0.5
-		if math.abs(diff) < 0.07 then
-			dy += 2.4 * math.cos(diff / 0.07 * math.pi / 2)
-		end
-	end
-	return dy
+	return dy + wave(fan)
 end
 
 local parts, cfs = {}, {}
@@ -285,7 +317,7 @@ local function wantLook(fan)
 	if fan.card and clock > tifoStart + fan.delay and clock < tifoEnd + fan.delay * 0.5 then
 		return fan.card
 	end
-	if mode == "lights" and not fan.away and fan.r < 0.6 and Ctx.get("Night") then
+	if mode == "lights" and not fan.empty and not fan.away and fan.r < 0.6 and Ctx.get("Night") then
 		return LAMP
 	end
 	return nil
@@ -413,7 +445,9 @@ function Crowd.step(dt: number)
 	local cam = camera.CFrame
 	if t - lastAssign > 0.35 then
 		lastAssign = t
-		assignRigs(cam.Position)
+		if #rigs > 0 then
+			assignRigs(cam.Position)
+		end
 	end
 
 	local n = #parts
@@ -435,8 +469,11 @@ function Crowd.step(dt: number)
 			if want ~= fan.shown then
 				setLook(fan, want)
 			end
+			if fan.empty and not want then
+				continue
+			end
 			local off = UP * bounce(fan)
-			if not fan.rig then
+			if fan.body and not fan.rig then
 				n += 1
 				parts[n], cfs[n] = fan.body, fan.bodyCF + off
 			end

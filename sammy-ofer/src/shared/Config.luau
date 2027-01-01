@@ -33,14 +33,23 @@ Config.Sounds = {
 	Crickets = 9112764040,
 }
 
--- הקלטות שירה (לא חובה). מעלים קובץ קול ל-Roblox ומדביקים כאן את המספר שלו במקום 0.
--- בלי הקלטה השיר מושמע בתופים, מחיאות ושאגות קהל, והמילים מוצגות על המסך
+-- השירים המקוריים בעברית, מוקלטים בתיקיית audio. מעלים את הקבצים ל-Roblox ומדביקים כאן כל מספר במקום 0.
+-- כל עוד המספר 0 מושמעת הקלטת שירת אוהדים מתוך ChantLibrary
 Config.ChantAudio = {
 	green = 0,
 	apes = 0,
 	call = 0,
 	carmel = 0,
 	yalla = 0,
+}
+
+-- הקלטות של שירי אוהדי כדורגל מהספרייה הרשמית של Roblox: {מספר, שנייה להתחלה}
+Config.ChantLibrary = {
+	green = { 1841782399, 4 },
+	apes = { 1841782399, 72 },
+	call = { 1841781876, 4 },
+	carmel = { 1841782399, 150 },
+	yalla = { 1841781876, 90 },
 }
 
 Config.Ranks = {
@@ -91,11 +100,11 @@ Config.Places = {
 }
 
 Config.FlagDesigns = {
-	{ id = "roar", name = "קוף שואג" },
+	{ id = "roar", name = "הגורילה השואגת" },
 	{ id = "apes", name = "הקופים הירוקים" },
 	{ id = "club", name = "מכבי חיפה" },
-	{ id = "stripes", name = "פסים" },
-	{ id = "heart", name = "חיפה בלב" },
+	{ id = "stripes", name = "ירוק בנשמה" },
+	{ id = "heart", name = "חיפה של הכרמל" },
 }
 
 return Config

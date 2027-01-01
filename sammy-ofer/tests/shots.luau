@@ -16,7 +16,9 @@ elseif scene == "giant" then
 	cam.CFrame = look(V(-60, 20, 0), V(-200, 16, 0)) Emu.run(1) Emu.click("תפאורות") Emu.click("יריעת הקוף הענקית") Emu.run(8, 1 / 10)
 	shot("giant", V(-70, 24, 20), V(-200, 20, 0), 70)
 elseif scene == "ui" then
-	Emu.click("דגל") Emu.click("קוף שואג") Emu.run(1) Emu.click("שירים")
+	Emu.click("דגל") Emu.click("הגורילה השואגת") Emu.run(1) Emu.run(3, 1/10)
+	shot("flags", V(-162, 14, 6), V(-200, 16, -2), 75)
+	Emu.click("שירים")
 	shot("ui", V(-145, 9, 6), V(-200, 13, 0), 70, true)
 elseif scene == "phone" then
 	Emu.click("תופים") Emu.run(1)

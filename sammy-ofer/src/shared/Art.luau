@@ -7,153 +7,118 @@ local DARK = Color3.fromRGB(0, 72, 40)
 local LIGHT = Color3.fromRGB(46, 190, 104)
 local WHITE = Color3.fromRGB(246, 250, 246)
 local BLACK = Color3.fromRGB(14, 20, 17)
-local PINK = Color3.fromRGB(214, 96, 138)
 local GOLD = Color3.fromRGB(240, 200, 80)
 Art.Colors = { Green = GREEN, Dark = DARK, Light = LIGHT, White = WHITE, Black = BLACK, Gold = GOLD }
 
--- צורות: {"r",x,y,w,h,color,radius?} מלבן, {"c",cx,cy,r,color} עיגול, {"t",x,y,w,h,text,color} טקסט
--- הקואורדינטות ביחידות: הגובה תמיד 100, הרוחב לפי הדגל
-local function ape(x, y, s, out)
-	local function c(cx, cy, r, col)
-		table.insert(out, { "c", x + cx * s, y + cy * s, r * s, col })
-	end
-	local function r(rx, ry, w, h, col, rad)
-		table.insert(out, { "r", x + rx * s, y + ry * s, w * s, h * s, col, rad and rad * s })
-	end
-	-- אוזניים
-	c(-35, -4, 11, DARK)
-	c(35, -4, 11, DARK)
-	c(-35, -4, 6, LIGHT)
-	c(35, -4, 6, LIGHT)
-	-- ראש
-	c(0, -12, 32, GREEN)
-	c(0, -22, 26, GREEN)
-	r(-15, -47, 30, 10, DARK, 5)
-	-- פנים
-	c(-12, -10, 13, LIGHT)
-	c(12, -10, 13, LIGHT)
-	c(0, 16, 27, LIGHT)
-	-- גבות ועיניים
-	r(-25, -21, 21, 7, DARK, 3)
-	r(4, -21, 21, 7, DARK, 3)
-	c(-12, -9, 6, WHITE)
-	c(12, -9, 6, WHITE)
-	c(-10, -8, 3, BLACK)
-	c(10, -8, 3, BLACK)
-	r(-21, -18, 15, 5, DARK, 2)
-	r(6, -18, 15, 5, DARK, 2)
-	c(-4, 3, 2.4, DARK)
-	c(4, 3, 2.4, DARK)
-	-- פה שואג
-	r(-20, 9, 40, 27, BLACK, 11)
-	r(-11, 24, 22, 11, PINK, 5)
-	r(-15, 9, 30, 5, WHITE, 1)
-	r(-16, 9, 6, 12, WHITE, 2)
-	r(10, 9, 6, 12, WHITE, 2)
-	r(-13, 31, 5, 5, WHITE, 1)
-	r(8, 31, 5, 5, WHITE, 1)
+-- צורות: {"r",x,y,w,h,color,radius?} מלבן, {"t",x,y,w,h,text,color} טקסט. הגובה תמיד 100 יחידות
+-- הציורים עצמם נמצאים ב-FlagArt
+local FlagArt = require(script.Parent.FlagArt)
+local palette = {}
+for i, c in FlagArt.colors do
+	palette[i] = Color3.fromRGB(c[1], c[2], c[3])
 end
-
-local function wreath(x, y, rad, col, out)
-	for i = -6, 6 do
-		if i ~= 0 then
-			for _, side in { -1, 1 } do
-				local a = math.rad(90 + side * (18 + math.abs(i) * 17))
-				local rr = rad + (if i > 0 then 3 else -2)
-				table.insert(out, { "c", x + math.cos(a) * rr, y + math.sin(a) * rr, 3.1, col })
-			end
-		end
+local function picture(id, o)
+	for item in string.gmatch(FlagArt[id], "[^;]+") do
+		local n = string.split(item, ",")
+		table.insert(o, { "r", tonumber(n[1]), tonumber(n[2]), tonumber(n[3]), tonumber(n[4]), palette[tonumber(n[5]) :: number] })
 	end
+end
+local function T(o, x, y, w, h, text, color)
+	table.insert(o, { "t", x, y, w, h, text, color })
+end
+local function R(o, x, y, w, h, color, rad)
+	table.insert(o, { "r", x, y, w, h, color, rad })
 end
 
 Art.Designs = {
 	roar = { w = 140, bg = BLACK, draw = function(o)
-		ape(48, 55, 0.95, o)
-		table.insert(o, { "t", 86, 12, 52, 24, "GREEN", WHITE })
-		table.insert(o, { "t", 86, 36, 52, 24, "APES", LIGHT })
-		table.insert(o, { "t", 86, 64, 52, 18, "חיפה", WHITE })
-		table.insert(o, { "r", 88, 60, 48, 2.5, LIGHT })
+		picture("roar", o)
+		T(o, 98, 8, 40, 20, "GREEN", WHITE)
+		T(o, 102, 28, 36, 24, "APES", LIGHT)
+		R(o, 104, 54, 33, 1.6, WHITE)
+		T(o, 102, 57, 36, 14, "ON TOUR", WHITE)
+		T(o, 102, 73, 36, 20, "חיפה", LIGHT)
 	end },
-	apes = { w = 140, bg = GREEN, draw = function(o)
-		table.insert(o, { "r", 0, 0, 140, 7, WHITE })
-		table.insert(o, { "r", 0, 93, 140, 7, WHITE })
-		table.insert(o, { "c", 70, 41, 31, WHITE })
-		ape(70, 43, 0.58, o)
-		table.insert(o, { "t", 6, 72, 128, 20, "הקופים הירוקים", WHITE })
+	apes = { w = 140, bg = WHITE, draw = function(o)
+		R(o, 0, 0, 140, 5, GREEN)
+		R(o, 0, 95, 140, 5, GREEN)
+		R(o, 0, 0, 5, 100, GREEN)
+		R(o, 135, 0, 5, 100, GREEN)
+		picture("apes", o)
+		R(o, 12, 69, 116, 22, GREEN, 4)
+		T(o, 15, 69, 110, 21, "הקופים הירוקים", WHITE)
+		T(o, 9, 26, 30, 16, "GREEN", GREEN)
+		T(o, 101, 26, 30, 16, "APES", GREEN)
 	end },
-	club = { w = 140, bg = WHITE, draw = function(o)
-		table.insert(o, { "r", 0, 0, 12, 100, GREEN })
-		table.insert(o, { "r", 128, 0, 12, 100, GREEN })
-		table.insert(o, { "c", 70, 38, 33, GREEN })
-		table.insert(o, { "c", 70, 38, 28, WHITE })
-		wreath(70, 38, 22, GREEN, o)
-		table.insert(o, { "t", 50, 24, 40, 28, "1913", DARK })
-		table.insert(o, { "t", 14, 73, 112, 24, "מכבי חיפה", GREEN })
+	club = { w = 140, bg = GREEN, draw = function(o)
+		R(o, 4, 4, 132, 1.5, WHITE)
+		R(o, 4, 94.5, 132, 1.5, WHITE)
+		picture("club", o)
+		T(o, 48, 20, 44, 20, "חיפה", WHITE)
+		T(o, 52, 39, 36, 16, "1913", LIGHT)
+		T(o, 12, 70, 116, 24, "מכבי חיפה", WHITE)
 	end },
 	stripes = { w = 140, bg = WHITE, draw = function(o)
-		for i = 0, 3 do
-			table.insert(o, { "r", i * 40, 0, 20, 100, GREEN })
+		for i = 0, 4 do
+			R(o, 0, i * 20, 140, 10, GREEN)
 		end
+		R(o, 22, 29, 96, 42, WHITE, 4)
+		R(o, 24, 31, 92, 38, DARK, 3)
+		T(o, 27, 33, 86, 33, "ירוק בנשמה", WHITE)
 	end },
-	heart = { w = 140, bg = DARK, draw = function(o)
-		table.insert(o, { "c", 58, 34, 15, LIGHT })
-		table.insert(o, { "c", 82, 34, 15, LIGHT })
-		for i = 0, 15 do
-			local h = 27.5 * (1 - (i / 16) ^ 1.25)
-			table.insert(o, { "r", 70 - h, 36 + i * 1.9, h * 2, 2.3, LIGHT })
-		end
-		table.insert(o, { "t", 20, 70, 100, 24, "חיפה בלב", WHITE })
+	heart = { w = 140, bg = Color3.fromRGB(150, 214, 178), draw = function(o)
+		picture("heart", o)
+		T(o, 14, 78, 112, 20, "חיפה של הכרמל", WHITE)
 	end },
 	-- יריעה ענקית ביציע
 	giant = { w = 190, bg = WHITE, draw = function(o)
-		table.insert(o, { "r", 3, 3, 184, 94, GREEN, 4 })
-		table.insert(o, { "r", 6, 6, 178, 88, WHITE, 3 })
-		table.insert(o, { "c", 95, 48, 41, GREEN })
-		table.insert(o, { "c", 95, 48, 38, BLACK })
-		ape(95, 50, 0.74, o)
-		table.insert(o, { "t", 10, 12, 46, 30, "הקופים", GREEN })
-		table.insert(o, { "t", 10, 42, 46, 30, "הירוקים", GREEN })
-		table.insert(o, { "t", 134, 12, 46, 30, "GREEN", GREEN })
-		table.insert(o, { "t", 134, 42, 46, 30, "APES", GREEN })
-		table.insert(o, { "t", 12, 74, 44, 15, "חיפה שלנו", DARK })
-		table.insert(o, { "t", 134, 74, 44, 15, "ON TOUR", DARK })
+		R(o, 2, 2, 186, 2.5, GREEN)
+		R(o, 2, 95.5, 186, 2.5, GREEN)
+		R(o, 2, 2, 2.5, 96, GREEN)
+		R(o, 185.5, 2, 2.5, 96, GREEN)
+		picture("giant", o)
+		T(o, 7, 10, 38, 34, "GREEN", GREEN)
+		T(o, 7, 44, 38, 34, "APES", GREEN)
+		T(o, 145, 10, 38, 30, "הקופים", GREEN)
+		T(o, 145, 40, 38, 30, "הירוקים", GREEN)
+		T(o, 145, 74, 38, 15, "חיפה שלנו", DARK)
+		T(o, 7, 78, 38, 13, "ON TOUR", DARK)
 	end },
 	-- סמל עיגול האמצע
 	badge = { w = 140, bg = WHITE, draw = function(o)
-		table.insert(o, { "c", 70, 50, 46, GREEN })
-		table.insert(o, { "c", 70, 50, 42, WHITE })
-		wreath(70, 50, 36, GREEN, o)
-		ape(70, 52, 0.55, o)
-		table.insert(o, { "t", 2, 36, 22, 28, "19", GREEN })
-		table.insert(o, { "t", 116, 36, 22, 28, "13", GREEN })
+		picture("badge", o)
+		T(o, 2, 36, 24, 28, "19", GREEN)
+		T(o, 114, 36, 24, 28, "13", GREEN)
 	end },
 	scarf = { w = 700, bg = GREEN, draw = function(o)
 		for _, x in { 0, 50, 620, 670 } do
-			table.insert(o, { "r", x, 0, 28, 100, WHITE })
+			R(o, x, 0, 28, 100, WHITE)
 		end
-		table.insert(o, { "t", 100, 8, 500, 84, "מכבי חיפה", WHITE })
+		R(o, 84, 8, 532, 4, WHITE)
+		R(o, 84, 88, 532, 4, WHITE)
+		T(o, 100, 14, 500, 72, "מכבי חיפה", WHITE)
 	end },
 	dropA = { w = 40, bg = GREEN, draw = function(o)
-		table.insert(o, { "r", 3, 0, 3, 100, WHITE })
-		table.insert(o, { "r", 34, 0, 3, 100, WHITE })
-		ape(20, 24, 0.33, o)
+		R(o, 1.5, 0, 1.5, 100, WHITE)
+		R(o, 37, 0, 1.5, 100, WHITE)
+		picture("dropA", o)
 		for i, ch in { "ח", "י", "פ", "ה" } do
-			table.insert(o, { "t", 8, 32 + i * 13, 24, 15, ch, WHITE })
+			T(o, 8, 28 + i * 13, 24, 15, ch, WHITE)
 		end
 	end },
 	dropB = { w = 40, bg = WHITE, draw = function(o)
-		table.insert(o, { "r", 3, 0, 3, 100, GREEN })
-		table.insert(o, { "r", 34, 0, 3, 100, GREEN })
+		R(o, 1.5, 0, 1.5, 100, GREEN)
+		R(o, 37, 0, 1.5, 100, GREEN)
 		for i, ch in { "מ", "כ", "ב", "י" } do
-			table.insert(o, { "t", 8, -4 + i * 17, 24, 18, ch, GREEN })
+			T(o, 8, -8 + i * 17, 24, 18, ch, GREEN)
 		end
-		table.insert(o, { "t", 8, 82, 24, 11, "1913", DARK })
+		R(o, 8, 80, 24, 12, GREEN, 2)
+		T(o, 9, 80, 22, 11, "1913", WHITE)
 	end },
 	fence = { w = 600, bg = BLACK, draw = function(o)
-		ape(60, 50, 0.85, o)
-		ape(540, 50, 0.85, o)
-		table.insert(o, { "t", 110, 4, 380, 60, "GREEN APES", WHITE })
-		table.insert(o, { "t", 110, 62, 380, 34, "הקופים הירוקים • חיפה", LIGHT })
+		picture("fence", o)
+		T(o, 110, 4, 380, 60, "GREEN APES", WHITE)
+		T(o, 110, 62, 380, 34, "הקופים הירוקים • חיפה", LIGHT)
 	end },
 }
 

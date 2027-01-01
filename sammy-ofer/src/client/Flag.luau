@@ -9,7 +9,7 @@ Flag.__index = Flag
 function Flag.new(design: string, size: number, parent: Instance?)
 	local self = setmetatable({}, Flag)
 	local art = Art.Designs[design] or Art.Designs.club
-	self.N = if Ctx.Mobile then 6 else 10
+	self.N = if Ctx.Mobile then 7 else 12
 	self.h = size
 	self.w = size * art.w / 100
 	self.sw = self.w / self.N
@@ -43,7 +43,9 @@ function Flag:update(base: CFrame, t: number, amount: number, parts, cfs)
 	local droop = 0.05 * (1 - amount)
 	for i, s in self.strips do
 		local f = i / self.N
-		local a = math.sin(p * (3 + amount * 2.4) - i * 0.75) * (0.14 + f * 0.3) * (0.5 + amount * 0.5)
+		local speed = p * (3 + amount * 2.4)
+		local k = 7.5 / self.N
+		local a = (math.sin(speed - i * k) * (0.14 + f * 0.3) + math.sin(speed * 1.7 - i * k * 2.1) * 0.09 * f) * (0.5 + amount * 0.5)
 		local turned = cur * CFrame.Angles(0, a, -droop)
 		table.insert(parts, s)
 		table.insert(cfs, turned * CFrame.new(self.sw / 2, 0, 0))

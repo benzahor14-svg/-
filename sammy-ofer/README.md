@@ -4,7 +4,7 @@
 
 **מקשים:** F הנפה, G אבוקה, C מחיאת כף, V מצלמה, Shift ריצה, רווח תיפוף. הכול זמין גם בכפתורים.
 
-**שירה מוקלטת:** מעלים קובץ קול ל-Roblox ומדביקים את המספר ב-`ReplicatedStorage/Shared/Config`, תחת `ChantAudio`.
+**השירים בעברית:** מעלים ל-Roblox את חמשת הקבצים מתיקיית `audio` ומדביקים כל מספר ב-`ReplicatedStorage/Shared/Config`, תחת `ChantAudio`.
 
 ## בנייה ובדיקות
 - `lune run build/build.luau` בונה את הקובץ מתוך `src`

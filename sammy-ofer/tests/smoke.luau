@@ -12,9 +12,10 @@ print("crowd ready", os.clock() - t0, "live", Emu.live())
 local S = Emu.game:GetService("ReplicatedStorage").State
 local P = Emu.player
 local function expect(c, msg) if not c then table.insert(Emu.errors, "FAILED: " .. msg) print("FAILED", msg) else print("ok  ", msg) end end
-if not mobile then Emu.click("הגדרות") Emu.click("קהל חסכוני") Emu.run(5, 1 / 10) end
+if not mobile then Emu.click("הגדרות") Emu.click("עם אוהדים ממוחשבים") Emu.run(5, 1 / 10) Emu.click("הגדרות") Emu.click("בלי אוהדים ממוחשבים") Emu.run(5, 1 / 10) end
+Emu.click("הגדרות") Emu.click("כדורגלנים: הצגה/הסתרה") Emu.run(1) Emu.click("הגדרות") Emu.click("כדורגלנים: הצגה/הסתרה") Emu.run(1)
 
-Emu.click("דגל") Emu.click("חיפה בלב") Emu.run(1)
+Emu.click("דגל") Emu.click("חיפה של הכרמל") Emu.run(1)
 expect(P:GetAttribute("Held") == "flag" and P:GetAttribute("Waving") == true, "player holds and waves a flag")
 Emu.click("לעצור") Emu.run(0.5)
 expect(P:GetAttribute("Waving") == false, "wave toggle stops")

@@ -94,7 +94,7 @@ function Audio.at(name: string, pos: Vector3, volume: number, speed: number?, ma
 	Debris:AddItem(p, maxTime or 6)
 end
 
--- שיר מוקלט, אם הועלה ל-Roblox והמספר שלו הוגדר ב-Config
+-- שיר מוקלט: ההקלטה העברית אם הועלתה, ואחרת שירת אוהדים מהספרייה
 local chantSound: Sound? = nil
 local lastStep = -1
 function Audio.onChant()
@@ -105,12 +105,14 @@ function Audio.onChant()
 	lastStep = -1
 	local id = Ctx.get("Chant")
 	local asset = Config.ChantAudio[id]
-	if asset and asset ~= 0 then
+	local own = asset ~= nil and asset ~= 0
+	local lib = Config.ChantLibrary[id]
+	if own or lib then
 		local s = Instance.new("Sound")
 		s.Name = "Chant"
-		s.SoundId = "rbxassetid://" .. asset
-		s.Looped = true
-		s.Volume = 1
+		s.SoundId = "rbxassetid://" .. (if own then asset else lib[1])
+		s.Looped = own
+		s.Volume = if own then 1.2 else 1
 		s.SoundGroup = group
 		s.Parent = SoundService
 		chantSound = s
@@ -119,7 +121,8 @@ function Audio.onChant()
 			if chantSound == s then
 				local chant = Chants.ById[id]
 				s:Play()
-				s.TimePosition = math.max(0, Ctx.now() - start) % (chant.beats * 60 / chant.bpm)
+				local passed = math.max(0, Ctx.now() - start)
+				s.TimePosition = if own then passed % (chant.beats * 60 / chant.bpm) else lib[2] + passed
 			end
 		end)
 	end
@@ -149,9 +152,11 @@ function Audio.step(dt: number, playing: boolean, excite: number)
 	if chant then
 		local beat = Chants.beat(chant, Ctx.get("ChantStart"), Ctx.now())
 		local step = math.floor(beat * 2)
+		-- בהקלטה כבר יש קצב. התופים המחושבים הם גיבוי אם היא לא נטענה
+		local recorded = chantSound ~= nil and chantSound.IsLoaded
 		if beat >= 0 and step ~= lastStep then
 			lastStep = step
-			if not playing then
+			if not playing and not recorded then
 				local i = step % #chant.drums + 1
 				local ch = string.sub(chant.drums, i, i)
 				if ch == "B" then
@@ -161,11 +166,11 @@ function Audio.step(dt: number, playing: boolean, excite: number)
 				end
 			end
 			local c = step % #chant.claps + 1
-			if string.sub(chant.claps, c, c) == "x" then
+			if string.sub(chant.claps, c, c) == "x" and not recorded then
 				hit(clap, 0.95 + math.random() * 0.1, 0.9)
 			end
 			-- בלי הקלטה: גל שאגה קצר בתחילת כל שורה
-			if not chantSound and step % 16 == 0 and not (excite > 0) then
+			if not recorded and step % 16 == 0 and not (excite > 0) then
 				Audio.play("Surge", 0.35, 1, 3.5)
 			end
 		end

@@ -3,7 +3,6 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local Geo = require(Shared.Geo)
 local Art = require(Shared.Art)
 local Ctx = require(script.Parent.Ctx)
-local Rig = require(script.Parent.Rig)
 
 local Tifo = {}
 
@@ -48,8 +47,8 @@ local function buildDrops()
 	m.Parent = Ctx.World
 end
 
----------------------------------------------------------------- יריעת עיגול האמצע וילדי הכדור
-local circle: any = { discs = {}, kids = {}, shown = false }
+---------------------------------------------------------------- יריעת עיגול האמצע 
+local circle: any = { discs = {}, shown = false }
 local function buildCircle()
 	local m = Instance.new("Model")
 	m.Name = "CenterCircle"
@@ -63,9 +62,6 @@ local function buildCircle()
 	local art = Ctx.part(Vector3.new(36, 25.7, 0.05), HIDE, Art.Colors.White, Enum.Material.Fabric, m)
 	Art.surface(art, Enum.NormalId.Front, "badge", 5)
 	circle.art = art
-	for i = 1, 16 do
-		circle.kids[i] = Rig.new(m, { shirt = if i % 2 == 0 then Art.Colors.Green else Art.Colors.White, skin = Rig.Skins[i % 5 + 1], hair = Rig.Hairs[i % 4 + 1], legs = Color3.fromRGB(240, 240, 240) })
-	end
 	m.Parent = Ctx.World
 	circle.model = m
 end
@@ -134,18 +130,11 @@ function Tifo.step(dt: number, t: number, parts, cfs)
 		circle.shown = show
 		for i, disc in circle.discs do
 			table.insert(parts, disc)
-			table.insert(cfs, if show then CFrame.new(0, 3.1 + i * 0.05 + math.sin(t * 2.2) * 0.3, 0) * CFrame.Angles(0, 0, math.pi / 2) else HIDE)
+			table.insert(cfs, if show then CFrame.new(0, 0.08 + i * 0.05, 0) * CFrame.Angles(0, 0, math.pi / 2) else HIDE)
 		end
 		table.insert(parts, circle.art)
 		-- הפאה הקדמית פונה למעלה, וקריאה מכיוון היציע הדרומי
-		table.insert(cfs, if show then CFrame.new(0, 3.36 + math.sin(t * 2.2) * 0.3, 0) * CFrame.Angles(math.pi / 2, 0, 0) else HIDE)
-		for i, kid in circle.kids do
-			local a = i / 16 * math.pi * 2
-			local p = Vector3.new(math.cos(a) * 26, 0.05, math.sin(a) * 26)
-			local cf = if show then CFrame.lookAt(p, Vector3.new(0, 0.05, 0)) else HIDE
-			local sw = math.sin(t * 2.2) * 0.2
-			Rig.pose(kid, cf, 1.5 + sw, 1.5 + sw, 0, 0, 0, 0, 0, parts, cfs)
-		end
+		table.insert(cfs, if show then CFrame.new(0, 0.36, 0) * CFrame.Angles(math.pi / 2, 0, 0) else HIDE)
 	end
 end
 

@@ -80,7 +80,7 @@ local function stepCamera(dt: number, t: number)
 end
 
 ---------------------------------------------------------------- פעולות מהממשק
-local quality = if Ctx.Mobile then "mid" else "high"
+local quality = "none"
 local ready = false
 local function rebuild(q: string)
 	quality = q
@@ -142,13 +142,16 @@ function actions.time()
 	Ctx.act("time")
 end
 actions.camera = nextCamera
+function actions.footballers()
+	MatchView.setVisible(not MatchView.visible)
+end
 function actions.mute()
 	Audio.setMuted(not Audio.muted)
 	UI.toast(if Audio.muted then "הקול כבוי" else "הקול פועל", "🔊")
 end
 function actions.quality(q: string)
 	if q ~= quality then
-		UI.toast("הקהל מתחלף, זה ייקח כמה שניות", "💺")
+		UI.toast("היציעים מתעדכנים, זה ייקח כמה שניות", "💺")
 		rebuild(q)
 	end
 end

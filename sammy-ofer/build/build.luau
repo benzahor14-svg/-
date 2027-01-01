@@ -12,11 +12,12 @@ local ARIMO = Font.new("rbxasset://fonts/families/Arimo.json", Enum.FontWeight.B
 local V, C = Vector3.new, CFrame.new
 local RGB = Color3.fromRGB
 
-local function loadShared(name)
+local loadShared
+function loadShared(name)
 	local src = fs.readFile("src/shared/" .. name .. ".luau")
 	return luau.load(luau.compile(src), {
 		debugName = name, injectGlobals = true,
-		environment = { Instance = Instance, Vector3 = Vector3, CFrame = CFrame, Color3 = Color3, Enum = Enum,
+		environment = { script = { Parent = { FlagArt = "FlagArt" } }, require = loadShared, Instance = Instance, Vector3 = Vector3, CFrame = CFrame, Color3 = Color3, Enum = Enum,
 			Vector2 = Vector2, UDim2 = UDim2, UDim = UDim, Font = Font },
 	})()
 end

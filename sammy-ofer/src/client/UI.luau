@@ -224,7 +224,7 @@ function UI.build(cb)
 		{ "📯", "צופר", function() Ctx.act("horn") end }, { "📱", "פנס טלפון", function() cb.hold("phone") end },
 	}, 3)
 	panel("settings", "הגדרות", {
-		{ "🔋", "קהל חסכוני", function() cb.quality("low") end }, { "⚖️", "קהל רגיל", function() cb.quality("mid") end }, { "💎", "קהל מלא", function() cb.quality("high") end },
+		{ "🏟️", "בלי אוהדים ממוחשבים", function() cb.quality("none") end }, { "👥", "עם אוהדים ממוחשבים", function() cb.quality(if Ctx.Mobile then "mid" else "high") end }, { "⚽", "כדורגלנים: הצגה/הסתרה", cb.footballers },
 		{ "🔊", "קול פועל/כבוי", cb.mute }, { "📋", "הצגת משימות", function() tasks.Visible = not tasks.Visible end }, { "👁️", "הסתרת הממשק", cb.hideUI },
 	}, 3)
 
@@ -232,7 +232,7 @@ function UI.build(cb)
 	refs.load = make("Frame", { Name = "Loading", Size = UDim2.fromScale(1, 1), BackgroundColor3 = RGB(4, 26, 15), ZIndex = 50 }, gui)
 	make("UIGradient", { Rotation = 90, Color = ColorSequence.new(RGB(255, 255, 255), RGB(90, 150, 110)) }, refs.load)
 	make("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.38), Size = UDim2.fromScale(0.8, 0.14), Text = "אצטדיון סמי עופר", TextScaled = true, ZIndex = 51 }, refs.load)
-	refs.loadText = make("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromScale(0.7, 0.05), Text = "האוהדים נכנסים ליציעים…", TextScaled = true, TextColor3 = LIGHT, ZIndex = 51 }, refs.load)
+	refs.loadText = make("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromScale(0.7, 0.05), Text = "מכינים את האצטדיון…", TextScaled = true, TextColor3 = LIGHT, ZIndex = 51 }, refs.load)
 	local lb = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.6), Size = UDim2.new(0.5, 0, 0, 12), BackgroundColor3 = PANEL, ZIndex = 51 }, refs.load)
 	round(lb, 6)
 	refs.loadBar = make("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromScale(0, 1), BackgroundColor3 = LIGHT, ZIndex = 52 }, lb)

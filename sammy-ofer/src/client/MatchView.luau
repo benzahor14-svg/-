@@ -5,6 +5,7 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local Art = require(Shared.Art)
 
 local MatchView = {}
+MatchView.visible = true
 local rigs = {}
 local ball: Part
 local shadow: Part
@@ -14,10 +15,17 @@ local shown = {}
 MatchView.ball = Vector3.new(0, 0.8, 0)
 
 local RGB = Color3.fromRGB
+local model
+function MatchView.setVisible(v: boolean)
+	MatchView.visible = v
+	model.Parent = if v then Ctx.World else nil
+end
+
 function MatchView.build()
 	local m = Instance.new("Model")
 	m.Name = "Match"
 	m.Parent = Ctx.World
+	model = m
 	for i = 1, 22 do
 		local home = i <= 11
 		local slot = (i - 1) % 11 + 1
@@ -59,7 +67,7 @@ function MatchView.onTick(buf: buffer)
 end
 
 function MatchView.step(dt: number, t: number, excite: number, parts, cfs)
-	if not cur or not prev then
+	if not cur or not prev or not MatchView.visible then
 		return
 	end
 	local span = math.clamp(curT - prevT, 0.05, 0.3)

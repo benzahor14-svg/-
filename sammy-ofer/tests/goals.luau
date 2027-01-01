@@ -1,7 +1,7 @@
 -- משחק מלא: גולים מעדכנים את הלוח ומפעילים חגיגה
 local Emu = require("./emu")
 Emu.load("SammyOfer.rbxl")
-Emu.start({ mobile = true })
+Emu.start({ mobile = false })
 local S = Emu.game:GetService("ReplicatedStorage").State
 local seen, best, last, cheer, big = {}, 0, "", 0, false
 for _ = 1, 436 do
