@@ -15,7 +15,7 @@ from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadError
 
 MAX_BYTES = int(os.environ.get("MAX_MB", "220")) * 1024 * 1024
-PUBLIC = Path(__file__).parent / "public"
+PAGE = Path(__file__).parent / "index.html"
 HEIGHTS = {"1080": 1080, "720": 720, "480": 480}
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -143,4 +143,4 @@ def download(url: str = "", quality: str = "1080", token: str = ""):
 
 @app.get("/")
 def home():
-    return FileResponse(PUBLIC / "index.html")
+    return FileResponse(PAGE)
