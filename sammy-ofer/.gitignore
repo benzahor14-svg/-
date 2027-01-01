@@ -1,3 +1,6 @@
 sourcemap.json
 tests/api.json
 *.rbxlx
+images/
+src/pictures/
+SammyOfer.rbxl
