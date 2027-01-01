@@ -207,7 +207,7 @@ function UI.build(cb)
 	for _, c in Chants.List do
 		table.insert(items, { "🎵", c.name, function() Ctx.act("chant", c.id) end })
 	end
-	panel("chant", "בחרו שיר, והיציע יצטרף", items, if #items > 9 then 5 else 3)
+	panel("chant", "שירי האוהדים", items, if #items > 9 then 5 else 3)
 	items = {}
 	for _, t in Config.Tifos do
 		table.insert(items, { t.icon, t.name, function() Ctx.act("tifo", t.id) end })
@@ -310,7 +310,7 @@ function UI.step()
 	if chant and beat >= 0 then
 		refs.lyrics.Text = Chants.line(chant, beat)
 		refs.lyrics.TextSize = 30 + math.floor((1 - beat % 1) * 5)
-		refs.chantName.Text = "🎵 " .. chant.name
+		refs.chantName.Text = "🎵 שרים ביחד"
 	else
 		refs.lyrics.Text = ""
 		refs.chantName.Text = ""

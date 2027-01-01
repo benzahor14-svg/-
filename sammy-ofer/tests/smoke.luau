@@ -68,7 +68,7 @@ for _, t in { "מוזאיקת מכבי חיפה", "רואה ירוק אני נד
 	expect(S:GetAttribute("Tifo") ~= "", "tifo " .. t)
 	Emu.run(8, 1 / 10)
 end
-for _, c in { "קופים ביציע", "מכבי! חיפה!", "אור על הכרמל", "יאללה ירוקים", "רואה ירוק אני נדלק", "אולה חיפה", "ירוק עולה" } do
+for _, c in { "רק בחיפה יש מכבי", "רואה ירוק אני נדלק", "הקופים הירוקים", "מכבי מכבי", "ירוק תמיד בלב" } do
 	Emu.run(15, 1 / 6)
 	Emu.click("שירים") Emu.click(c) Emu.run(3, 1 / 15)
 	expect(Chants.ById[S:GetAttribute("Chant")].name == c, "chant " .. c)

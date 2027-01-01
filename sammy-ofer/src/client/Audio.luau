@@ -94,7 +94,7 @@ function Audio.at(name: string, pos: Vector3, volume: number, speed: number?, ma
 	Debris:AddItem(p, maxTime or 6)
 end
 
--- שיר מוקלט: ההקלטה העברית אם הועלתה, ואחרת שירת אוהדים מהספרייה
+-- הקלטת האוהדים של השיר, אם הוגדרה ב-Config.FanSongs
 local chantSound: Sound? = nil
 local lastStep = -1
 function Audio.onChant()
@@ -104,26 +104,21 @@ function Audio.onChant()
 	end
 	lastStep = -1
 	local id = Ctx.get("Chant")
-	local fan = Chants.ById[id] and Chants.ById[id].audio
-	local asset = fan or Config.ChantAudio[id]
-	local own = asset ~= nil and asset ~= 0
-	local lib = Config.ChantLibrary[id]
-	if own or lib then
+	local chant = Chants.ById[id]
+	if chant and chant.audio then
 		local s = Instance.new("Sound")
 		s.Name = "Chant"
-		s.SoundId = "rbxassetid://" .. (if own then asset else lib[1])
-		s.Looped = own -- הקלטה קצרה חוזרת על עצמה
-		s.Volume = if own then 1.2 else 1
+		s.SoundId = "rbxassetid://" .. chant.audio
+		s.Looped = true -- הקלטה קצרה חוזרת על עצמה
+		s.Volume = 1.2
 		s.SoundGroup = group
 		s.Parent = SoundService
 		chantSound = s
 		local start = Ctx.get("ChantStart")
 		task.delay(math.max(0, start - Ctx.now()), function()
 			if chantSound == s then
-				local chant = Chants.ById[id]
 				s:Play()
-				local passed = math.max(0, Ctx.now() - start)
-				s.TimePosition = if fan then passed elseif own then passed % (chant.beats * 60 / chant.bpm) else lib[2] + passed
+				s.TimePosition = math.max(0, Ctx.now() - start)
 			end
 		end)
 	end
